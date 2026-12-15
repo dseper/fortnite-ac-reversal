@@ -1,23 +1,19 @@
 ---
 title: "EAC obfuscation and dispatch"
-status: final
 last_updated: 2026-12-08
 ---
 
 # EAC obfuscation and dispatch
 
-How EAC hides what it's doing. §A catalogs the obfuscation layers
-present in the driver + agent binaries. §B catalogs the two
-hash-dispatch families used to resolve runtime indirect calls:
-MurmurHash3-style `0xFF51AFD7ED558CCD` dominates the Nov 2026 build;
-legacy splitmix64 `0x9E3779B185EBCA87` survives at four agent sites only.
-
+§A catalogs the obfuscation layers present in the driver + agent
+binaries. §B catalogs the two hash-dispatch families used to resolve
+runtime indirect calls: MurmurHash3-style `0xFF51AFD7ED558CCD` dominates
+the Nov 2026 build; legacy splitmix64 `0x9E3779B185EBCA87` survives at
+four agent sites only.
 
 ---
 
 ## A. Obfuscation layers — VMProtect, custom VM, CFG flattening, anti-debug, anti-dump
-
-*Source: originally `research/EAC_OBFUSCATION_LAYERS.md`.*
 
 ## Overview
 
@@ -33,7 +29,7 @@ EAC ships four PEs and runs them through **seven** largely orthogonal obfuscatio
 | F | Anti-debug plumbing                         | driver (DR/CR bus), b.dll (TEB walk), svc (direct IAT), a.dll (string probes) |
 | G | Anti-VM plumbing                            | driver (cpuid/rdtsc/sidt/sldt/sgdt/smsw), a.dll (env/vendor string probes) |
 
-The seven layers compound. For example, a single detection call site in the driver is: (1) emitted from the VMP front-end (so it sits inside the big VM blob, not plain x64), which invokes (2) a hash-dispatch stub whose key is produced by a per-site fmix64 variant, whose table pointer is read from a .rdata slot that was (3) populated at `DriverEntry` by decrypting an encrypted-named-object. The anti-tool string compared against a probed process name was (3) decrypted from a per-key seed, and the lookup table itself is (4) addressed through an opaque "neg idx into table-end" form. The caller (5) has no IAT entry for `PsGetProcessImageFileName` (it was resolved by hash), so `pefile` will tell you the driver only imports `FltRegisterFilter`. If the consumer of the resolved call attempts to run under a hypervisor, (6) one of the 30 cpuid probes or 32 rdtsc probes fires and routes through a different error-path.
+The seven layers compound. For example, a single detection call site in the driver is: (1) emitted from the VMP front-end (so it sits inside the big VM blob, not plain x64), which invokes (2) a hash-dispatch stub whose key is produced by a per-site fmix64 variant, whose table pointer is read from a .rdata slot that was (3) populated at `DriverEntry` by decrypting an encrypted-named-object. The anti-tool string compared against a probed process name was (3) decrypted from a per-key seed, and the lookup table itself is (4) addressed through an opaque "neg idx into table-end" form. The caller (5) has no IAT entry for `PsGetProcessImageFileName` (it was resolved by hash), so `pefile` reports that the driver only imports `FltRegisterFilter`. If the consumer of the resolved call attempts to run under a hypervisor, (6) one of the 30 cpuid probes or 32 rdtsc probes fires and routes through a different error-path.
 
 Byte-cited coverage estimates (file sizes, section-size percentages, pattern-count floors):
 
@@ -105,7 +101,7 @@ The polymorphic vmenter forms VMProtect also uses (not counted in the 50) includ
 0x14000bab7:  jmp rax                              ; another vmenter via register
 ```
 
-Because the polymorphic forms don't match the simple `68 ?? ?? ?? ?? E8 ?? ?? ?? ??` byte pattern, a byte-sweep gives a **count floor**, not an exact VMENTER count. Prior dossiers (`FORTNITE_EAC_COMPLETE.md` §driver) cite 12,956 VMENTER sites; that number is a **byte-sequence sweep** (counting any `push imm32 ; <ctrl>`) over the entire 46 MiB file including the blob, so it double-counts jump-tables and byte-aligned data. The honest readings:
+Because the polymorphic forms don't match the simple `68 ?? ?? ?? ?? E8 ?? ?? ?? ??` byte pattern, a byte-sweep gives a **count floor**, not an exact VMENTER count. `FORTNITE_EAC_COMPLETE.md` §driver cites 12,956 VMENTER sites; that number is a **byte-sequence sweep** (counting any `push imm32 ; <ctrl>`) over the entire 46 MiB file including the blob, so it double-counts jump-tables and byte-aligned data. The strict-pattern readings:
 
 | Binary | strict push+call  | strict push+jmp  | plain-call crossings (.text -> blob) |
 |--------|-------------------|------------------|--------------------------------------|
@@ -120,7 +116,7 @@ Section-size estimate (code-mass fraction that is virtualized):
 - **b.dll**:  20,484 KiB blob / 2,630 KiB .text ≈ **88.6%**.
 - **svc**:    0% (no blob).
 
-This is an upper bound: it assumes every byte of the blob is live VMP code. Realistically the blob holds handler blocks + bytecode streams + alignment padding, so **meaningful** coverage (functions you'd want to understand) is closer to the portion the devs chose to virtualize — the handbook claims the 15 driver IOCTLs are 13/15 VMP'd (`BAN_PIPELINE_WALKTHROUGH.md`), the integrity-scan paths in b.dll are fully VMP'd, and the ciphertext-table constructors are fully VMP'd. The packed-a.dll has its own VMP after unpack (confirmed below).
+This is an upper bound: it assumes every byte of the blob is live VMP code. Realistically the blob holds handler blocks + bytecode streams + alignment padding, so **meaningful** coverage (functions of interest) is closer to the portion the devs chose to virtualize — the handbook claims the 15 driver IOCTLs are 13/15 VMP'd (`BAN_PIPELINE_WALKTHROUGH.md`), the integrity-scan paths in b.dll are fully VMP'd, and the ciphertext-table constructors are fully VMP'd. The packed-a.dll has its own VMP after unpack (confirmed below).
 
 ### A.4 Live runtime cross-check: a.dll
 
@@ -133,7 +129,7 @@ In `adll_loaded_v2.dmp` (82 MiB expanded a.dll), `push imm32 ; call rel32` into 
 
 ## B. Murmur3-fmix64 variant hash-dispatch API resolver
 
-This is the main anti-reverse surface. Every kernel API the driver calls (and every ntdll routine b.dll/a.dll calls) goes through this. Prior dossiers variously labelled it "splitmix64-m2" (correct for b.dll/a.dll) or "Murmur3-fmix64" (correct for the driver) — the actual answer is **both**: the same algorithmic shape with a different multiplier constant per binary.
+This is the main anti-reverse surface. Every kernel API the driver calls (and every ntdll routine b.dll/a.dll calls) goes through it. The mechanism is labelled "splitmix64-m2" for b.dll/a.dll and "Murmur3-fmix64" for the driver; **both** are the same algorithmic shape with a different multiplier constant per binary.
 
 ### B.1 Algorithm (recovered from byte run at driver VA 0x14000aa94)
 
@@ -250,7 +246,7 @@ mov rcx, qword ptr [rip + 0xf90d5]        ; RIP after insn = 0x18000378b
 
 Static decode flow (no runtime needed):
 1. Enumerate exports of every DLL EAC could reach: `ntoskrnl.exe`, `hal.dll`, `fltmgr.sys`, `ntdll.dll`, `kernel32.dll`, `kernelbase.dll`, `advapi32.dll`, `user32.dll`, `ws2_32.dll`, `crypt32.dll`, plus EOSSDK exports.
-2. For each export name, compute the hash as `h(seed, M, C_site)` for **some seed** — the seed is either a constant per-DLL or a constant-per-process baked into the binary. For the driver, prior dossiers propose the seed is the loaded base of ntoskrnl (resolved via `PsLoadedModuleList`).
+2. For each export name, compute the hash as `h(seed, M, C_site)` for **some seed** — the seed is either a constant per-DLL or a constant-per-process baked into the binary. For the driver, the seed is proposed to be the loaded base of ntoskrnl (resolved via `PsLoadedModuleList`).
 3. Pre-build a `{hash: name}` table over all candidate APIs; iterate the 1176 caller sites; look up each site's constant tuple `(M, C_site)` from disassembly; invert the hash.
 
 Example resolver call site (driver VA 0x14000b682):
@@ -280,7 +276,7 @@ The driver's declared IAT is exactly one entry:
 ```
 FLTMGR.SYS!FltRegisterFilter @ 0x14031de78
 ```
-Every other kernel API (NtCreateFile, PsSetLoadImageNotifyRoutine, ObRegisterCallbacks, ZwQuerySystemInformation, ExAllocatePoolWithTag, MmGetSystemRoutineAddress, etc.) is resolved through the 1176 hash-dispatch sites. **This is the entire reason `pefile` shows "only FltRegisterFilter" and the dossier handbook lists the driver as "hash-resolved"** — the IAT is a decoy for the MS filter-manager API only, because the OS requires at least one import to recognise this as a filter driver.
+Every other kernel API (NtCreateFile, PsSetLoadImageNotifyRoutine, ObRegisterCallbacks, ZwQuerySystemInformation, ExAllocatePoolWithTag, MmGetSystemRoutineAddress, etc.) is resolved through the 1176 hash-dispatch sites. `pefile` therefore shows only `FltRegisterFilter`, and the dossier handbook lists the driver as "hash-resolved": the IAT is a decoy for the MS filter-manager API only, because the OS requires at least one import to recognise this as a filter driver.
 
 b.dll's IAT is **entirely empty**. 1973 hash-dispatch sites + **106 real `syscall` instructions in .text** carry every kernel call (whole-file `0F 05` byte-scan is 265, but 131 of those hits fall inside the 20-MiB VMP blob as encoded bytecode / handler-immediates rather than real `syscall` opcodes, and 28 more are byte-aligned noise in .rdata/.data/.pdata — byte-verified).
 
@@ -288,7 +284,7 @@ b.dll's IAT is **entirely empty**. 1973 hash-dispatch sites + **106 real `syscal
 
 ## C. String & named-object obfuscation
 
-Documented in detail in `ADLL_NAMEDOBJ_INVENTORY.md`; summarised here with new byte-level cites.
+Documented in detail in `ADLL_NAMEDOBJ_INVENTORY.md`; summarised here with byte-level cites.
 
 **None of the four PEs carry plaintext for anti-tool names, anti-VM vendor names, blocklist driver names, or the error-code universe.** All of those strings materialise only in the runtime image.
 
@@ -444,10 +440,10 @@ Driver VA 0x140197280..0x1401972b9 chains `wrmsr ; xgetbv ; xsetbv ; rdpmc` — 
 
 Summary table (from `pefile.DIRECTORY_ENTRY_IMPORT`):
 
-| Binary          | IAT entries | What EAC *actually* calls                    |
+| Binary          | IAT entries | What EAC calls                               |
 |-----------------|------------:|----------------------------------------------|
 | driver.sys      | 1           | ~400–600 kernel APIs via 1176 hash-dispatch; **9** real `syscall` sites in .text (whole-file `0F 05` byte-scan = 148, but 106 of those are false positives inside the 41-MiB VMP blob and the rest scatter across .rdata/.pdata — see §F.2, byte-verified) |
-| b.dll           | 0           | 1973 hash-dispatch; **106** real `syscall` sites in .text (whole-file `0F 05` byte-scan = 265 = .text 106 + VMP-blob FPs 131 + 28 misc; the 237-total in prior dossiers = .text 106 + VMP-blob 131, see §F.3 and Bypass Surface §7) |
+| b.dll           | 0           | 1973 hash-dispatch; **106** real `syscall` sites in .text (whole-file `0F 05` byte-scan = 265 = .text 106 + VMP-blob FPs 131 + 28 misc; the 237 total = .text 106 + VMP-blob 131, see §F.3 and Bypass Surface §7) |
 | a.dll (packed)  | 31          | 24 kernel32 + 7 advapi32 — just the unpack stub |
 | a.dll (runtime) | n/a         | post-unpack, same scheme as b.dll            |
 | svc.exe (i386)  | 254         | **Normal, full IAT** — intentionally unobfuscated (it's a system service that Windows must load)|
@@ -458,7 +454,7 @@ FLTMGR.SYS!FltRegisterFilter @ VA 0x14031de78
 ```
 is the only "import of record" — Windows Filter Manager binds this at driver load, EAC calls `FltRegisterFilter` once in `DriverEntry`, and every other kernel call goes through hash dispatch or direct `syscall`.
 
-b.dll ships **106 real `syscall` instructions in .text** (byte scan of `.text` for `0F 05`; cross-ref §F.3). A whole-file `0F 05` byte-sweep of b.dll returns **265** — but **131** of those hits land inside the 20-MiB VMP blob (bytecode / immediate-table bytes that happen to collide with `0F 05`, NOT real syscall opcodes) and 28 more scatter across .rdata/.data/.pdata. Executable-section total `.text + VMP blob = 106 + 131 = 237`, which matches the "237 syscalls" count in `FORTNITE_EAC_COMPLETE.md` and Bypass Surface §7. The SSNs themselves are not obvious because they're computed from the per-build Windows version; prior work enumerates the live set as 237 unique Nt* numbers (or 106 if restricted to .text-origin calls, with 28 duplicates from retry-wrapped call sites).
+b.dll ships **106 real `syscall` instructions in .text** (byte scan of `.text` for `0F 05`; cross-ref §F.3). A whole-file `0F 05` byte-sweep of b.dll returns **265** — but **131** of those hits land inside the 20-MiB VMP blob (bytecode / immediate-table bytes that happen to collide with `0F 05`, NOT real syscall opcodes) and 28 more scatter across .rdata/.data/.pdata. Executable-section total `.text + VMP blob = 106 + 131 = 237`, which matches the "237 syscalls" count in `FORTNITE_EAC_COMPLETE.md` and Bypass Surface §7. The SSNs themselves are not obvious because they're computed from the per-build Windows version; the live set is enumerated as 237 unique Nt* numbers (or 106 if restricted to .text-origin calls, with 28 duplicates from retry-wrapped call sites).
 
 Driver has **9 `syscall` instructions in .text**, i.e. the driver stays inside kernel for 1167 of its 1176 hash-dispatched calls and only descends to user-mode via syscall in 9 places (service handshake, likely). A whole-file `0F 05` byte-sweep of the driver returns **148** — the other 139 are VMP-blob false positives (106 hits inside the 41-MiB blob) and byte-aligned noise in .rdata/.pdata; see §F.2 for the hardware-debug surveillance counts that use the same byte-scan convention.
 
@@ -585,7 +581,7 @@ Driver VA 0x14000fd37 — cpuid preamble:
 0x14000fd45  mov  dword ptr [rsp + 0x50], ecx     ; ECX
 ```
 
-Result EBX+EDX+ECX = CPU vendor string (`GenuineIntel`, `AuthenticAMD`). The next cpuid in the same function is almost certainly leaf 0x40000000 (hypervisor vendor) — `KVMKVMKVM`, `Microsoft Hv`, `VMwareVMware`, `VBoxVBoxVBox`, `XenVMMXenVMM` — though the leaf-setting arithmetic is polymorphic (`imul eax, ebx, 0x7f420435 ; xor eax, 0xca368ba7`) so without emulating the function you can't say which leaf lands.
+Result EBX+EDX+ECX = CPU vendor string (`GenuineIntel`, `AuthenticAMD`). The next cpuid in the same function is almost certainly leaf 0x40000000 (hypervisor vendor) — `KVMKVMKVM`, `Microsoft Hv`, `VMwareVMware`, `VBoxVBoxVBox`, `XenVMMXenVMM` — though the leaf-setting arithmetic is polymorphic (`imul eax, ebx, 0x7f420435 ; xor eax, 0xca368ba7`) so the exact leaf cannot be determined without emulating the function.
 
 Driver VA 0x1400c8e67 — rdtscp:
 ```
@@ -636,7 +632,7 @@ svc file offset 0xc02a4 carries `wine_get_version` ASCII (anti-Wine). See §F.5.
 
 ### G.5 What EAC does NOT probe
 
-Zero occurrences anywhere of: `VBoxGuest`, `vmware`, `VMwareVMware`, `vmtoolsd`, `qemu`, `KVMKVMKVM`, `Microsoft Hv`. These likely either (a) decrypt only at the moment of probing and never persist, or (b) are not in this build's detection set — the dropped-out set would be meaningful but we cannot say definitively without an unpacked snapshot taken at `cpuid leaf 0x40000000` time.
+Zero occurrences anywhere of: `VBoxGuest`, `vmware`, `VMwareVMware`, `vmtoolsd`, `qemu`, `KVMKVMKVM`, `Microsoft Hv`. These likely either (a) decrypt only at the moment of probing and never persist, or (b) are not in this build's detection set — the missing set cannot be determined definitively without an unpacked snapshot taken at `cpuid leaf 0x40000000` time.
 
 ---
 
@@ -666,7 +662,7 @@ Ranked by cost-to-bypass (ascending):
 6. **Driver blocklist (RWDrv, WinDivert, HideToolz, Xenos Injector, WinPmem)** — don't ship with blacklisted drivers mapped; use unmapped kernel execution (ONLY runs code, never leaves a service entry). Reference `pocs/eac-kernel-blinder/` for the blinder.
 7. **b.dll zero-IAT syscall table** — hook at the syscall-site level, not the API level. Requires knowing the SSNs the build resolved. Because `NtQueryInformationProcess(ProcessDebugPort)` is one of the 237 syscalls and the SSN depends on the loaded ntdll build, the hook must live inside the syscall instruction preamble, not at the API boundary.
 8. **Driver DR0–DR3 scanner** — don't use hardware breakpoints; use software-int3 placed inside non-VMP .text (knowing the section ranges of the two VM blobs — driver 0x14038d000, b.dll 0x180390000). EAC's TSX check (§D.4) still aborts on int3 — so instead of BP on live code, intercept at the hash-table boundary (`.rdata 0x140318b08 et al.`) by copy-on-write patching the resolved function pointer to point at a trampoline.
-9. **Hash-table slot substitution** — the strongest static bypass. Resolve each slot's hash at load time once (by watching `DriverEntry` run its own resolver), overwrite the slot with a pointer to your trampoline, let EAC call your trampoline each time it wants `PsSetCreateProcessNotifyRoutineEx`. Infeasible without a loader-side hook.
+9. **Hash-table slot substitution** — the strongest static bypass. Resolve each slot's hash once at load time (by watching `DriverEntry` run its own resolver), overwrite the slot with a trampoline pointer, and let EAC call the trampoline each time it requests `PsSetCreateProcessNotifyRoutineEx`. Infeasible without a loader-side hook.
 10. **VMProtect devirtualization** — NoVmp / VTIL / VMUnprotect against the 41-MiB driver blob and the 20-MiB b.dll blob. Known-painful; the folder ships `tools/NoVmp-master/` already. Partial devirt is enough for the integrity-check paths.
 
 ---
@@ -688,9 +684,9 @@ Ranked by cost-to-bypass (ascending):
 
 ---
 
-## Known gaps
+## Open gaps
 
-1. **Per-site C_site constant catalog**: we have the 1176 fmix64-C1 sites, but the second (per-site) poly-constant varies per site. A full `{VA -> C_site}` table would let one statically resolve every hashed call. Mechanical to produce (disassemble each site, pull the second movabs). Not produced in this pass.
+1. **Per-site C_site constant catalog**: the 1176 fmix64-C1 sites are known, but the second (per-site) poly-constant varies per site. A full `{VA -> C_site}` table would allow static resolution of every hashed call; mechanical to produce (disassemble each site, pull the second movabs). Not implemented.
 2. **Hash→name inverse table**: the 1176 driver hashes + 1973 b.dll hashes are not resolved to API names here. Requires running the hash function against every exported routine in a Windows 11 22H2 `ntoskrnl.exe`/`hal.dll`/`fltmgr.sys` set and matching. The per-site constant from (1) is prerequisite.
 3. **Exact VMENTER-site count**: the "strict push+call" numbers (50 / 28) are a floor; the polymorphic vmenters (register-indirect jmp/call) are not counted. A proper disassembler sweep per VMP-handler-table-entry would give the true count, but needs devirt.
 4. **cpuid leaf dispatch**: for each of the 30 driver cpuid sites, the EAX value at the point of `cpuid` is the product of a polymorphic arithmetic chain — static enumeration of the leaves probed requires taint-tracing each site through the VM.
@@ -703,13 +699,11 @@ End of dossier.
 
 ## B. Hash-dispatch — MurmurHash3-style fmix64 and legacy splitmix64 catalog
 
-*Source: originally `research/EAC_HASH_DISPATCH_CATALOG.md`.*
-
 **Compiled:** 2026-12-07.
-**Supersedes within this folder:** `source_mds/24_murmur_fmix64_dispatch_catalog.md`
-(driver-side Murmur3-M1 enumeration), `source_mds/25_splitmix64_clustering_bdll.md`
-(b.dll splitmix64-M2 enumeration). This catalog unifies both and adds a
-full per-site CSV + a hash-pre-image audit over 9,265 Windows exports.
+Unifies `source_mds/24_murmur_fmix64_dispatch_catalog.md`
+(driver-side Murmur3-M1 enumeration) and `source_mds/25_splitmix64_clustering_bdll.md`
+(b.dll splitmix64-M2 enumeration); adds a full per-site CSV + a
+hash-pre-image audit over 9,265 Windows exports.
 **Binaries audited:**
 
 | Tag | Path | Size | ImageBase |
@@ -752,10 +746,9 @@ full per-site CSV + a hash-pre-image audit over 9,265 Windows exports.
 ## 1. Verdict
 
 EAC has **three different hash-dispatch layers** across three binaries,
-not one unified resolver. **Zero of them is a classic "fmix64(API-name)"
-Windows export-lookup table.** That naming was convenient shorthand in
-earlier dossiers but it is empirically wrong, and this pass closes the
-question by running the exhaustive pre-image audit end-to-end:
+not one unified resolver. **None is a classic "fmix64(API-name)"
+Windows export-lookup table.** The exhaustive pre-image audit below
+establishes this end-to-end:
 
 | Binary | Dispatch mechanism | Site count | Pre-image on API name? |
 |---|---|---:|---|
@@ -765,22 +758,23 @@ question by running the exhaustive pre-image audit end-to-end:
 | `svc` (`.exe`) | Classic PE import table (9 DLLs × 245 imports, no hash dispatch) | 0 hash sites | — |
 
 The pre-image audit (§4) was run against **9,265 exports** of the 14
-Windows DLLs the task specified, with 10 distinct hash families:
+listed Windows DLLs, with 10 distinct hash families:
 `std_fmix64`, `std_fmix64_lower`, `std_fmix64_upper`,
 `std_fmix64_nullterm`, `eac_variant` (the variable-shift custom shape
 from §2.2), `splitmix64_m2`, `fnv1a_64`, `crc64_ecma`, `djb2_64`,
 `sdbm_64`. **Total precomputed entries: 92,650. Total immediate-64-bit
 candidates scanned across driver/b.dll/svc: 108,546. Resolved hits: 0.**
-This matches and extends the earlier negative result in
+This matches and extends the negative result in
 `source_mds/FMIX64_CRACKED_ROUND2.md §2` (~51.3M attempts, 0 hits).
 
-**What that means for bypass/emulation (full detail in §7, §8, §9):**
+**Implications for bypass/emulation (detail in §7, §8, §9):**
 
-1. You cannot build an API-name → hash table and patch the resolver's
-   lookup to swap in your own targets — the hash input is not the name.
-2. You can still enumerate every call site and, for each one, dynamically
-   resolve the intended ntoskrnl/ntdll target via emulation or runtime
-   hook — this catalog gives you the exact VA list, byte offsets, and
+1. An API-name → hash table cannot be built and patched into the
+   resolver's lookup to swap in alternate targets — the hash input is
+   not the name.
+2. Every call site can still be enumerated and, for each one, the
+   intended ntoskrnl/ntdll target dynamically resolved via emulation or
+   runtime hook — this catalog gives the exact VA list, byte offsets, and
    per-site salts needed to script that.
 3. Bypasses that patch the single M1 constant or the single splitmix64
    constant miss, respectively, 1,176 and 1,973 sites unless every site
@@ -850,7 +844,7 @@ Three deviations from canonical MurmurHash3 `fmix64`:
 Prototype-site prologue bytes at site `0x14000aa94` (file offset
 `0x9e94`) are reproduced byte-for-byte in `source_mds/24_...md §Per-site
 shape`. The REX.W + `movabs rax, M1` instruction is at `VA 0x14000aab1`,
-which is the anchor for my scanner's byte-finder (file offset `0x9eb1`).
+which is the anchor for the scanner's byte-finder (file offset `0x9eb1`).
 
 ### 2.3 Per-site salt catalog — 1,176 sites, 1,646 unique salts
 
@@ -957,9 +951,7 @@ Byte-anchored prologue at `VA 0x1400877c5` (file offset `0x86bc5`):
 
 Byte-verified via `pefile` + raw read at file offset `0x86be3`
 (bytes starting at `0x1400877e3`: `48 09 ce 48 ba cd 8c 55 ed d7 af 51
-ff 49 89 f0 4c 0f af c2 …`). Earlier dossier text read this as
-`48 09 ca` / `or rdx, rcx` / "unused"; both the byte and the "unused"
-annotation were wrong — the result in `rsi` IS the kernel input,
+ff 49 89 f0 4c 0f af c2 …`): the result in `rsi` IS the kernel input,
 copied to `r8` and immediately fed to the first M1 `imul`.
 
 The composite input `(DeviceObject, Irp)` is OR-mixed then fed to the
@@ -1170,7 +1162,7 @@ Results:
 **Resolved hits across the full 92,650-entry hash table × 108,546
 candidate imm64 sites: `0`.**
 
-This is a stronger negative than the earlier
+This is a stronger negative than the
 `source_mds/FMIX64_CRACKED_ROUND2.md` run (~51.3M attempts over
 wordlists) because it is **exhaustive against the actual export
 sets** rather than a sampled wordlist.
@@ -1196,18 +1188,17 @@ Produced by `scratchpad/hash_table_full.py`.
 | `half_zero`            |     212 | half-zero compile-time constants |
 | `zero`                 |      10 | explicit zero widened to 64-bit |
 
-That is the honest answer to the task's step-4 schema: the top 2 rows
-by frequency are the two hash finalizer constants themselves, the next
-~103,000 are per-site crypto nonces with no recoverable API name, and
-the rest are masks. **No API-name hash is present in the imm64 stream
-of any audited binary.**
+The top 2 rows by frequency are the two hash finalizer constants
+themselves, the next ~103,000 are per-site crypto nonces with no
+recoverable API name, and the rest are masks. **No API-name hash is
+present in the imm64 stream of any audited binary.**
 
-### 4.5 Top-20 unresolved imm64 histogram (what the imm64s actually are)
+### 4.5 Top-20 unresolved imm64 histogram (what the imm64s are)
 
 Full data in `pocs/hash_dispatch/hash_table_summary.json` (full
-`unresolved_top50` list; 50 rows). The honest top-20 by occurrence
-count across driver + bdll + svc, in strict rank order (positions
-0..19 of `unresolved_top50`):
+`unresolved_top50` list; 50 rows). Top-20 by occurrence count across
+driver + bdll + svc, in rank order (positions 0..19 of
+`unresolved_top50`):
 
 | # | imm64 | Count | What it is |
 |---:|---|---:|---|
@@ -1232,14 +1223,6 @@ count across driver + bdll + svc, in strict rank order (positions
 | 18 | `0x3fffffffffffffff` |    50 | 62-bit mask |
 | 19 | `0x00000003ffffffff` |    48 | 34-bit mask (tied with `0x003fffffffffffff` at 48) |
 
-(The earlier version of this table claimed a row
-`0x0000ffffffffff00` with count 48; that row does not exist in
-`hash_table_summary.json` or `hash_table.csv`. The two real entries
-tied at count 48 are `0x00000003ffffffff` and `0x003fffffffffffff`,
-both 34-bit / 54-bit masks respectively. Thirteen entries with
-counts 50–105 — a dense band of masks plus three more `cf1bbcdc…`
-salts — were also omitted; they are restored above.)
-
 Interpretation: after the splitmix64-M2 constant itself (1,973 hits),
 the imm64 stream is **masks** (CPU addressing / page-table stuff) and
 **unique per-site salts** that correspond to compile-time nonces, not
@@ -1257,7 +1240,8 @@ hashes above chance.** With 108,546 candidate imm64s × 92,650
 precomputed hashes in a 64-bit hash space, the expected number of
 random collisions is `~108546 * 92650 / 2^64 ≈ 5.5e-10` — zero.
 **With non-zero shared structure (i.e. if even 10% of candidate
-imm64s were name-hashes), we would expect ~1,085 hits.** We see 0.
+imm64s were name-hashes), ~1,085 hits would be expected.** Observed
+hits: 0.
 That is a 1,000:1 confidence hit that the dispatch layer is not
 API-name-hash based.
 
@@ -1284,15 +1268,14 @@ tbs/ncrypt imports. No hash dispatch, no enumeration gap.
 
 ## 6. Functional-group detection-scale inference
 
-Task step 6: "For each functional group, the count is the implicit
-detection scale." Because §4 proves the pre-image approach yields zero
-mapping of hash → API, functional-group counts come from the b.dll
-syscall-ABI clustering (§3.5) and prior dossier attribution of driver
-callback surface (`DRIVER_DETECTION_CALLBACKS.md`,
-`DRIVER_24_RULE_SIG_DB.md`). Where only a lower bound is available I
-mark it `[lower]`.
+Functional-group counts are the implicit detection scale. Because §4
+proves the pre-image approach yields zero mapping of hash → API,
+functional-group counts come from the b.dll syscall-ABI clustering
+(§3.5) and dossier attribution of driver callback surface
+(`DRIVER_DETECTION_CALLBACKS.md`, `DRIVER_24_RULE_SIG_DB.md`). Where
+only a lower bound is available it is marked `[lower]`.
 
-| Functional group (task spec) | Where attested | Count (byte or inferred) | Notes |
+| Functional group | Where attested | Count (byte or inferred) | Notes |
 |---|---|---:|---|
 | **process enumeration** (`NtQuerySystemInformation`, `EnumProcesses`, `Process32First/Next`, `CreateToolhelp32Snapshot`) | driver (callback) + b.dll (splitmix) | **~10 splitmix sites** `[lower]` in family `process/thread introspection` | driver uses `PsSetCreateProcessNotifyRoutineEx` for discovery; enum lives in kernel callbacks not call sites |
 | **handle enumeration** (`NtQueryObject`, `DuplicateHandle`) | b.dll (syscall ABI matches `NtClose` + handle-op cluster) | **11 functional `.text` syscall sites** + handle_op cluster in splitmix | shipped via badeye-class technique in sibling vendors; EAC footprint is kernel-side |
@@ -1307,19 +1290,18 @@ mark it `[lower]`.
 | **debug** (`IsDebuggerPresent`, `NtQueryInformationProcess`, `OutputDebugString`) | b.dll splitmix (ABI fingerprint, Process/Thread family) + a.dll strings | **~10 splitmix groups** | 25_md §API family |
 | **loader** (`LoadLibraryExW`, `GetProcAddress`, `LdrLoadDll`) | b.dll PEB walk + driver `PsLoadedModuleList` | **PEB-walk integrated into the 1,973 splitmix resolver chain** | not a counted "call" site — the loader IS the resolver |
 
-**Reading the "implicit detection scale" from this:** EAC's heaviest
+**Implications for detection scale:** EAC's heaviest
 functional investment is in SEH/exception control-flow (~40 splitmix
 groups, ~35.5% of functional syscall sites), then memory introspection
 (~25.8%), then handle ops (~17.7%). Process/thread enumeration and
 module-walk are **built into the resolver itself** (the 1,973 splitmix
 sites walk `_LDR_DATA_TABLE_ENTRY` to resolve their targets) — the
-enumeration cost and the dispatch cost are the same cost. That is the
-architectural answer to "how does EAC enumerate so much without
-tripping": enumeration is not a separate boundary surface.
+enumeration cost and the dispatch cost are the same cost. Enumeration
+is therefore not a separate boundary surface.
 
 ---
 
-## 7. Bypass surface — what this catalog actually enables
+## 7. Bypass surface — what this catalog enables
 
 ### 7.1 Patching the single constant doesn't work
 
@@ -1360,7 +1342,7 @@ Given the CSVs this catalog ships, a bypass/emulator can:
 2. Run a Unicorn emulator on that window with inputs that match the
    driver's own runtime state at that site — in particular, the
    `.rdata` table base pointer must be mapped, and the input in `rcx`
-   must be whatever the caller actually passes (typically a kernel
+   must match what the caller passes (typically a kernel
    export-name's precomputed sub-hash).
 3. Observe the final table index (`r15 = -composite` → `[rax + r15]`),
    read the pointer, resolve the pointer to a kernel export via
@@ -1430,7 +1412,7 @@ must provide for a single site to "resolve" correctly:
 | Per-site salt(s) | From `driver_m1_sites.csv` columns `salt_0..salt_3` |
 
 Output: final table index (`r15 = -composite`) → `[rax + r15]`. Resolve
-pointer to API name via your `PsLoadedModuleList` snapshot.
+the pointer to an API name via a `PsLoadedModuleList` snapshot.
 
 ### 8.2 b.dll splitmix site
 
@@ -1440,8 +1422,8 @@ pointer to API name via your `PsLoadedModuleList` snapshot.
 | PEB `_LDR_DATA_TABLE_ENTRY` chain | Emulator must simulate a PEB with at least `ntdll.dll` LDR entry and its EAT |
 | Per-call-site runtime seed | Loaded from stack — simulate the caller's prolog |
 
-Output: resolved function pointer in `rax`. Resolve to API name via
-your EAT walk.
+Output: resolved function pointer in `rax`. Resolve to an API name via
+an EAT walk.
 
 ### 8.3 b.dll inline syscall
 
@@ -1467,8 +1449,8 @@ syscall table (j00ru table) + live Windows image's `ntoskrnl.exe` EAT.
 - **The pre-image of each per-site salt.** 1,646 unique driver salts
   and the b.dll per-call-site runtime seeds are compile-time nonces;
   `source_mds/FMIX64_CRACKED_ROUND2.md §2` ran ~51.3M candidate pre-image
-  computations across name, VA, RVA, and numeric wordlists and this
-  pass ran an additional 92,650 export-hash computations — all with
+  computations across name, VA, RVA, and numeric wordlists, plus an
+  additional 92,650 export-hash computations — all with
   zero hits. The salts have no recoverable pre-image at this layer.
 - **The 115-entry sparse jump table semantics.** Table at
   `VA 0x14031cb30` is K3-opcode dispatch inside the IRP dispatcher;
@@ -1521,7 +1503,7 @@ Byte-fingerprint for the three load-bearing constants:
 - `source_mds/27_ioctl_handlers_full_walk.md` — IRP_MJ_DEVICE_CONTROL
   dispatcher at `0x1400877c5` + 115-entry sparse jump table.
 - `source_mds/FMIX64_CRACKED_ROUND2.md` — historical pre-image attack
-  (51.3M attempts, 0 hits; superseded and extended by this catalog).
+  (51.3M attempts, 0 hits; extended in this catalog).
 - `source_mds/DRIVER_254_REG_SITES_CLASSIFIED.md` — ongoing per-site
   attribution.
 - `ADLL_NAMEDOBJ_INVENTORY.md` — a.dll encrypted probes (not M1/

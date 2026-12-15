@@ -1,8 +1,7 @@
-# PoC build verification - this session (2026-12-06)
+# PoC build verification (2026-12-06)
 
-Each of the 5 PoCs was rebuilt from source this session against the
-locally-installed toolchain. Each row below is live evidence, not a
-carry-over claim from an earlier commit.
+Each of the 5 PoCs was rebuilt from source against the locally-installed
+toolchain.
 
 - Toolchain: Visual Studio 2026 Developer Command Prompt v18.10.3
   (MSVC `14.51.36231`) + Windows Driver Kit 10.0.26100.0
@@ -27,9 +26,8 @@ from the same source. The point of the table is that the build
 succeeded this session, under this toolchain, and produced the
 expected artifacts.
 
-> **Compile vs. runtime (review round 5 — reviewer finding 68).** A
-> successful compile proves only that the particular source compiled
-> in the particular environment above. It does **not** prove:
+> **Compile vs. runtime.** A successful compile proves only that the
+> source compiled in the environment above. It does **not** prove:
 > - Correct runtime behaviour.
 > - ABI compatibility with the real EAC product.
 > - Successful communication with a live EAC service peer.
@@ -37,27 +35,21 @@ expected artifacts.
 > - Compatibility with the current Fortnite build.
 >
 > Treat the table as a build-sanity signal. Runtime-integration
-> evidence is tracked separately in `STATUS.md` row K.2 and is
-> currently `NOT TESTED PUBLICLY` — nothing in this manifest demonstrates
-> that these PoCs talk to a live Fortnite / EAC stack end-to-end.
+> evidence is tracked separately in `STATUS.md` §K and is currently
+> `NOT TESTED`.
 
-> **Reproducibility caveat (reviewer finding 65).** The "command used"
-> line above says the build was driven by the committed `build.bat` **or
-> an inlined variant that handles cmd.exe parentheses in
-> `WindowsSdkDir`**. That inlined variant is not committed, which means
-> the exact successful build is not reproducible from the checked-in
+> **Reproducibility.** The "command used" line above says the build was
+> driven by the committed `build.bat` **or an inlined variant that handles
+> cmd.exe parentheses in `WindowsSdkDir`**. That inlined variant is not
+> committed, so the exact build is not reproducible from the checked-in
 > script on every host. If `build.bat` fails because of a parenthesis in
-> `WindowsSdkDir` on your box, open an `x64 Native Tools Command Prompt`
-> first (which sets the variables through the Microsoft Build harness
-> and avoids the shell-escaping bug) or quote `%WindowsSdkDir%` with
-> double quotes on every reference.
+> `WindowsSdkDir`, open an `x64 Native Tools Command Prompt` first or
+> quote `%WindowsSdkDir%` on every reference.
 
-> **Toolchain pin (reviewer finding 67).** The supported toolchain for
-> this manifest is **MSVC 14.51.36231 (Visual Studio 2026) + WDK
-> 10.0.26100.0**. Prior per-PoC `build.bat` comments and per-PoC README
-> fragments still reference Visual Studio 2022 paths; those are
-> **superseded** — treat them as legacy phrasing and use the VS 2026
-> prompt. See `TOOLS.md`.
+> **Toolchain pin.** The supported toolchain for this manifest is
+> **MSVC 14.51.36231 (Visual Studio 2026) + WDK 10.0.26100.0**. Some
+> older `build.bat` comments reference Visual Studio 2022 paths; use the
+> VS 2026 prompt. See `TOOLS.md`.
 
 ## Exports / ordinals (live verification)
 

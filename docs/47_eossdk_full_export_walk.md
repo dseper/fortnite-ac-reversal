@@ -1,7 +1,6 @@
 ---
 title: EOSSDK Full Export Walk
 layer: usermode
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -9,8 +8,8 @@ last_updated: 2026-12-05
 
 ## Overview
 
-This doc lifts the full byte-anchored export table from
-`EOS_ANTICHEAT_EXPORTS_FULL.md` into contract-compliant doc form. It
+This doc reproduces the full byte-anchored export table from
+`EOS_ANTICHEAT_EXPORTS_FULL.md`. It
 enumerates every `EOS_AntiCheat*` export in the pinned
 `EOSSDK-Win64-Shipping.dll`, its RVA / VA, the C-ABI vtable slot the
 runtime binds it to, and the slot collisions between the Client and
@@ -141,7 +140,7 @@ This is the opposite of the pattern in `b.dll`, where splitmix64-m2
 pointer obfuscation ties ~1,973 call sites into internal dispatch
 tables.
 
-### Vendor baseline comparison — stock SDK v1.20.1.2 (2026-12-14) **[pkg][dll][hdr]**
+### Vendor baseline comparison — stock SDK v1.20.1.2 **[pkg][dll][hdr]**
 
 The stock `EOSSDK-Win64-Shipping.dll` shipped in the EAC-site SDK
 package (`EOS-SDK-61032899-Release-v1.20.1.2.zip`, CL 61032899, 19,926,968 B,
@@ -194,7 +193,7 @@ Full tables: `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`.
   [`./40_backend_verdict_pipeline.md`](./40_backend_verdict_pipeline.md)).
 - **Protect/Unprotect flow discrepancy.** The three protect-family
   slots are the message-authentication envelope. A session where
-  the server receives `UnprotectMessage` input that doesn't balance
+  the server receives `UnprotectMessage` input that does not balance
   the client's `ProtectMessage` output count is a protocol-layer
   anomaly.
 
@@ -225,7 +224,7 @@ Full tables: `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`.
 - Public: Epic EOS SDK header `eos_anticheatclient_types.h` /
   `eos_anticheatserver_types.h` / `eos_anticheatcommon_types.h`
   — <https://dev.epicgames.com/docs/game-services/anti-cheat>.
-- Vendor baseline (stock SDK v1.20.1.2, 2026-12-14):
+- Vendor baseline (stock SDK v1.20.1.2):
   `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`.
 - Cross-links:
   [`./37_eos_sdk_touchpoints.md`](./37_eos_sdk_touchpoints.md),

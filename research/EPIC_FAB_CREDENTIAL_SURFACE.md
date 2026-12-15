@@ -1,25 +1,23 @@
 ---
 title: "Epic FAB and credential-vendor external surface"
-status: final
 last_updated: 2026-12-08
 ---
 
 # Epic FAB and credential-vendor external surface
 
-Single-probe recon reports folded together. §A covers FAB plane
-(`fab.com` + `*.fab.com` + related `*.unrealengine.com` hosts). §B
-covers the Accredible-vendored credential subdomains (Spotlight +
-Credential Viewer) with favicon pivot evidence.
+§A covers the FAB plane (`fab.com`, `*.fab.com`, and related
+`*.unrealengine.com` hosts). §B covers the Accredible-vendored credential
+subdomains (Spotlight and Credential Viewer) with favicon pivot evidence.
 
 
 ---
 
 ## A.1 FAB DNS state — the dead list
 
-*Source: originally `research/FAB_DNS_DEAD_REPORT.md`.*
+*Source: `research/FAB_DNS_DEAD_REPORT.md`.*
 
-**Task:** Confirm passive OSINT sweep's 17 DNS-dead `fab.com` hosts are truly dead across
-multiple resolvers; use crt.sh cert history as an existence witness.
+Confirmed 17 DNS-dead `fab.com` hosts across four public resolvers, using
+crt.sh certificate history as an existence witness.
 
 **Generated:** 2026-12-07
 **Data:** `recon/okta/nextdoc2/scratchpad/fab_dns_retry.json`
@@ -27,12 +25,12 @@ multiple resolvers; use crt.sh cert history as an existence witness.
 **Resolvers queried:** 8.8.8.8 (Google), 1.1.1.1 (Cloudflare), 9.9.9.9 (Quad9), 208.67.222.222 (OpenDNS)
 **Records tried per resolver:** A / AAAA / CNAME / TXT
 
-## Headline
+## Summary
 
-**All 17 hosts are STALE.** Zero `INTERNAL_ONLY` candidates, zero resolve
-anywhere. No currently-valid cert exists on crt.sh for any of them. The
-Round-2 default-resolver NXDOMAINs are confirmed across all four public
-resolvers. These hosts are decommissioned, not hidden.
+**All 17 hosts are STALE.** Zero `INTERNAL_ONLY` candidates; none resolve on
+any resolver. No currently valid cert exists on crt.sh for any of them. The
+NXDOMAIN results are confirmed across all four public resolvers. These hosts
+are decommissioned, not hidden.
 
 | Hypothesis | Count |
 |---|---|
@@ -70,7 +68,7 @@ collapsed to a single column since the result is uniform.
 
 ## Issuer-vs-status pattern
 
-Only one status bucket populated (STALE), so the pattern is really a
+Only one status bucket is populated (STALE); the issuer distribution gives a
 chronological fingerprint of decommissioning generations:
 
 | Issuer family | Hosts | Era |
@@ -81,30 +79,28 @@ chronological fingerprint of decommissioning generations:
 | **Cloudflare Inc ECC CA-3** | 1 | 2019-2023 — `live.fab.com`, the most recently alive |
 
 Observations:
-- **No Amazon / no DigiCert** on any dead host. passive OSINT sweep showed the *live*
-  layer sitting on CloudFront (DigiCert-ish ACM path) and the current
-  Cloudflare edge. The absence here is itself the pattern: the dead set is
-  pre-current-stack.
+- **No Amazon / no DigiCert** on any dead host. The live Fab layer sits on
+  CloudFront (DigiCert-ish ACM path) and the current Cloudflare edge; the
+  absence here places the dead set before the current stack.
 - `live.fab.com` is the only host that lived past 2020. Its last cert
   expires 2023-05-02, suggesting a hard cutover in that window.
-- The VeriSign EV cluster (`eu`, `uk`, `supplier*`) is the clearest "retired
-  international expansion" signal. All four died before 2017.
+- The VeriSign EV cluster (`eu`, `uk`, `supplier*`) is consistent with a
+  retired international expansion. All four expired before 2017.
 - The `www.*` doublets (`design`/`www.design`, `search`/`www.search`,
   `search.eu`/`www.search.eu`, `t`/`www.t`, `giveaway`/`www.giveaway`) share
   issuers and date ranges in near-perfect parity — same product, two names,
   decommissioned together.
 
-## What this means for the recon
+## Implications
 
-- The 17 NXDOMAINs from passive OSINT sweep are confirmed hard-dead at the authority
-  level, not a stub resolver quirk.
+- The 17 hosts return NXDOMAIN authoritatively across all four public
+  resolvers, not a stub resolver quirk.
 - There is **no hidden internal surface** behind this list: no cert-still-valid-
-  but-DNS-missing case. If there's a shadow Fab infra, it isn't under these
+  but-DNS-missing case. Any shadow Fab infrastructure is not under these
   hostnames.
-- Nothing to re-probe at the DNS layer. These rows can move to a "historical"
-  table rather than a "retry next round" queue.
-- The cert-history witness is useful out of this task: it gives a rough
-  chronology of the Fab.com estate's shrinking.
+- No further DNS retry is needed; these rows belong in a historical table.
+- Certificate history gives a rough chronology of the Fab.com estate's
+  shrinking.
 
 ## Rate-limit / methodology notes
 
@@ -112,28 +108,28 @@ Observations:
   resolvers, no backoff needed. `dns.resolver.Resolver(configure=False)` with
   `nameservers=[ip]` per probe, 3s timeout, 4s lifetime.
 - crt.sh: 1 req/s baseline. 8 hosts hit `502 Bad Gateway` or socket timeout
-  on the first pass (crt.sh front-end is flaky); a retry script with 60s
-  timeout and 3s / 6s / 12s / 24s exponential backoff cleared all 8 on the
-  retry. `supplier.fab.com` needed one retry, everything else got through
-  on attempt 1 of the second pass.
-- `today` reference for currently-valid check: 2026-12-07.
+  on the initial attempt; a retry script with 60s timeout and
+  3s / 6s / 12s / 24s exponential backoff cleared all 8 on retry.
+  `supplier.fab.com` needed one retry; the other seven succeeded on the first
+  retry attempt.
+- Validity check date: 2026-12-07.
 
 ---
 
 ## A.2 FAB live-12 auth surface
 
-*Source: originally `research/FAB_LIVE12_AUTH_INVENTORY.md`.*
+*Source: `research/FAB_LIVE12_AUTH_INVENTORY.md`.*
 
 - Generated: 2026-12-07 13:10:16 UTC
 - Source: `rB_fab_fingerprint.json` (12 live hosts)
 - Paths probed per host: 21
 - UA: `Mozilla/5.0 (recon-passive) research-scan/1.0`
-- All probes read-only GET, max 2 KiB body, redirects followed.
+- All probes: read-only GET, max 2 KiB body, redirects followed.
 
-## Top-line findings
+## Findings
 
-- Epic Account Services OAuth client_id discovered on fab.com apex + www: **xyza7891REBVsEqSJRRNXmlS7EQHM459**
-- Okta client_ids discovered: **none**
+- Epic Account Services OAuth client_id found on fab.com apex + www: **xyza7891REBVsEqSJRRNXmlS7EQHM459**
+- Okta client_ids found: **none**
 - Hosts using python-social-auth `/social/complete/epic/` callback: **fab.com, www.fab.com**
 - Hosts with any derived auth integration: **3/12**
 
@@ -176,7 +172,7 @@ Observations:
 - **epic_client_id** via `/login` (status 403): `xyza7891REBVsEqSJRRNXmlS7EQHM459`
 - **epic_account_services** via `/login` (status 403): `https://www.epicgames.com/id/authorize?client_id=xyza7891REBVsEqSJRRNXmlS7EQHM459&redirect_uri=https%3A%2F%2Fwww.fab.com%2Fsocial%2Fcomplete%2Fepic%2F%3Fredirect_state%3D17JDmLFtUUg3vaAx5t5SQ50TnTNFJNrd&state=17JDmLFtUUg3vaAx5t5SQ50TnTNFJNrd&response_type=code&scope=basic_profile+offline_access&prom`
 
-## Per-host interesting responses
+## Per-host responses
 
 ### `e.email.fab.com`
 - `/` -> 200 (text/html) final=`https://e.email.fab.com/` title=``
@@ -218,14 +214,14 @@ Observations:
 
 ## A.3 FAB WebSocket + CORS probe
 
-*Source: originally `research/FAB_WS_CORS_PROBE.md`.*
+*Source: `research/FAB_WS_CORS_PROBE.md`.*
 
 - requests_sent: **200** (budget 200)
 - hosts: fab.com, www.fab.com, media.fab.com, private-media.fab.com, static.fab.com
 
 ## Findings
 
-_No live WS endpoints or CORS misconfigs detected._
+_No live WebSocket endpoints or CORS misconfigurations detected._
 
 ## Phase A — WS/streaming path discovery
 
@@ -446,7 +442,7 @@ _No live WS endpoints or CORS misconfigs detected._
 
 ## B.1 Accredible Spotlight tenant — credentialdirectory.unrealengine.com
 
-*Source: originally `research/CREDENTIALDIRECTORY_FINGERPRINT.md`.*
+*Source: `research/CREDENTIALDIRECTORY_FINGERPRINT.md`.*
 
 **Verdict:** NOT an Epic identity provider. This is **Accredible Spotlight**,
 a hosted SaaS "credential directory / public credential portfolio" product,
@@ -533,7 +529,7 @@ Remove from the identity-planes candidate list. Classify as:
 - **Plane:** Partner/marketing — public credential showcase
 - **Vendor:** Accredible (third-party SaaS)
 - **Fronting:** Cloudflare
-- **Interesting for auth research:** no
+- **Relevant to auth research:** no
 
 ## Artifacts
 
@@ -544,11 +540,11 @@ Remove from the identity-planes candidate list. Classify as:
 
 ## B.2 Accredible Credential Viewer — credential.unrealengine.com
 
-*Source: originally `research/CREDENTIAL_SIBLING_FINGERPRINT.md`.*
+*Source: `research/CREDENTIAL_SIBLING_FINGERPRINT.md`.*
 
 **Target.** `credential.unrealengine.com`
 **Collected.** 2026-12-07
-**Scope.** Passive (HTTP GET/HEAD, DNS, TLS peer cert, CT log sweep, WebSearch). No auth, no bypass.
+**Scope.** Passive (HTTP GET/HEAD, DNS, TLS peer cert, CT log sweep, WebSearch).
 **UA.** `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0`
 
 ---
@@ -629,7 +625,7 @@ Body root:
 
 Framework: **Angular** (critters SSR CSS inlining, Angular Material `mat-body`), prerendered via **headless-render-api.com / prerendercloud-preboot**, custom root element `<rp-root>` (Accredible recipient portal component).
 
-### CSP — the smoking gun
+### CSP vendor references
 
 The response's `content-security-policy` header enumerates the vendor's own API, asset, and frame surface:
 
@@ -668,11 +664,11 @@ The known live credential path `/b14c21f5-dffe-4c26-89b2-883179eee715` (Meghdad 
 
 ---
 
-## Findings (four, as requested)
+## Findings
 
 1. **Vendor ID.** `credential.unrealengine.com` is served by **Accredible** (confidence high / `inf`). Evidence: DNS CNAME to `www8.credential.net`, response CSP enumerating `*.credential.net` and `*.api.accredible.com`, HTML `<meta name="author" content="Accredible">`, `<title>` equals Accredible's default viewer title, Angular `<rp-root>` component.
-2. **Infrastructure fingerprint.** Cloudflare-fronted (A 104.20.39.230 / 172.66.153.149, AAAA 2606:4700:10::\*), Google Trust Services WE1 single-SAN leaf valid Nov 2026 → Feb 2027, Angular SPA (critters + Angular Material) prerendered via headless-render-api / prerendercloud-preboot, hashed build artifacts `main.483cc12896a621ed.js` and friends. Favicon SHA-256 `be238e50dc55cb63220c12f36bb0a0f414a0ec81bb3e29aa4830673cca4d662e` (25,613 bytes).
-3. **CT sub-FQDN count.** **Unavailable** — `crt.sh` was returning 404/502 during the probe window. Record as `unknown`, not `0`. Retry when the service is healthy; do not assert absence of sibling certs from this run.
+2. **Infrastructure fingerprint.** Cloudflare-fronted (A 104.20.39.230 / 172.66.153.149, AAAA 2606:4700:10::\*), Google Trust Services WE1 single-SAN leaf valid Nov 2026 → Feb 2027, Angular SPA (critters + Angular Material) prerendered via headless-render-api / prerendercloud-preboot, hashed build artifacts `main.483cc12896a621ed.js` and related bundles. Favicon SHA-256 `be238e50dc55cb63220c12f36bb0a0f414a0ec81bb3e29aa4830673cca4d662e` (25,613 bytes).
+3. **CT sub-FQDN count.** **Unavailable** — `crt.sh` returned 404/502 during the probe window. Record as `unknown`, not `0`. Re-run when the service is healthy to confirm or rule out sibling certs.
 4. **Classification vs sibling.** **Same vendor** as `credentialdirectory.unrealengine.com` (both Accredible). **Different Accredible product**: `credentialdirectory` is Accredible **Spotlight** (portfolio/directory); `credential` is the Accredible **Credential Viewer** (per-credential verify pages, UUID-keyed, parent domain `credential.net`). The two front different product lines within the same vendor, sharing the same Cloudflare+GTS termination pattern.
 
 ---
@@ -687,13 +683,13 @@ The known live credential path `/b14c21f5-dffe-4c26-89b2-883179eee715` (Meghdad 
 
 ## B.3 Favicon pivot — Accredible tenant fingerprinting
 
-*Source: originally `research/ACCREDIBLE_FAVICON_PIVOT.md`.*
+*Source: `research/ACCREDIBLE_FAVICON_PIVOT.md`.*
 
-Passive OSINT follow-up on the Accredible Spotlight tenant surface.
+Passive OSINT on the Accredible Spotlight tenant surface.
 Target: `credentialdirectory.unrealengine.com` (Accredible Spotlight white-label tenant).
 Date: 2026-12-07.
 
-## 1. Headline
+## 1. Summary
 
 The tenant's `/favicon.ico` is the Angular SPA catch-all (same 4 KiB
 `index.html` with `<title>Spotlight</title>`), not an icon. Accredible
@@ -704,18 +700,18 @@ Spotlight populates the real favicon at **runtime** via
 ```
 
 where `href` starts empty and the Angular theme loader writes the per-tenant
-asset URL into it after bundle execution. Passive HTTP can never retrieve
-the per-tenant favicon from this element — it is not in the shipped HTML.
+asset URL into it after bundle execution. Passive HTTP cannot retrieve
+the per-tenant favicon from this element; it is not in the shipped HTML.
 
-So the pivot has two layers:
+The pivot has two layers:
 
 1. **Favicon fingerprint (vendor-side)** — the default Accredible favicons
-   that any Spotlight tenant inherits before the tenant customises them.
+   that any Spotlight tenant inherits before the tenant customizes them.
    Hashes below.
-2. **Alt fingerprints (stronger)** — the Angular shell itself ships three
-   signatures that are far better pivots than the themed favicon:
-   the Cloudflare Web Analytics beacon token, the per-release Angular
-   bundle hashes, and the `sl-root` Spotlight custom element.
+2. **Alternative fingerprints (stronger)** — the Angular shell ships three
+   stronger signatures: the Cloudflare Web Analytics beacon token, the
+   per-release Angular bundle hashes, and the `sl-root` Spotlight custom
+   element.
 
 ## 2. Real Accredible favicons (vendor Webflow CDN)
 
@@ -730,7 +726,7 @@ corporate site on Webflow, so the favicon lives on
 
 Shodan's mmh3 is `mmh3.hash(base64.encodebytes(raw))` (signed 32-bit).
 
-## 3. Dorks — run these from your own API key
+## 3. Search dorks
 
 ### Shodan
 
@@ -740,11 +736,10 @@ http.favicon.hash:1164447970
 http.favicon.hash:1241933901,1164447970
 ```
 
-Either hash catches a Spotlight tenant that is still serving the stock
-Accredible favicon. The combined OR dork (comma-separated) is the widest
-net. Low-false-positive because these PNGs are keyed by Webflow asset
-IDs `661af3b9...` and `661af3f6...` — short of a copy-paste, they are
-Accredible-specific.
+Either hash matches a Spotlight tenant still serving the stock Accredible
+favicon. The comma-separated OR dork is the broadest query. False-positive
+rate is low because these PNGs are keyed by Webflow asset IDs `661af3b9...`
+and `661af3f6...` and are Accredible-specific short of a copy-paste.
 
 ### Censys
 
@@ -761,13 +756,13 @@ services.http.response.favicons.sha256:{"6d6bd619eab01b3ee4a63ab521e04e2669560e3
 
 ## 4. Stronger pivots — Angular shell fingerprints
 
-The Angular shell served for every Spotlight tenant on this release ships
-these literal strings. The Cloudflare beacon token is the prize: one token
-is baked into the Spotlight shell across every tenant.
+The Angular shell served for every Spotlight tenant on this release contains
+these literal strings. The Cloudflare beacon token is shared across every
+Spotlight tenant.
 
-| Pivot                       | Value                                            | Why it's stronger than favicon                                                     |
+| Pivot                       | Value                                            | Why it is a strong pivot                                                     |
 | --------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| CF Web Analytics token      | `f49c8cdc05ad431bb14e6a3aed91be84`               | One Accredible-owned token across every Spotlight tenant. Themeable favicons don't help you find tenants that customised their branding; this does.          |
+| CF Web Analytics token      | `f49c8cdc05ad431bb14e6a3aed91be84`               | One Accredible-owned token across every Spotlight tenant; identifies tenants that customized their branding.          |
 | Angular runtime bundle      | `runtime.c3e98bed735f3e74.js`                    | Per-release filename hash. Same version across tenants.                            |
 | Angular main bundle         | `main.fc38d8231d76d7a3.js`                       | Same.                                                                              |
 | Angular polyfills bundle    | `polyfills.6e0cd2ad4f327235.js`                  | Same.                                                                              |
@@ -797,11 +792,10 @@ services.http.response.body="Accredible Spotlight"
 services.http.response.body="themeFavicon"
 ```
 
-**Run the CF beacon dork first.** It is the single highest-signal query —
-any tenant on any custom domain still routes through the same Accredible
-beacon.
+**The CF beacon dork is the highest-signal query**: any tenant on any
+custom domain still routes through the same Accredible beacon.
 
-## 5. Cloudflare quirk you'll hit if you repro this
+## 5. Cloudflare Accept-header behavior
 
 The Spotlight edge serves two HTML variants:
 
@@ -811,10 +805,10 @@ The Spotlight edge serves two HTML variants:
   four Angular bundle `<script>` tags and the CF beacon `<script>`.
 
 Both forms still set `<title>Spotlight</title>` and the `themeFavicon`
-anchor. If you're writing a crawler and your pivot regexes come back
-empty, check the Accept header first.
+anchor. A crawler whose pivot regexes return empty should check the Accept
+header first.
 
-## 6. Per-tenant favicon (why the tenant path was a dead end)
+## 6. Per-tenant favicon
 
 A Spotlight tenant's actual rendered favicon is whatever the tenant
 operator uploaded (for Epic Games' credential directory, almost certainly
@@ -824,41 +818,39 @@ Epic/Unreal branding). That favicon:
   guessed path returned the SPA catch-all),
 - is injected into the `themeFavicon` link by the Angular theme loader at
   runtime from a per-tenant config JSON,
-- is therefore recoverable only with JS execution (Playwright / headless
-  Chrome) — out of scope for a passive-OSINT task.
+- is recoverable only with JS execution (Playwright / headless Chrome).
 
-If you later want to pull it, run the SPA under Playwright, wait for
+To retrieve it: run the SPA under Playwright, wait for
 `document.getElementById('themeFavicon').href` to become non-empty, fetch
-that URL, hash it. The script in §7 is already set up to hash arbitrary
-image URLs — just feed it the resolved href.
+that URL, and hash it. The script in §7 hashes arbitrary image URLs; pass it
+the resolved href.
 
 ## 7. Artifacts
 
 - Script: `research/_scripts/accredible_favicon.py`
-- JSON   : `research/_scripts/accredible_favicon.json`
-- This doc: `./ACCREDIBLE_FAVICON_PIVOT.md`
+- JSON: `research/_scripts/accredible_favicon.json`
 
-## 8. What to do with the hits
+## 8. Using the hits
 
-Run each dork once, dump IPs + hostnames, cross-reference with the Shodan
-`ssl.cert.subject.cn` field to collapse by registered TLS SAN. Expect:
+Run each dork once, dump IPs and hostnames, and cross-reference with the
+Shodan `ssl.cert.subject.cn` field to collapse by registered TLS SAN.
+Expected results:
 
 - A cluster of `*.accredible.com` and `spotlight.accredible.com` IPs
   (Accredible-owned edge, probably all Cloudflare).
-- A long tail of white-labeled CNAME tenants on customer domains — the
-  `credentialdirectory.unrealengine.com` type. These are the ones worth
-  harvesting: each one names an Accredible enterprise customer by the
-  domain alone.
+- A long tail of white-labeled CNAME tenants on customer domains, e.g.
+  `credentialdirectory.unrealengine.com`. Each names an Accredible
+  enterprise customer by domain alone.
 - Baseline customer hints already parsed from `www.accredible.com/`:
-  heavy "Epic Games / Unreal / EA" mentions (expected — Epic is a visible
-  customer), plus Meta, Intel, Google, MIT, HubSpot, LinkedIn, Databricks.
+  heavy "Epic Games / Unreal / EA" mentions (Epic is a visible customer),
+  plus Meta, Intel, Google, MIT, HubSpot, LinkedIn, Databricks.
 
-map falls out.
+Cross-referencing by registered TLS SAN collapses the hits into a customer
+map.
 
 ## Byte-equality matrix
 
-Strict passive HTTP GET, benign
-Chrome UA, no auth, no PII. Fetched 2026-12-07. Shodan mmh3 =
+Passive HTTP GET, Chrome UA, no auth. Fetched 2026-12-07. Shodan mmh3 =
 `mmh3.hash(base64.encodebytes(raw), signed=True)`.
 
 ### Per-host fetch
@@ -874,17 +866,16 @@ Chrome UA, no auth, no PII. Fetched 2026-12-07. Shodan mmh3 =
 | Webflow `_Favicon-32.png`                                   | 200 | `image/png` |   461 | real_png         | `6d6bd619eab01b3ee4a63ab521e04e2669560e32320896f462473b685053bd98` | `1241933901` |
 | Webflow `_Favicon-256.png`                                  | 200 | `image/png` |  2500 | real_png         | `0f16e691751c56857142879c50dd20bc3fad6e9cad3656147a09b2829441b9c8` | `1164447970` |
 
-### Correction to Round 4 §2.2
+### Favicon response classification
 
-Round 4 §2.2 called the 25613-byte response at
-`credential.unrealengine.com/favicon.ico` a "real icon." It is **not** —
-it is `Content-Type: text/html` and its first byte is `<`, meaning the
-origin is serving an Angular SPA catch-all from `/favicon.ico` just like
-`credentialdirectory.unrealengine.com` does. The 25613 length and
-`be238e50…` sha256 are correct; the classification was wrong. Both
-Unreal credential hosts bytewise alias their favicon path to their SPA
-index. The real per-tenant favicon is still injected at runtime by the
-Angular theme loader and is unreachable by passive HTTP.
+`credential.unrealengine.com/favicon.ico` is **not** a real icon: it returns
+`Content-Type: text/html` with a first byte of `<`, meaning the origin
+serves an Angular SPA catch-all from `/favicon.ico`, just like
+`credentialdirectory.unrealengine.com`. Its 25613-byte length and
+`be238e50…` SHA-256 are confirmed. Both Unreal credential hosts bytewise
+alias their favicon path to their SPA index. The real per-tenant favicon is
+injected at runtime by the Angular theme loader and is unreachable by
+passive HTTP.
 
 ### Equivalence classes (4 total)
 
@@ -935,27 +926,27 @@ Angular theme loader and is unreachable by passive HTTP.
 | `credential.unrealengine.com` == `spotlight.accredible.com`      | n/a — Accredible Spotlight product host **does not resolve** (NXDOMAIN); product is only exposed through per-tenant subdomains |
 | `*.credential.*` or `*.unrealengine.*` == `www.accredible.com`   | n/a — `www.accredible.com/favicon.ico` returns 404 (the vendor's real favicon is hosted on `cdn.prod.website-files.com`, not on the apex) |
 
-### What this confirms / changes
+### Conclusions
 
 - **Confirmed (byte-level):** `credential.unrealengine.com` is served
-  by the *same build artefact* as `www.credential.net` /
+  by the *same build artifact* as `www.credential.net` /
   `credential.net`. The three origins are either the same deployment,
-  or lock-step-synchronised mirrors — a per-tenant fork would almost
+  or lock-step-synchronized mirrors — a per-tenant fork would almost
   certainly drift one byte somewhere in 25 KiB of HTML.
 - **Confirmed (byte-level):** `credentialdirectory.unrealengine.com`
   is a *different* Accredible product (Spotlight), not the same
-  Credential Viewer shell. 4424-byte Spotlight index is a stable
+  Credential Viewer shell. The 4424-byte Spotlight index is a stable
   fingerprint for Spotlight tenants.
 - **Negative result:** Accredible Credential Viewer does **not** use
   the Webflow vendor favicon as a per-tenant default — the shipped
-  HTML has no favicon bytes at all; it's the SPA shell. The mmh3
+  HTML has no favicon bytes at all; it is the SPA shell. The mmh3
   `1241933901` / `1164447970` dorks only hit `accredible.com` itself
-  and any customer-site that references the Webflow asset, not
+  and any customer site that references the Webflow asset, not
   Credential Viewer tenants.
 - **Negative result:** `spotlight.accredible.com` has no public DNS
   record; the product is only reachable via per-tenant subdomains
-  (e.g. `credentialdirectory.unrealengine.com`), so you cannot
-  fingerprint the Spotlight product from a canonical vendor host.
+  (e.g. `credentialdirectory.unrealengine.com`), so the Spotlight
+  product cannot be fingerprinted from a canonical vendor host.
 
 ### Reproduce
 

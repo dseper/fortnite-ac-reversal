@@ -1,7 +1,6 @@
 ---
 title: VMProtect / Themida Coverage Map
 layer: meta
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -13,8 +12,7 @@ Three of the four EAC-EOS binaries are **VMProtect 3.x** protected:
 the driver, the in-process scanner b.dll, and the pre-flight shepherd
 a.dll. The service `EasyAntiCheat_EOS.exe` is a stock
 i386 LocalSystem binary with no commercial packer applied. Themida
-is **not** used in the current EAC-EOS deployment (checked and
-confirmed below).
+is **not** used in the current EAC-EOS deployment (confirmed below).
 
 This doc enumerates the per-binary VMProtect coverage with byte-
 grounded numbers, maps the VM-engine structural invariants shared
@@ -65,7 +63,7 @@ Every virtualized function has its own entry fingerprint.
 
 ### P:A ratio interpretation
 
-The primary-to-alt ratio decreases dramatically from driver (3.21)
+The primary-to-alt ratio decreases from driver (3.21)
 toward the user-mode periphery (a.dll at 15.34):
 
 - **Driver** — 24% of VMENTER sites use alt dispatcher
@@ -95,19 +93,18 @@ logic rather than implementing its own.
 
 In the **driver's primary dispatcher**, the VMP K3 instruction-set
 contains **5,007 distinct opcodes** (fixed re-extraction,
-`K3_EXTRACTION_FIXED.md`) — superseding the prior-extraction count
-of **4,877** carried in `VMP_K3_OPCODE_FREQUENCY.md` /
-`K3_IS_VM_OPCODE.md`. The +130 unique K3s come from +127 handlers
-the prior extractor missed plus corrections to 164 handlers where
-the prior extractor wrote the wrong K3 value. K3 is simultaneously
+`K3_EXTRACTION_FIXED.md`). A secondary count of **4,877** appears in
+`VMP_K3_OPCODE_FREQUENCY.md` / `K3_IS_VM_OPCODE.md`; the delta of +130
+unique K3s comprises +127 handlers the other extractor missed plus
+corrections to 164 handlers with wrong K3 values. K3 is simultaneously
 the per-handler encryption-key constant AND the VM opcode
 identifier — `K3_IS_VM_OPCODE.md` proves the identification via
 97.9% body-size uniformity within K3 groups, a property unaffected
-by the count correction.
+by the count.
 
 Of the 5,007 unique K3s, roughly **500** have been manually
 interpreted; the remaining ~4,507 have automated-trace semantic
-labels but no manual review. This is the **long pole** of static
+labels but no manual review. This is the main bottleneck of static
 reversing — gap 4 in `EAC_FINAL_DOSSIER.md §9`. Full symbolic lift
 ("Titan build") is possible but is an explicitly optional
 completeness project (purpose classification of each chain has
@@ -119,7 +116,7 @@ Equivalent K3 counts for b.dll (5,025 primary handlers) and a.dll
 driver number is the only one byte-anchored to a fixed extractor
 run. Extrapolation across binaries is not claimed.
 
-Dossier sources (prior-count, READ-ONLY): `VMP_K3_OPCODE_FREQUENCY.md`,
+Dossier sources: `VMP_K3_OPCODE_FREQUENCY.md`,
 `K3_IS_VM_OPCODE.md`, `VMP_OPCODES_DEEP_SEMANTIC.md`,
 `VMP_INSTRUCTION_SET_FINAL.md`, `VMP_HANDLER_TEMPLATES_ALL_BINARIES.md`.
 Fixed-count source: `K3_EXTRACTION_FIXED.md` +
@@ -147,7 +144,7 @@ protection is uniformly VMProtect 3.x.
 
 ## Detection Vectors
 
-VMP is a **tamper-detection surface**, not just an opacity layer.
+VMP is a **tamper-detection surface**, not only an opacity layer.
 Observed anti-tamper hooks inside the VMP layer:
 
 - **VMP-internal self-hash.** The VM dispatcher re-hashes its own
@@ -228,7 +225,7 @@ scale of 18,844 sites, and is partially started by the dossier's
 ## Protection stack — CFG, anti-debug, anti-dump, IAT obfuscation
 
 
-The part that will slow your reversing down the most. Everything in this doc exists to make the agent harder to read, dump, hook, or lie to.
+Obfuscation and anti-analysis layers that make the agent harder to read, dump, hook, or lie to.
 
 ---
 
@@ -236,21 +233,21 @@ The part that will slow your reversing down the most. Everything in this doc exi
 
 Primary obfuscator on the agent DLLs (`a.dll`, `b.dll`) and the kernel driver. VMProtect virtualizes selected functions by compiling them to a bytecode and shipping an interpreter that runs the bytecode.
 
-- **Section-name scrub is universal** — across all 7 Epic/EAC PEs in the live install there are **zero** `.vmp0`/`.vmp1` section-name hits. The canonical VMP fingerprint has been wiped; identification is by code-shape only (entry gadget, dispatcher silhouette, unpack stub). *Source: cycle 2 META10, toolchain-provenance pass across the 7 binaries.*
-- **Byte-anchored VMP evidence in `a.dll`:** the 22,272,811-byte `.data` blob at VA `0x180103000` (Shannon H ≈ 8.0000, chi² ≈ 210.9) is ciphertext-class and only decrypts through the VMP-wrapped unpack stub at VA `0x18221a000`. The primitive is not statically attributable because the decryptor is itself virtualized. *Source: cycle 2 G014.*
-- **Driver IAT is near-empty:** the only static import in `EasyAntiCheat_EOS.sys` is `FLTMGR.SYS!FltRegisterFilter`. Every other kernel API the driver uses (and there are many) is resolved through a VMP-wrapped unpack stub at load time. *Source: live-verified cycle 3 LIVE_DRIVER_PE_REFINGERPRINT.md.*
-- **Not everything virtualized** — virtualizing all code would make the binary unreasonably slow and would slow boot of the driver. Only sensitive routines appear to get the full VMP treatment. Candidate routines (observed call-site shape, not exhaustively enumerated against a labelled ground-truth): anti-debug sweeps, anti-VM checks, integrity-timer entry, session-auth key path, environmental-fingerprint capture. [unverified against current corpus — carried over from prior community notes; the specific routine list has not been byte-pinned.]
+- **Section-name scrub is universal** — across all 7 Epic/EAC PEs in the live install there are **zero** `.vmp0`/`.vmp1` section-name hits. The canonical VMP fingerprint has been wiped; identification is by code-shape only (entry gadget, dispatcher silhouette, unpack stub). *Source: META10 toolchain-provenance pass.*
+- **Byte-anchored VMP evidence in `a.dll`:** the 22,272,811-byte `.data` blob at VA `0x180103000` (Shannon H ≈ 8.0000, chi² ≈ 210.9) is ciphertext-class and only decrypts through the VMP-wrapped unpack stub at VA `0x18221a000`. The primitive is not statically attributable because the decryptor is itself virtualized. *Source: G014.*
+- **Driver IAT is near-empty:** the only static import in `EasyAntiCheat_EOS.sys` is `FLTMGR.SYS!FltRegisterFilter`. Every other kernel API the driver uses (and there are many) is resolved through a VMP-wrapped unpack stub at load time. *Source: `LIVE_DRIVER_PE_REFINGERPRINT.md`.*
+- **Not everything virtualized** — virtualizing all code would make the binary unreasonably slow and would slow boot of the driver. Only sensitive routines appear to get the full VMP treatment. Candidate routines (observed call-site shape, not exhaustively enumerated against a labelled ground-truth): anti-debug sweeps, anti-VM checks, integrity-timer entry, session-auth key path, environmental-fingerprint capture. [unverified against current corpus — community notes; the specific routine list has not been byte-pinned.]
 
 The rest is plain native code — flattened and obfuscated, but tractable.
 
 ### Devirt workflow
 
-1. **Dump the DLL from memory** after init. [Scylla](https://github.com/NtQuery/Scylla) to rebuild IAT from the resolved pointers. For the driver, use kernel-mode memory capture (live debugger attach or hypervisor-level snapshot); the driver is loaded transiently via `NtLoadDriver` at game launch and unloaded on exit (there is no persistent `EasyAntiCheat_EOSSys` kernel service entry in the registry at rest — cycle 3 live).
-2. **Identify virtualized regions** by their entry gadget. The classical VMP prologue (push + jump into a dispatcher) survives even when `.vmp*` section names don't, because the gadget is code, not metadata.
+1. **Dump the DLL from memory** after init. [Scylla](https://github.com/NtQuery/Scylla) to rebuild IAT from the resolved pointers. For the driver, use kernel-mode memory capture (live debugger attach or hypervisor-level snapshot); the driver is loaded transiently via `NtLoadDriver` at game launch and unloaded on exit (there is no persistent `EasyAntiCheat_EOSSys` kernel service entry in the registry at rest).
+2. **Identify virtualized regions** by their entry gadget. The classical VMP prologue (push + jump into a dispatcher) survives even when `.vmp*` section names do not, because the gadget is code, not metadata.
 3. **NoVmp** each virtualized function. VTIL IL dumps out.
    - Repo: [`can1357/NoVmp`](https://github.com/can1357/NoVmp)
    - Expect partial coverage. Uncovered handlers are usually mutation variants NoVmp has not catalogued; harvest and extend.
-4. **Hand-lift residual handlers** — trace symbolically with triton, or by hand with unicorn-engine. Identify the semantic (`vAdd`, `vXor`, `vShl`, `vReadMemQ`, `vCall`, etc.), add to your handler table, re-run.
+4. **Hand-lift residual handlers** — trace symbolically with triton, or by hand with unicorn-engine. Identify the semantic (`vAdd`, `vXor`, `vShl`, `vReadMemQ`, `vCall`, etc.), add to the handler table, re-run.
 5. **VTIL has a C exporter.** Output is ugly but readable.
 
 ### Handler primitives
@@ -280,13 +277,13 @@ Which makes handler-matching by instruction pattern fragile. Match by semantic.
 
 ## Candidate second-layer VM (byte-pinning incomplete)
 
-Prior notes claimed a custom VM wrapping 2-4 sensitive routines on top of VMProtect. The current corpus has not byte-pinned an opcode table or dispatcher silhouette distinct from the VMP core. [unverified against current corpus — carried over from prior community notes.] If present, it would look like:
+A custom VM wrapping 2-4 sensitive routines on top of VMProtect has been claimed; the current corpus has not byte-pinned an opcode table or dispatcher silhouette distinct from the VMP core. [unverified against current corpus.] If present, it would look like:
 
 - No VMProtect entry gadget.
 - Classic "fetch byte from table, switch on byte, execute handler" loop.
 - Opcode table of 30-60 entries.
 
-If you spot one, reversing it is easier than VMProtect — single layer, no mutation. Identify the opcode table, label handlers by behaviour, dump the embedded bytecode.
+Reversing one is easier than VMProtect — single layer, no mutation: identify the opcode table, label handlers by behaviour, dump the embedded bytecode.
 
 ---
 
@@ -308,13 +305,13 @@ while (true) {
 
 Unflatten with [`dnpushme/DeFlat`](https://github.com/dnpushme/Deflat) or a triton script. Heuristic: symbolic-execute the dispatcher keeping track of which case transitions to which, reconstruct the natural CFG.
 
-Note that `EasyAntiCheat_EOS.sys` has `LoadConfig.GuardFlags = 0x100` (`IMAGE_GUARD_RF_INSTRUMENTED`) with `GuardCFFunctionCount = 0`, i.e. CFG target table absent and CFG not enforced — so the flattened dispatchers you unroll are not additionally gated by CFG check pads. *Source: live-verified cycle 3 LIVE_DRIVER_PE_REFINGERPRINT.md.*
+`EasyAntiCheat_EOS.sys` has `LoadConfig.GuardFlags = 0x100` (`IMAGE_GUARD_RF_INSTRUMENTED`) with `GuardCFFunctionCount = 0`, i.e. CFG target table absent and CFG not enforced — the flattened dispatchers are not additionally gated by CFG check pads. *Source: `LIVE_DRIVER_PE_REFINGERPRINT.md`.*
 
 ---
 
-## Anti-debug (continuous, not just init)
+## Anti-debug (continuous, not only init)
 
-These are the classical surface checks a Windows user-mode anti-cheat agent exercises. The following table is the community-documented set; the subset actually invoked by the current agent build has not been exhaustively byte-pinned against the corpus. [unverified against current corpus — carried over from prior community notes.]
+Classical surface checks a Windows user-mode anti-cheat agent exercises. The table is the community-documented set; the subset invoked by the current agent build has not been exhaustively byte-pinned against the corpus. [unverified against current corpus.]
 
 | Check | Mechanism |
 |-|-|
@@ -330,7 +327,7 @@ These are the classical surface checks a Windows user-mode anti-cheat agent exer
 | `ThreadHideFromDebugger` consistency | Hidden flag set but debug port still showing -> inconsistent state. |
 | `ProcessInstrumentationCallback` | Zero means nobody has the kernel-callback instrumentation hook. |
 
-**Byte-anchored side-channel surface in the driver** (cycle 2 META8, 7 sites):
+**Byte-anchored side-channel surface in the driver** (META8, 7 sites):
 
 | Site (VA) | Primitive |
 |-|-|
@@ -350,7 +347,7 @@ Each check nudges a cumulative suspicion score. No single check is a ban on its 
 
 ## Anti-VM
 
-Classical anti-VM surface. Specific list of what the current agent invokes is not exhaustively byte-pinned. [unverified against current corpus — carried over from prior community notes.]
+Classical anti-VM surface. The specific list invoked by the current agent is not exhaustively byte-pinned. [unverified against current corpus.]
 
 | Check | Mechanism |
 |-|-|
@@ -376,13 +373,13 @@ None fire immediately. Score accumulates. Backend decides.
 | Continuous self-hash via integrity worker | Paused process with modified `.text` -> next tick catches it. |
 | `PAGE_EXECUTE_WRITECOPY` on specific regions | CoW breaks naive `.text` patches. |
 
-[unverified against current corpus — carried over from prior community notes; the specific self-hash call sites and PE-header erase site have not been pinned against the current build.]
+[unverified against current corpus; the specific self-hash call sites and PE-header erase site have not been pinned against the current build.]
 
 What has been byte-pinned at the kernel layer is the user-mode-side `Nt*VirtualMemory` arbitration channel (which is the primitive any meaningful dump path has to defeat anyway):
 
 - Signed usermode stub `eac_usermode_<13-digit-random>.dll` at `C:\Windows\System32\` (21,432 B, SHA256 `052C169C1F7384E119A75CA02E12E808237647076AC2522D0487E0A0FC527112`) hooks eight `Nt*VirtualMemory` entry points — `NtAllocateVM / NtReadVM / NtWriteVM / NtProtectVM / NtQueryVM / NtFreeVM / NtFlushVM / NtSetInformationVM`.
 - Each trampoline builds a 40-byte record and submits it over IOCTL `0x22E043` (`FILE_DEVICE_UNKNOWN`, R/W, function `0x810`, `METHOD_NEITHER`) against `\\.\EasyAntiCheat_EOS`. If the driver returns `al != 0` with an override in `[rsp+0x38]` / `[rsp+0x48]`, the real `ntdll` syscall is *never* executed and the override is returned to the caller. If `al == 0`, the call forwards to the cached real `ntdll` function pointer.
-- Single global in-flight counter at VA `0x18000406c`; single global bypass byte at `0x180004068` (prior "per-API" claim is byte-refuted). *Source: cycle 1 G010, cycle 3 live.*
+- Single global in-flight counter at VA `0x18000406c`; single global bypass byte at `0x180004068` (a per-API layout is byte-refuted). *Source: G010; live-verified.*
 
 Net effect for dumping: any read of agent memory that goes through `NtReadVirtualMemory` is on a leash held by the kernel driver.
 
@@ -418,7 +415,7 @@ The exact hash constants in the current driver cannot be read without executing 
 - djb2 init: `5381`
 - fnv1a init: `0x811c9dc5`
 
-Note that the previously-published claim of a kernel-image-wide custom fmix64 as the resolver hash is **wrong**: the 1,059 imm64 constants historically flagged as "unresolved hashes" are not hashes at all — they are per-call-site salts / multipliers that get `imul`'d with the hash output of a runtime register input to produce a composite table index. 51M hash evaluations x 11 schemes x 3 transforms yielded zero preimages for these values. 1,132 of 1,176 image-wide call sites confirm the custom-variant structure (M1 reused twice, variable right-shift from top-4 bits of first multiply, XOR-with-input terminator). *Source: cycle 2 G022.*
+The resolver hash is not a kernel-image-wide custom fmix64: the 1,059 imm64 constants flagged as "unresolved hashes" are not hashes — they are per-call-site salts / multipliers that get `imul`'d with the hash output of a runtime register input to produce a composite table index. 51M hash evaluations x 11 schemes x 3 transforms yielded zero preimages for these values. 1,132 of 1,176 image-wide call sites confirm the custom-variant structure (M1 reused twice, variable right-shift from top-4 bits of first multiply, XOR-with-input terminator). *Source: G022.*
 
 ### Reversing it
 
@@ -426,7 +423,7 @@ Note that the previously-published claim of a kernel-image-wide custom fmix64 as
 2. **Precompute hashes for every export** in `ntdll`, `kernel32`, `kernelbase`, `user32`, `d3d11`, `d3d12`, `dxgi`, `winhttp`, `gdi32`, `gdi32full`.
 3. **Script IDA** to replace `g_imports[i]` references with the matching API name based on the stored hash — accounting for the per-call-site salt multiplier if the lookup is composite.
 
-Once done, the agent becomes dramatically more readable. Most of the "wtf why is this just calling a global pointer" confusion evaporates.
+This makes the agent substantially more readable: global-pointer calls resolve to named APIs.
 
 ---
 

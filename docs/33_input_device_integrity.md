@@ -14,10 +14,10 @@ software that synthesizes mouse/keyboard or controller input indistinguishable
 from hardware. EAC's answer is input-device integrity checking — enumerating
 the HID/USB stack, fingerprinting known virtual-input drivers, and flagging
 input that arrives without a physical device behind it. This is the least
-statically-visible part of EAC: the corpus contains **no byte-verified
-plaintext input-device blacklist** in the pinned build, so this document
-separates what is proven locally from what is established public research
-(**[ext]**), and marks the gap explicitly.
+statically visible part of EAC: the corpus contains **no byte-verified
+plaintext input-device blacklist** in the pinned build. The sections below
+separate local byte evidence from established public research (**[ext]**)
+and mark the gap explicitly.
 
 ## Internals
 
@@ -104,10 +104,9 @@ Conceptual only:
   see [./40_backend_verdict_pipeline.md](./40_backend_verdict_pipeline.md))
   and USB descriptor heuristics. **[ext]**
 - **Interception driver renaming/patching** — historically answered the
-  name class; died against device-object and driver-hash inspection.
-  **[ext]**
-- **Abusing legitimate macro surfaces (GHUB)** — lived until vendor-specific
-  fingerprints were added; cat-and-mouse per GHUB release. **[ext]**
+  name class; defeated by device-object and driver-hash inspection. **[ext]**
+- **Abusing legitimate macro surfaces (GHUB)** — worked until vendor-specific
+  fingerprints were added; changes per GHUB release. **[ext]**
 
 ## References
 

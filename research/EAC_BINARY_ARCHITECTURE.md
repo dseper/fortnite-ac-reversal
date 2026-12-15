@@ -5,9 +5,9 @@ scope: PE headers, section layout, imports/exports, TLS, debug, signing, and loa
 sources:
   - Fresh pefile 2024.8.26 parse of each image (scratchpad/pe_dossier.json)
   - hashlib SHA-256 of each image
-  - Capstone 5.0.6 available (not required for header-level facts; VA citations re-used from prior dossiers)
-  - Prior dossiers: FORTNITE_EAC_COMPLETE.md, TLS_PIN_HARNESS.md, ADLL_NAMEDOBJ_INVENTORY.md, SESSION_FINDINGS_2026-12-07_ROUND3.md, BAN_PIPELINE_WALKTHROUGH.md, HANDBOOK_INVENTORY_FACTSHEET.md
-evidence_tier: byte-anchored-primary (every VA, size and hash was re-derived from the on-disk image in this pass)
+  - Capstone 5.0.6 (not required for header-level facts; VA citations re-used from existing dossiers)
+  - Dossiers: FORTNITE_EAC_COMPLETE.md, TLS_PIN_HARNESS.md, ADLL_NAMEDOBJ_INVENTORY.md, SESSION_FINDINGS_2026-12-07_ROUND3.md, BAN_PIPELINE_WALKTHROUGH.md, HANDBOOK_INVENTORY_FACTSHEET.md
+evidence_tier: byte-anchored-primary (every VA, size, and hash was re-derived from the on-disk image)
 confidence: high for everything marked [byte]; medium for [inf] inferences; low for anything marked [open]
 ---
 
@@ -37,7 +37,7 @@ EAC-EOS on disk is ten PE images (seven unique bodies, three re-signed launcher 
 | 9 | Launcher trust anchor | `./embedded_launcher_cert.der` | 1,428 | DER x509 | — |
 | 10 | Epic Games signer cert | `./epic_games_cert.der` | 1,992 | DER x509 | — |
 
-All sizes and SHA-256s re-derived in this pass. [byte]
+All sizes and SHA-256s re-derived from the on-disk images. [byte]
 
 **Deduplication facts** [byte]:
 - The three launcher copies are byte-equal in `.text`, `.rdata`, `.data`, `.pdata`, `.rsrc`, `.reloc` sections (every section MD5 matches: `.text=c68b8a1730b1b0da1bffa128682b00ea`); they differ only in PE checksum (0x4fc9b9 / 0x507c8e / 0x4ff7cc) and the Authenticode blob in the Security directory (`sec_dir_rva=0x4f5600 size=0x29b8` on all three). → Same build, three independent signings.
@@ -96,7 +96,7 @@ All sizes and SHA-256s re-derived in this pass. [byte]
 │   Role: filesystem minifilter (file-access hook), plus IOCTL handler    │
 │         for ~15 opcodes (13 still VMP-wrapped per FORTNITE_EAC_COMPLETE.│
 │         md §3), VMENTER count 12,956 using K0=0xFF51AFD7ED558CCD        │
-│         [inf, prior dossier]                                            │
+│         [inf, FORTNITE_EAC_COMPLETE.md §3]                              │
 └─────────────────────────────────────────────────────────────────────────┘
 
 Game process (separate, loaded by Fortnite itself) ───────────────────────┐
@@ -112,7 +112,7 @@ Game process (separate, loaded by Fortnite itself) ─────────�
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-Legend: [byte] = PE forensics confirms directly; [inf] = inferred from prior dossier VA/string; [open] = unverified.
+Legend: [byte] = PE forensics confirms directly; [inf] = inferred from dossier VA/string; [open] = unverified.
 
 **Install-time vs run-time binding** [inf]:
 - The shared-source `EasyAntiCheat_EOS_Setup.pdb` emitting *both* the installer and the service is a single codebase that dispatches on `argc` / service-control-dispatcher presence. The i386 installer runs once with elevation, drops files, creates the service via `CreateServiceW`, and exits. The i386 service EXE then runs as SYSTEM via SCM and handles the driver↔usermode plumbing. Same binary code — only the entry-point branch differs.
@@ -121,7 +121,7 @@ Legend: [byte] = PE forensics confirms directly; [inf] = inferred from prior dos
 
 # §3 Per-binary PE deep-dive
 
-Every VA in this section is cited at byte-level: re-derive by loading the named path in pefile and asking for the matching field (ImageBase + section/entry RVA). Byte-anchors for prior-dossier VAs cite the dossier that first recovered them.
+Every VA in this section is cited at byte level: re-derive by loading the named path in pefile and asking for the matching field (ImageBase + section/entry RVA). Byte anchors for dossier VAs cite the dossier that recovered them.
 
 ## §3.1 EasyAntiCheat_EOS.sys — kernel minifilter
 
@@ -141,7 +141,7 @@ Every VA in this section is cited at byte-level: re-derive by loading the named 
 | Checksum | `0x2c11e7d` | [byte] |
 | SizeOfImage | `0x2c57000` | [byte] |
 | SizeOfHeaders | `0x400` | [byte] |
-| Overlay | 21,152 B at file offset `0x2c03400` (this IS the Authenticode blob) | [byte] |
+| Overlay | 21,152 B at file offset `0x2c03400` (the Authenticode blob) | [byte] |
 | Signed? | Yes — Security Dir RVA `0x2c03400`, size `0x52a0` | [byte] |
 
 Section layout (9 sections) [byte]:
@@ -155,7 +155,7 @@ Section layout (9 sections) [byte]:
 | `.rsrc` | `0x140380000` | `0x330` | `0x400` | `0x0032f400` | INIT_DATA | NOT_PAGED | READ |
 | `.reloc` | `0x140381000` | `0x3244` | `0x3400` | `0x0032f800` | INIT_DATA | DISCARDABLE | READ |
 | (unnamed exec) | `0x140385000` | `0x7c00` | `0x7c00` | `0x00332c00` | CODE | NOT_PAGED | EXECUTE | READ |
-| (unnamed exec, huge) | `0x14038d000` | `0x28b9000` | `0x28b8400` | `0x0033a800` | NOT_PAGED | EXECUTE | READ |
+| (unnamed exec, large) | `0x14038d000` | `0x28b9000` | `0x28b8400` | `0x0033a800` | NOT_PAGED | EXECUTE | READ |
 | `.pdata` | `0x142c46000` | `0x11000` | `0x10800` | `0x02bf2c00` | NOT_PAGED | READ |
 
 **Note on the three unnamed sections** [inf]: section-header names zero-trimmed to empty. The largest unnamed section at VA `0x14038d000` (~42 MiB) is the **VMP code arena** — this is where the 12,956 VMENTER sites documented in FORTNITE_EAC_COMPLETE.md §3 reside. Characteristics are NOT_PAGED | EXECUTE | READ (no WRITE), consistent with VMP-emitted VM-dispatch code marked non-pageable to resist pool-tag tracing.
@@ -180,11 +180,11 @@ FLTMGR.SYS:
   FltRegisterFilter
 ```
 
-That's the entire IAT. `IAT size = 0x10` = one 8-byte function pointer + the null terminator = **one indirection total**. [byte]
+`IAT size = 0x10` = one 8-byte function pointer + the null terminator = **one indirection total**, the entire IAT. [byte]
 
 **Architectural implication** [inf]:
 - The driver registers itself via `FltRegisterFilter` as a Windows Filesystem Minifilter. Every other API it needs (ZwReadFile, PsSetCreateProcessNotifyRoutine, ObRegisterCallbacks, MmGetSystemRoutineAddress, …) is resolved by name at runtime through the undocumented export-table walk documented for b.dll in FORTNITE_EAC_COMPLETE.md §4 — same syscall-direct, hash-dispatch pattern, applied kernel-side.
-- Having just one static import is the **minimal possible IAT for a loadable driver** — you can't register a minifilter without `FltRegisterFilter`, so EAC keeps exactly that and nothing else. Every bypass strategy that leans on IAT hooks dies here.
+- One static import is the **minimal possible IAT for a loadable driver** — a minifilter cannot register without `FltRegisterFilter`, so EAC keeps exactly that and nothing else. IAT-hook strategies have no target here.
 
 **Debug directory** [byte]:
 
@@ -202,11 +202,11 @@ The PDB name **`Core.pdb`** is leaked. Symbol-server retrieval key is `Core.pdb/
 - `GuardFlags = 0x100` → bit 8 only = `CF_FUNCTION_TABLE_PRESENT_NOT` (the driver advertises CFG support but ships *no* function-table, i.e. no valid-call-target bitmap)
 - → CFG is **declared but not enforced** on this driver; the HIGH_ENTROPY | DYNAMIC_BASE flags are the only real exploit mitigations. [byte]
 
-**Signing** [byte+net, serial from prior dossier]:
+**Signing** [byte+net, serial from HANDBOOK_INVENTORY_FACTSHEET.md]:
 - Security Dir at raw offset `0x2c03400`, size `0x52a0` (21152 B).
-- Prior dossier HANDBOOK_INVENTORY_FACTSHEET.md names the cert: serial `098C9339B51A60B6D52F36B70B5FAAA7` (DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1), SHA-256 thumbprint `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`, valid 2026-02-01 → 2029-02-01, signer "EasyAntiCheat Oy" (subject CN=Epic Games Inc., Cary, NC).
+- HANDBOOK_INVENTORY_FACTSHEET.md names the cert: serial `098C9339B51A60B6D52F36B70B5FAAA7` (DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1), SHA-256 thumbprint `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`, valid 2026-02-01 → 2029-02-01, signer "EasyAntiCheat Oy" (subject CN=Epic Games Inc., Cary, NC).
 
-**Known key VAs from prior dossiers** [inf]:
+**Known key VAs from dossiers** [inf]:
 - Wintrust constants baked into `.rdata` (from FORTNITE_EAC_COMPLETE.md §3):
   - GENERIC_VERIFY_V2 GUID `00AAC56B-CD44-11D0-8CC2-00C04FC295EE`
   - GENERIC_CERT_VERIFY GUID `F750E6C3-38EE-11D1-85E5-00C04FC295EE`
@@ -245,10 +245,10 @@ Section layout (8 sections) [byte]:
 | (unnamed init_data) | `0x180381000` | `0x834c` | `0x8400` | INIT_DATA | READ |
 | `_RDATA` | `0x18038a000` | `0x1f8` | `0x200` | INIT_DATA | READ |
 | `.reloc` | `0x18038b000` | `0x4698` | `0x4800` | INIT_DATA | DISCARDABLE | READ |
-| (unnamed exec, huge) | `0x180390000` | `0x1401000` | `0x1400e00` | NOT_PAGED | EXECUTE | READ |
+| (unnamed exec, large) | `0x180390000` | `0x1401000` | `0x1400e00` | NOT_PAGED | EXECUTE | READ |
 | `.pdata` | `0x181791000` | `0x9000` | `0x8800` | NOT_PAGED | READ |
 
-**The huge unnamed EXEC section at `0x180390000` (20.0 MiB)** is the VMP arena, same shape as the driver's — hosts the splitmix64-m2 PEB-walk hash dispatch, the 237 direct `0F 05` syscalls, and all VMP-protected logic. [inf, from FORTNITE_EAC_COMPLETE.md §4]
+**The large unnamed EXEC section at `0x180390000` (20.0 MiB)** is the VMP arena, same shape as the driver's — hosts the splitmix64-m2 PEB-walk hash dispatch, the 237 direct `0F 05` syscalls, and all VMP-protected logic. [inf, from FORTNITE_EAC_COMPLETE.md §4]
 
 **Imports** [byte]: **ZERO. Total IAT = 0.**
 
@@ -257,7 +257,7 @@ DIRECTORY_ENTRY_IMPORT: absent
 DIRECTORY_ENTRY_DELAY_IMPORT: absent
 ```
 
-Confirmed at the data-directory level: no Import directory, no DelayImport directory. Every external function b.dll uses is resolved by hashing `LDR_DATA_TABLE_ENTRY->BaseDllName` against the PEB's InLoadOrderModuleList, then walking the resolved module's Export Address Table in-memory. [byte PE level + inf from prior dossier]
+Confirmed at the data-directory level: no Import directory, no DelayImport directory. Every external function b.dll uses is resolved by hashing `LDR_DATA_TABLE_ENTRY->BaseDllName` against the PEB's InLoadOrderModuleList, then walking the resolved module's Export Address Table in-memory. [byte PE level + inf from dossier]
 
 **Exports** [byte]: 5 anonymous exports named only by ordinal, exported DLL-name is `b.dll`.
 
@@ -350,7 +350,7 @@ Data directories [byte]:
 
 **Architectural reveals** [inf]:
 1. The service EXE performs **TPM attestation** through the TBS direct-command interface. `Tbsip_Submit_Command` is the raw submit path (TPM 1.2/2.0 command bytes in, response bytes out) — EAC is doing its own TPM 2.0 protocol rather than going through PCP/platform-crypto. Combined with NCrypt, this implies **TPM-backed AIK/EK certificate retrieval plus NCrypt wrapping of a persisted key** (likely the per-machine EAC AttestationKey referenced in the gap list of `NEXT_DOCS.md`).
-2. The TLS stack is **raw Winsock + SChannel / libcurl static code**, not WinHTTP/WinINET. That's why the mitmproxy pass-5 capture needed proxy-level routing, not WinINET hijack. [reinforces TLS_PIN_HARNESS.md]
+2. The TLS stack is **raw Winsock + SChannel / libcurl static code**, not WinHTTP/WinINET. This is why the mitmproxy capture needed proxy-level routing, not WinINET hijack. [reinforces TLS_PIN_HARNESS.md]
 3. CFG is enforced here (`GuardFlags=0x10500`, `GuardCFFunctionCount=758` indirect-call targets in `.fptable`), unlike the driver and b.dll.
 
 **Delay imports**: 0. [byte]
@@ -365,7 +365,7 @@ callbacks_va=0x4cba4c
 index_va=0x4d4900
 ```
 
-Callbacks walk: the i386 pointer array at `0x4cba4c` yields zero 4-byte pointers before terminating (summarizer walked 256 B and found none). → **TLS callbacks array is empty.** The TLS directory exists only for `__declspec(thread)` TLS slots used by the CRT. [byte]
+Callbacks walk: the i386 pointer array at `0x4cba4c` yields zero 4-byte pointers before terminating (a 256-byte walk finds no pointers). → **TLS callbacks array is empty.** The TLS directory exists only for `__declspec(thread)` TLS slots used by the CRT. [byte]
 
 **Debug directory** [byte]:
 
@@ -375,7 +375,7 @@ pdb: "EasyAntiCheat_EOS_Setup.pdb"   ← PDB name leak
 CV guid+age: 709AA6EF801018104C4C44205044422E1
 ```
 
-**This is the smoking-gun artefact**: the EAC *service* at runtime was linked from the same source tree as the EAC *installer* (`EasyAntiCheat_EOS_Setup.pdb`). The same C/C++ translation units compiled into one monolithic i386 binary whose entry-point dispatches to either installer-mode (interactive, elevated, drops files, calls `CreateServiceW`) or service-mode (`StartServiceCtrlDispatcherW`) depending on how it was invoked. Verifiable by replaying the binary with `--help` or no args. [byte + inf]
+**Shared-source artefact**: the EAC *service* at runtime was linked from the same source tree as the EAC *installer* (`EasyAntiCheat_EOS_Setup.pdb`). The same C/C++ translation units compiled into one monolithic i386 binary whose entry point dispatches to either installer-mode (interactive, elevated, drops files, calls `CreateServiceW`) or service-mode (`StartServiceCtrlDispatcherW`) depending on invocation. Verifiable by replaying the binary with `--help` or no args. [byte + inf]
 
 **Load Config / CFG** [byte]:
 - `GuardCFCheckFunctionPointer = 0x4cb9d8`
@@ -384,7 +384,7 @@ CV guid+age: 709AA6EF801018104C4C44205044422E1
 - `GuardCFFunctionCount = 758`
 - `GuardFlags = 0x10500` → bits `CF_INSTRUMENTED | CFG_EXPORT_SUPPRESSION_INFO_PRESENT | CFG_LONGJUMP_TABLE_PRESENT` (approx — exact flag names depend on SDK version)
 
-**Known key VAs** [inf, from prior dossiers]:
+**Known key VAs** [inf, from dossiers]:
 - `Curl_pin_peer_pubkey` body starts at `0x441c03`; true entry (frame-prologue start) is `0x441c00` — **confirmed dead-pin by TLS_PIN_HARNESS.md §3**. Exactly one direct caller at `0x462875`; the pin-string argument is loaded from `[ebp-0x110]` out of a 240-byte buffer at `[ebp-0x200]` that was `memset` to 0 at `0x462826`. → The pin pointer is always NULL, the pin check always returns success, no certificate pinning happens in the service process.
 
 ## §3.4 EasyAntiCheat.packed (1).dll (a.dll) — preflight / unpacker
@@ -415,7 +415,7 @@ Section layout (7 sections) [byte]:
 | `.pdata` | `0x182214000` | `0x2508` | `0x2600` | INIT_DATA | READ |
 | `_RDATA` | `0x182217000` | `0x1f4` | `0x200` | INIT_DATA | READ |
 | `.reloc` | `0x182218000` | `0x16c0` | `0x1800` | INIT_DATA | DISCARDABLE | READ |
-| (unnamed exec, huge) | `0x18221a000` | `0xe3000` | `0xe2200` | NOT_PAGED | EXECUTE | READ |
+| (unnamed exec, large) | `0x18221a000` | `0xe3000` | `0xe2200` | NOT_PAGED | EXECUTE | READ |
 
 **Observation** [byte]: `.data` is 33 MiB on disk (both VSize and RSize), which accounts for essentially all of a.dll's 36 MiB footprint. `.text` is only ~930 KiB — tiny for a packed binary. **a.dll is 97 % payload, 3 % unpacker**. The payload at `.data` (`0x180103000`) is the encrypted b.dll body, decrypted at runtime by the small `.text` region.
 
@@ -437,8 +437,8 @@ ADVAPI32.dll (7):
 
 **Architectural reveals** [byte + inf]:
 1. The 7 ADVAPI32 imports are **exactly** the API surface needed to drive a Windows Service lifecycle: open SCM → open service handle → query state → start/stop/ctrl → close. This is a.dll's primary externally-visible job: **boot the EAC service**.
-2. The KERNEL32 imports `OpenEventW` + `OpenFileMappingW` are the exact APIs behind the four encrypted named-object probes at `0x18009bd6d..0x18009bea2` documented in ADLL_NAMEDOBJ_INVENTORY.md. Three `OpenEventW` + one `OpenFileMappingW`, matching the inventory. [byte confirms prior inf]
-3. **No CryptoAPI, no Winsock, no COM beyond K32**. a.dll performs no network I/O, no crypto, no UI. It's a pure process-launcher + named-object detector + b.dll-decryptor.
+2. The KERNEL32 imports `OpenEventW` + `OpenFileMappingW` are the exact APIs behind the four encrypted named-object probes at `0x18009bd6d..0x18009bea2` documented in ADLL_NAMEDOBJ_INVENTORY.md. Three `OpenEventW` + one `OpenFileMappingW`, matching the inventory. [byte]
+3. **No CryptoAPI, no Winsock, no COM beyond K32**. a.dll performs no network I/O, no crypto, no UI. It is a pure process-launcher + named-object detector + b.dll-decryptor.
 
 Exports [byte]: 5 single-letter exports named `a`, `b`, `c`, `d`, `e`.
 
@@ -528,7 +528,7 @@ Exports: 0. [byte]
 
 TLS directory [byte]:
 - `callbacks_va = 0x140469d78`, `index_va = 0x1404ac680`.
-- Walked the callback pointer array — zero callbacks (summarizer found no pre-terminator entries in the first 256 B).
+- Walked the callback pointer array — zero callbacks (no pre-terminator entries in the first 256 B).
 - → TLS directory present only for `__declspec(thread)` CRT slots; no code runs on thread attach. [byte]
 
 Debug directory [byte]:
@@ -538,13 +538,13 @@ pdb: "start_protected_game.pdb"   ← stock Epic launcher wrapper
 cv guid+age: 3A5268D3405897964C4C44205044422E1
 ```
 
-The PDB name **`start_protected_game.pdb`** identifies this binary as the stock Epic `start_protected_game` wrapper — the open-source-ish launcher Epic ships for every EAC-protected title. It performs process integrity verification before `CreateProcess`-ing the real game exe. [byte + inf]
+The PDB name **`start_protected_game.pdb`** identifies this binary as the stock Epic `start_protected_game` wrapper — the launcher Epic ships for every EAC-protected title. It performs process integrity verification before `CreateProcess`-ing the real game exe. [byte + inf]
 
 Load Config / CFG [byte]:
 - `GuardCFCheckFunctionPointer = 0x140469c68`
 - `GuardCFDispatchFunctionPointer = 0x140469c70`
 - `GuardCFFunctionTable = 0x14046424d`
-- `GuardCFFunctionCount = 5759` ← huge CFG function-pointer table
+- `GuardCFFunctionCount = 5759` ← large CFG function-pointer table
 - `GuardFlags = 0x10500`
 
 → The launcher runs **fully-enforced CFG with a 5,759-entry valid-call-target bitmap**. Indirect-call hooking inside this process is expensive to bypass.
@@ -642,7 +642,7 @@ api-ms-win-crt-conio        1
 api-ms-win-crt-multibyte    4
 ```
 
-**Architectural implication** [inf]: EOSSDK uses **WinHTTP**, not raw Winsock, for its Epic-backend telemetry channels. That's why the `/datarouter/api/v1/public/data` endpoints showed up cleanly in pass-5 mitmproxy — the game-side process uses WinHTTP (easy to proxy), the service-side process uses raw Winsock + SChannel (harder). The two network paths are architecturally separate.
+**Architectural implication** [inf]: EOSSDK uses **WinHTTP**, not raw Winsock, for its Epic-backend telemetry channels. That is why the `/datarouter/api/v1/public/data` endpoints showed up cleanly in the mitmproxy capture — the game-side process uses WinHTTP (easy to proxy), the service-side process uses raw Winsock + SChannel (harder). The two network paths are architecturally separate.
 
 Delay imports [byte]: audio + video stack is deferred until a Voice/Video feature is used.
 
@@ -750,9 +750,9 @@ This is a 21-kilobyte **pure-syscall stub** — no API resolution at load time, 
 - A self-hollowing loader that resolves the real dispatch table via PEB walk and overwrites its own `.text` (same technique as b.dll), or
 - A placeholder that EAC uses only to reserve a module name in the loaded-module list while the real logic lives inside b.dll via shared-memory IPC.
 
-Prior dossier `source_mds/EAC_USERMODE_STUB_IPC_DISPATCHER.md` concludes the latter — this stub is the **IPC trampoline bridge** between the EOS SDK AntiCheat exports (§3.6d) and the b.dll service worker. Every `EOS_AntiCheatClient_*` call ultimately traverses this stub's dispatch loop at entry + 0x? (byte-level trampolines enumerated in `EAC_USERMODE_STUB_ALL_TRAMPOLINES.md`). [inf]
+`source_mds/EAC_USERMODE_STUB_IPC_DISPATCHER.md` concludes the latter — this stub is the **IPC trampoline bridge** between the EOS SDK AntiCheat exports (§3.6d) and the b.dll service worker. Every `EOS_AntiCheatClient_*` call ultimately traverses this stub's dispatch loop at entry + 0x? (byte-level trampolines enumerated in `EAC_USERMODE_STUB_ALL_TRAMPOLINES.md`). [inf]
 
-**Why this matters for bypass work** [inf]: hooking the AntiCheat exports in EOSSDK is architecturally cheap (they're ordinary named exports at known VAs — §3.6d), but the *actual* detection logic lives one indirection away through this zero-import stub into b.dll, which ran out of a different process (the service). You can't just patch export addresses — you have to intercept the shared-memory IPC on both ends.
+**Bypass relevance** [inf]: hooking the AntiCheat exports in EOSSDK is architecturally cheap (ordinary named exports at known VAs — §3.6d), but the detection logic lives one indirection away through this zero-import stub into b.dll, which runs out of a different process (the service). Patching export addresses alone is insufficient; the shared-memory IPC on both ends would have to be intercepted.
 
 ## §3.8 EasyAntiCheat_EOS_Setup.exe — older installer build
 
@@ -806,10 +806,10 @@ Load Config [byte]:
 
 | Path | Size | Purpose | Tier |
 |---|---|---|---|
-| `./embedded_launcher_cert.der` | 1,428 B | Launcher trust anchor (from prior extraction) | [inf] |
+| `./embedded_launcher_cert.der` | 1,428 B | Launcher trust anchor (from extraction) | [inf] |
 | `./epic_games_cert.der` | 1,992 B | Epic Games signer leaf (extracted from a signed image's Authenticode blob) | [inf] |
 
-Not re-parsed here — see prior dossier work. The driver's authoritative chain information is: **DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1 → EasyAntiCheat Oy** per HANDBOOK fact-sheet, serial `098C9339B51A60B6D52F36B70B5FAAA7`, SHA-256 fingerprint `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`. [net]
+Not re-parsed; see dossier work. The driver's authoritative chain information is: **DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1 → EasyAntiCheat Oy** per HANDBOOK fact-sheet, serial `098C9339B51A60B6D52F36B70B5FAAA7`, SHA-256 fingerprint `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`. [net]
 
 ---
 
@@ -849,11 +849,11 @@ Observation [inf]: **The driver, usermode stub, b.dll and a.dll were all built o
 | a.dll | **empty / zeroed** | `000000000000000000000000000000001` |
 | usermode_stub | **no Debug directory at all** | — |
 
-**Bypass-relevant pattern** [inf]: the three binaries that *actually run detection* (driver, b.dll, usermode_stub) are the ones with stripped / absent PDB records. Everything that only orchestrates (service, Setup, launcher) leaks its PDB. The detection engine is deliberately opaque; the glue code isn't.
+**Bypass-relevant pattern** [inf]: the three binaries that run detection (driver, b.dll, usermode_stub) are the ones with stripped / absent PDB records. Everything that only orchestrates (service, Setup, launcher) leaks its PDB. The detection engine is deliberately opaque; the glue code isn't.
 
 ## §4.4 Signing matrix
 
-| Image | Signed | sec_dir size | Signer (per prior dossier) |
+| Image | Signed | sec_dir size | Signer (per dossier) |
 |---|---|---|---|
 | Driver `.sys` | Yes | `0x52a0` | EasyAntiCheat Oy / DigiCert G4 Code-Signing RSA-4096 SHA-384 2021 CA1 |
 | Service `.exe` | Yes | `0x29b8` | (same signer family, size suggests smaller Authenticode blob — typical user-mode cert chain) |
@@ -873,7 +873,7 @@ b.dll is the only unsigned binary. Every PE that ever touches disk as a standalo
 | Driver | No | 0 | 0x100 (declared, empty table) |
 | Service EXE | **Yes** | **758** | 0x10500 (enforced) |
 | Setup (old) | **Yes** | **526** | 0x10017500 (enforced + XFG-like) |
-| Launcher | **Yes** | **5,759** | 0x10500 (enforced, massive table) |
+| Launcher | **Yes** | **5,759** | 0x10500 (enforced, 5,759-entry table) |
 | EOSSDK (both) | No | 0 | 0x100 |
 | b.dll | No | — (no LoadConfig directory) | — |
 | a.dll | No | — (no LoadConfig directory) | — |
@@ -889,7 +889,7 @@ b.dll is the only unsigned binary. Every PE that ever touches disk as a standalo
 
 ---
 
-# §5 Known key function VAs from prior dossiers (cross-referenced)
+# §5 Known key function VAs from dossiers (cross-referenced)
 
 Byte-anchor cites given as `(filename : offset)` for on-disk references and `(dossier : §)` for the derivation record.
 
@@ -897,10 +897,10 @@ Byte-anchor cites given as `(filename : offset)` for on-disk references and `(do
 
 | VA | Function / artefact | Cite |
 |---|---|---|
-| `0x14027c438` | Driver entry point (`DriverEntry`) | [byte, this pass §3.1] |
-| `0x140385000..0x14038cfff` | Second unnamed EXEC section (31 KB) — likely dispatch stubs | [byte, this pass] |
+| `0x14027c438` | Driver entry point (`DriverEntry`) | [byte, §3.1] |
+| `0x140385000..0x14038cfff` | Second unnamed EXEC section (31 KB) — likely dispatch stubs | [byte] |
 | `0x14038d000..0x142c45fff` | Main VMP code arena (42 MB, 12,956 VMENTER sites, K0=`0xFF51AFD7ED558CCD`) | (FORTNITE_EAC_COMPLETE.md : §3) |
-| `0x14031dde0 / 0x14031dde8` | CFG check / dispatch pointers | [byte, this pass §3.1 LoadConfig] |
+| `0x14031dde0 / 0x14031dde8` | CFG check / dispatch pointers | [byte, §3.1 LoadConfig] |
 | `0x14260f9b8..0x142613d17` | 12 RSA-SPKI blob bank | (HANDBOOK fact-sheet) |
 | `0x1402eaff0` | ECDSA-P256 public key #1 | (HANDBOOK fact-sheet) |
 | `0x1402fec70` | ECDSA-P256 public key #2 | (HANDBOOK fact-sheet) |
@@ -910,22 +910,22 @@ Byte-anchor cites given as `(filename : offset)` for on-disk references and `(do
 
 | VA | Function / artefact | Cite |
 |---|---|---|
-| `0x18000a9ee` | DllMain / entry point | [byte, this pass §3.2] |
+| `0x18000a9ee` | DllMain / entry point | [byte, §3.2] |
 | `0x18004fea3` | Export ord 1 (function) | [byte] |
 | `0x18004fce2` | Export ord 4 (function) | [byte] |
 | `0x18022de30` | Export ord 2 (function) | [byte] |
 | `0x180390000..0x181790fff` | Main VMP arena (20 MB, 237 direct `0F 05` syscalls, splitmix64-m2 PEB-walk dispatch) | (FORTNITE_EAC_COMPLETE.md : §4) |
 | `0x1802f2760` | Export ord 5 (function) | [byte] |
-| `0x18030a0e0` | Export ord 3 — **data pointer, not function** (inside .data section) | [byte, this pass §3.2] |
+| `0x18030a0e0` | Export ord 3 — **data pointer, not function** (inside .data section) | [byte, §3.2] |
 | `0x180000000 + 0x2f46c0` = `0x1802f46c0` | 'Anti-Cheat Integrity Intermediate CA1' cert blob (byte-equal to a.dll `0x1800f4d50`) | (HANDBOOK fact-sheet) |
 
 ## §5.3 a.dll (EasyAntiCheat.packed (1).dll, ImageBase 0x180000000)
 
 | VA | Function / artefact | Cite |
 |---|---|---|
-| `0x1800545aa` | DllMain / entry point | [byte, this pass §3.4] |
-| `0x18002ddb2` | Export ord 4 ('d') — outlier / main unpack entry | [byte, this pass] |
-| `0x1800c7837..0x1800c78f3` | Exports ord 1,2,3,5 — tight 189-byte cluster of 4 trampolines | [byte, this pass] |
+| `0x1800545aa` | DllMain / entry point | [byte, §3.4] |
+| `0x18002ddb2` | Export ord 4 ('d') — outlier / main unpack entry | [byte] |
+| `0x1800c7837..0x1800c78f3` | Exports ord 1,2,3,5 — tight 189-byte cluster of 4 trampolines | [byte] |
 | `0x18009b98b` | `mov r11, [rbp-0x58]` — the single-instruction seed loader for the named-object probes | (ADLL_NAMEDOBJ_INVENTORY.md : §3) |
 | `0x18009bd6d..0x18009bea2` | Four encrypted named-object probes (3× `OpenEventW` + 1× `OpenFileMappingW`) | (ADLL_NAMEDOBJ_INVENTORY.md : §2) |
 | `0x1800f4d50` | 'Anti-Cheat Integrity Intermediate CA1' cert blob (byte-equal to b.dll `0x1802f46c0`) | (HANDBOOK fact-sheet) |
@@ -934,42 +934,42 @@ Byte-anchor cites given as `(filename : offset)` for on-disk references and `(do
 
 | VA | Function / artefact | Cite |
 |---|---|---|
-| `0x483840` | CRT entry / `mainCRTStartup` | [byte, this pass §3.3] |
+| `0x483840` | CRT entry / `mainCRTStartup` | [byte, §3.3] |
 | `0x441c00` | `Curl_pin_peer_pubkey` true entry (frame-prologue start) | (TLS_PIN_HARNESS.md : §2) |
 | `0x441c03` | `Curl_pin_peer_pubkey` body-start (first non-prologue instruction) | (FORTNITE_EAC_COMPLETE.md : §6) |
 | `0x462875` | Lone direct caller of `Curl_pin_peer_pubkey` — passes NULL from `[ebp-0x110]` | (TLS_PIN_HARNESS.md : §2) |
 | `0x462826` | `memset` at `[ebp-0x200]` that zeroes the 240-byte buffer feeding `[ebp-0x110]` | (TLS_PIN_HARNESS.md : §2) |
-| `0x4cb9d8` | GuardCFCheckFunctionPointer | [byte, this pass §3.3] |
-| `0x4cae00` | GuardCFFunctionTable (758 entries) | [byte, this pass] |
+| `0x4cb9d8` | GuardCFCheckFunctionPointer | [byte, §3.3] |
+| `0x4cae00` | GuardCFFunctionTable (758 entries) | [byte] |
 | `0x413798` | `AntiCheat.Error.IntegrityViolation` event constructor (case 5 of 23 svc event cases) | (BAN_PIPELINE_WALKTHROUGH.md : §9) |
 
 ## §5.5 Setup.exe (older, ImageBase 0x400000)
 
 | VA | Function / artefact | Cite |
 |---|---|---|
-| `0x474200` | CRT entry | [byte, this pass §3.8] |
+| `0x474200` | CRT entry | [byte, §3.8] |
 | `0x43f790` | 3-arg cdecl pin wrapper; pin pointer loaded from `[reg+0x9c0]` / `[reg+0x9c4]` — both zero writers → dead pin | (SESSION_FINDINGS_2026-12-07_ROUND3.md : §2.A) |
-| `0x4a43f8` | GuardCFCheckFunctionPointer | [byte, this pass §3.8] |
-| `0x4a44ac` | GuardCFFunctionTable (526 entries) | [byte, this pass] |
+| `0x4a43f8` | GuardCFCheckFunctionPointer | [byte, §3.8] |
+| `0x4a44ac` | GuardCFFunctionTable (526 entries) | [byte] |
 
 ## §5.6 Launcher (FortniteClient-Win64-Shipping_EAC_EOS.exe, ImageBase 0x140000000)
 
 | VA | Function / artefact | Cite |
 |---|---|---|
-| `0x1402a37c0` | Entry point (start_protected_game CRT init) | [byte, this pass §3.5] |
-| `0x140469c68 / 0x140469c70` | CFG check / dispatch pointers | [byte, this pass] |
-| `0x14046424d` | GuardCFFunctionTable (5,759 entries) | [byte, this pass] |
+| `0x1402a37c0` | Entry point (start_protected_game CRT init) | [byte, §3.5] |
+| `0x140469c68 / 0x140469c70` | CFG check / dispatch pointers | [byte] |
+| `0x14046424d` | GuardCFFunctionTable (5,759 entries) | [byte] |
 
 ## §5.7 EOSSDK (new build, ImageBase 0x180000000)
 
 | VA | Function / artefact | Cite |
 |---|---|---|
-| `0x181a77ca0` | Entry point | [byte, this pass §3.6b] |
+| `0x181a77ca0` | Entry point | [byte, §3.6b] |
 | `0x181a778e0 / 0x181a77ff0` | Two TLS callbacks | [byte] |
 | `0x181a831a8 / 0x181a831b0` | CFG check / dispatch | [byte] |
-| `0x180e78de0` | `EOS_AntiCheatClient_BeginSession` (critical for session gating) | [byte, this pass §3.6d] |
+| `0x180e78de0` | `EOS_AntiCheatClient_BeginSession` (critical for session gating) | [byte, §3.6d] |
 | `0x180e78aa0` | `EOS_AntiCheatClient_AddNotifyMessageToPeer` (P2P message hook) | [byte] |
-| `0x180e78d10` | `EOS_AntiCheatClient_AddNotifyClientIntegrityViolated` (the local-violation callback — hook this to observe your own bans) | [byte] |
+| `0x180e78d10` | `EOS_AntiCheatClient_AddNotifyClientIntegrityViolated` (the local-violation callback) | [byte] |
 | `0x180e793b0` | `EOS_AntiCheatClient_UnprotectMessage` (crypto wrap for peer messages) | [byte] |
 | `0x180e79330` | `EOS_AntiCheatClient_ProtectMessage` (crypto wrap outgoing) | [byte] |
 | `0x180e93a10` | `EOS_Platform_GetAntiCheatClientInterface` (vtable root entry) | [byte] |
@@ -978,13 +978,11 @@ Byte-anchor cites given as `(filename : offset)` for on-disk references and `(do
 
 # §6 Observations with bypass-relevance
 
-Framed as factual observations — no judgement on usability.
+**O1** [byte+inf]: **No binary on disk uses WinInet. Only the EOSSDK uses WinHTTP (2 symbols); the service EXE uses raw Winsock.** Any HTTP interception strategy must address both network stacks. The proxy-based approach validated in mitmproxy work handles both because it operates below either stack.
 
-**O1** [byte+inf]: **No binary on disk uses WinInet. Only the EOSSDK uses WinHTTP (2 symbols); the service EXE uses raw Winsock.** Any HTTP interception strategy must address both network stacks. The proxy-based approach already validated in pass-5 mitmproxy work handles both because it operates below either stack.
+**O2** [byte]: **b.dll has zero imports.** Every runtime cross-module call it makes goes through PEB-walk + hash dispatch. IAT hooks (API Monitor, Detours, Minhook on named exports) do nothing against b.dll's calls. Covering them requires inline hooks at the syscall `0F 05` sites (237 of them) or syscall-level interception (Windows Instrumentation callback, event tracing, or kernel-side).
 
-**O2** [byte]: **b.dll has zero imports.** Every runtime cross-module call it makes goes through PEB-walk + hash dispatch. IAT hooks (API Monitor, Detours, Minhook on named exports) do nothing against b.dll's calls. You need either inline hooks at the syscall `0F 05` sites (237 of them) or syscall-level interception (Windows Instrumentation callback, event tracing, or kernel-side).
-
-**O3** [byte]: **The driver's sole static import is `FltRegisterFilter`.** The minifilter altitude it registers at determines whether a bypass driver loaded earlier can see file access first. Prior dossier work has not yet captured the altitude value.
+**O3** [byte]: **The driver's sole static import is `FltRegisterFilter`.** The minifilter altitude it registers at determines whether a bypass driver loaded earlier can see file access first. Dossier work has not yet captured the altitude value.
 
 **O4** [byte]: **The service EXE and installer share a PDB name.** They're the same codebase. A diff of the two PE images (service.exe sha `0bbe6d48...` vs Setup.exe sha `b8f03456...`) is essentially a diff of the installer-dispatch branch against the service-dispatch branch of a single source tree — highly productive for recovering function names, since unchanged helpers align by address.
 
@@ -992,7 +990,7 @@ Framed as factual observations — no judgement on usability.
 
 **O6** [byte]: **Three launcher copies, three different SHA-256s, byte-equal section bodies, three different PE checksums.** The three launchers represent three separate signing runs of the same build. This is useful because it demonstrates that **only the Authenticode blob and PE checksum fields change** during resigning — none of the code or static data. A re-signed EAC launcher is not a new code build; it's a cert rotation.
 
-**O7** [byte]: **CFG is off on every detection-engine image, on on every orchestration image.** Indirect-call interception is cheap inside the detection images (driver, b.dll, a.dll, stub) and expensive inside the orchestration images (launcher: 5,759 CFG targets; service: 758). This is consistent with a design where the detection engine is kept fast and tight while the orchestration layer is hardened against user-mode exploit payloads coming in through command-line / IPC.
+**O7** [byte]: **CFG is off on every detection-engine image and on every orchestration image.** Indirect-call interception is cheap inside the detection images (driver, b.dll, a.dll, stub) and expensive inside the orchestration images (launcher: 5,759 CFG targets; service: 758). This is consistent with a design where the detection engine is kept fast and tight while the orchestration layer is hardened against user-mode exploit payloads coming in through command-line / IPC.
 
 **O8** [byte]: **The a.dll and b.dll CodeView GUIDs are both all-zero plus `01` age.** That's the same byte pattern — not two distinct zeroed GUIDs. This may be the compiler emitting its default placeholder when `/SOURCELINK` or a custom debug-record-writer is in use. Worth probing whether Epic ships a custom link.exe plugin.
 
@@ -1004,10 +1002,10 @@ Framed as factual observations — no judgement on usability.
 |---|---|---|
 | Driver minifilter altitude | Not in PE headers; stored in registry under `Instances` subkey, written by SCM at service create-time | Service EXE around CreateServiceW args, or live registry snapshot |
 | b.dll export ord 3 (`0x18030a0e0`) data semantic | Pointer into .data, not a function — need to runtime-inspect what the loader reads from here | Dynamic trace of a.dll's handoff to b.dll |
-| b.dll 237 syscall SSN → NtXxx name mapping | Requires kernel-side trap or Windows version-specific SSN table correlation | Prior gap list in FORTNITE_EAC_COMPLETE.md §13 |
+| b.dll 237 syscall SSN → NtXxx name mapping | Requires kernel-side trap or Windows version-specific SSN table correlation | Gap list in FORTNITE_EAC_COMPLETE.md §13 |
 | Three unsigned driver sections (VMP arenas) — section names stripped | May carry semantics; cross-reference with VMP-arena identification | Static diff of driver with/without VMP, or capa-style classification |
 | Setup.exe `GuardFlags=0x10017500` bit 0x10000 | Unusual flag combo; possibly XFG, possibly custom | SDK ucxxbase.h / recent link.exe docs |
-| `embedded_launcher_cert.der` and `epic_games_cert.der` parse | Already extracted; not re-parsed in this pass | `openssl x509 -in <path> -inform DER -text` |
+| `embedded_launcher_cert.der` and `epic_games_cert.der` parse | Already extracted; not re-parsed | `openssl x509 -in <path> -inform DER -text` |
 | Whether EOS SDK newer-build (3.6b) has new AntiCheat exports vs pinned (3.6a) | Export count diff 1089 − 1086 = 3; those three deltas unidentified | Set-diff the two export name lists |
 
 ---
@@ -1039,7 +1037,3 @@ python pe_dossier.py \
 Deps: `pip install pefile capstone` (pefile 2024.8.26 and capstone 5.0.6 confirmed present). Script path: `.../scratchpad/pe_dossier.py` and condenser `.../scratchpad/summarize.py`.
 
 SHA-256s and VAs verifiable against `pe_dossier.json` directly — every value in this dossier is a field in that JSON. [byte]
-
----
-
-*End of dossier.*

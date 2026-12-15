@@ -87,12 +87,12 @@ observe *third-party* code calling ntdll, while EAC's own scanner traffic
 bypasses user-mode hooking entirely. The two layers are complementary, not
 redundant.
 
-## Expansion (deep pass 2026-12-05) — full syscall table + clustering
+## Full syscall table and clustering
 
 The per-site RVA table for all **106** direct `syscall` insns in
 b.dll `.text` (plus 131 in the VMP blob = 237 total), the **55
 unique XOR keys** used as site-specific SSN masks, and the 1
-const-folded site (`NtAccessCheck` @ `0x18008dd0b`) now live in
+const-folded site (`NtAccessCheck` @ `0x18008dd0b`) are in
 [`./26_bdll_syscall_table.md`](./26_bdll_syscall_table.md).
 
 The complementary PEB-walk hash-resolution path — all **1,973**
@@ -143,8 +143,7 @@ locally at `more ac/eac-eos-fortnite-analysis-main_[unknowncheats.me]_`).
   the hash scanner covers; pushed EAC toward debug-register and VEH-chain
   inspection (see [./32_process_environment_scans.md](./32_process_environment_scans.md)). **[ext]**
 
-None of these are instructions; each class has a documented counter in this
-corpus. The historical catalog continues in
+Each class has a documented counter. The historical catalog continues in
 [./44_historical_bypass_surface_usermode.md](./44_historical_bypass_surface_usermode.md).
 
 ## References

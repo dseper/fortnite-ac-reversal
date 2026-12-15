@@ -1,34 +1,29 @@
 ---
-title: TLS Pin Harness — consolidated byte-anchored audit (service.exe + Setup.exe)
+title: TLS Pin Harness — byte-anchored audit (service.exe + Setup.exe)
 date: 2026-12-07
-supersedes: TLS_PIN_HARNESS.md (service.exe-only, 2026-12-07 draft)
-scope: unified record for libcurl `Curl_pin_peer_pubkey` liveness across all
-       known EAC x86 user-mode binaries that ship a libcurl copy. Resolves the
-       "pin status per binary" question that previously spanned
-       TLS_PIN_HARNESS.md (service), SESSION_FINDINGS_2026-12-07.md §6
-       (Setup.exe divergence), SESSION_FINDINGS_2026-12-07_ROUND3.md §2.A
-       (Setup.exe caller cleanup), setup_wrapper_callers.md (scratch notes).
+scope: libcurl `Curl_pin_peer_pubkey` liveness across all known EAC x86
+       user-mode binaries that ship a libcurl copy (service.exe, Setup.exe).
 sources:
   - binaries/service/EasyAntiCheat_EOS.exe                           (service.exe, x86, 1,041,336 bytes, ImageBase 0x400000)
   - dynamic_capture/collected/b8f03456…54c901f6/EasyAntiCheat_EOS_Setup.exe  (Setup.exe,   x86,   985,896 bytes, ImageBase 0x400000)
   - pocs/tls_pin/pin_static_xref.py        (service.exe caller enumerator)
   - pocs/tls_pin/pin_frida.js              (runtime Interceptor, 3 hooks)
   - pocs/tls_pin/setup_wrapper_callers.py  (Setup.exe wrapper caller enumerator)
-  - pocs/tls_pin/setup_wrapper_callers.md  (scratch notes companion)
+  - pocs/tls_pin/setup_wrapper_callers.md  (companion notes)
   - SESSION_FINDINGS_2026-12-07.md §6, §6.1
   - SESSION_FINDINGS_2026-12-07_ROUND3.md §2.A
-evidence_tier: [byte] for every VA/opcode claim below — re-verified against the
-               shipped PEs this round with pefile + capstone 32-bit linear
-               disasm; also [byte] for the struct-field writer scan (disp32
-               stores exhaust the only encoding that can reach +0x9c0/+0x9c4
-               because both displacements exceed 0x7f). [inf] remains for the
-               a.dll (EasyAntiCheat_EOS.dll) pin posture — not audited here.
+evidence_tier: [byte] for every VA/opcode claim below (pefile + capstone
+               32-bit linear disasm) and for the struct-field writer scan
+               (disp32 stores are the only encoding that can reach
+               +0x9c0/+0x9c4 because both displacements exceed 0x7f).
+               [inf] for the a.dll (EasyAntiCheat_EOS.dll) pin posture —
+               not audited here.
 confidence: high — both binaries' pin paths resolve to the same functional
             verdict (dead code) via **distinct** static mechanisms, both
-            byte-anchored, both re-verified in this session.
+            byte-anchored.
 ---
 
-# TLS Pin Harness — Consolidated
+# TLS Pin Harness
 
 ## §0 One-line thesis
 
@@ -88,7 +83,7 @@ not some other verify function.
 
 ## §2 service.exe byte-anchors
 
-### §2.1 Function entry — corrected anchor
+### §2.1 Function entry
 
 `binaries/service/EasyAntiCheat_EOS.exe`, ImageBase `0x400000`.
 
@@ -97,7 +92,7 @@ not some other verify function.
 | `0x441bff` | `cc` | `int3` | padding |
 | `0x441c00` | `55` | `push ebp` | **fn entry** |
 | `0x441c01` | `8b ec` | `mov ebp, esp` | |
-| `0x441c03` | `83 ec 18` | `sub esp, 0x18` | prior dossier anchor (body) |
+| `0x441c03` | `83 ec 18` | `sub esp, 0x18` | stack frame setup (body) |
 | `0x441c06` | `56` | `push esi` | |
 | `0x441c07` | `8b 75 0c` | `mov esi, [ebp+0xc]` | load `pinnedpubkey` |
 | `0x441c0a` | `c7 45 f8 00 00 00 00` | `mov [ebp-8], 0` | |
@@ -111,8 +106,7 @@ Prolog is byte-identical to `Curl_pin_peer_pubkey` in libcurl 7.x — the
 
 ### §2.2 Buffer memset and the sole caller
 
-Caller entry at `~0x4627c9`, call site at `0x462875`. Byte-verified
-this round:
+Caller entry at `~0x4627c9`, call site at `0x462875`. Byte-verified:
 
     0x00462826  8d 85 00 fe ff ff        lea  eax, [ebp-0x200]
     0x0046282c  68 f0 00 00 00           push 0xf0              ; size
@@ -137,8 +131,8 @@ construction.
 ### §2.3 Helper at 0x481200 — writes every slot except +0xf0
 
 `pocs/tls_pin/pin_static_xref.py` enumerates every `mov dword ptr
-[esi + N], _` store the helper `0x481200..0x4814d5` emits. Re-run this
-round via capstone linear sweep over the function body:
+[esi + N], _` store the helper `0x481200..0x4814d5` emits. Capstone
+linear sweep over the function body:
 
     [esi+0x00]  [esi+0x04]  [esi+0x08]
     [esi+0x10]  [esi+0x14]  [esi+0x18]
@@ -157,26 +151,13 @@ Pin pointer source = `[ebp-0x110]`. Writers to that slot:
 - helper at `0x481200` — writes 15 other offsets, skips `+0xf0`.
 - No other writer anywhere in the enclosing function (single-scan over
   all forms of store addressing `[ebp-0x110]`: zero matches).
+- Caller enumeration: **one** direct `E8 rel32` caller; zero `E9`
+  tail-calls, zero `FF 15` / `FF 25` indirects, zero literal `0x441c00`
+  dwords in the image.
 
 Pin pointer is NULL on every reachable call. `Curl_pin_peer_pubkey`
 returns `CURLE_OK` at `0x441c21`'s fall-through. **service.exe is
 unpinned at runtime.**
-
-### §2.5 Delta vs prior TLS_PIN_HARNESS.md
-
-- Prior dossier listed **13** `[esi+N]` writes in the helper; the
-  correct count on re-verification is **15** (adds `[esi+0x04]` and
-  `[esi+0x08]`). The dead-pin verdict is unchanged — the critical
-  claim is "`+0xf0` is never written", not the total count. Correcting
-  the count here; the superseded dossier's enumeration is byte-
-  incomplete but outcome-identical.
-- Prior dossier anchor `0x441c03` is the body-start, not the fn entry.
-  The fn entry is `0x441c00` (3 bytes earlier). Correcting here; this
-  matches the Round-1 correction already noted in the superseded
-  dossier.
-- Caller found by the scanner: **one** direct caller via `E8 rel32`;
-  zero `E9` tail-calls, zero `FF 15` / `FF 25` indirects, zero literal
-  `0x441c00` dwords in the image. Unchanged.
 
 ## §3 Setup.exe byte-anchors
 
@@ -207,7 +188,7 @@ libcurl 7.x source function. Different address, same function.
 
 Unlike service.exe, Setup.exe wraps the libcurl pin function in a
 thin x86 cdecl shim at `0x43f790` whose stack frame is 0x200 bytes
-with a `__security_cookie` guard. Prolog + arg layout re-verified:
+with a `__security_cookie` guard. Prolog + arg layout:
 
     0x0043f790  55                       push ebp
     0x0043f791  8b ec                    mov  ebp, esp
@@ -281,10 +262,8 @@ caller window:
     0x00440ba7  83 c4 0c                 add  esp, 0x0c         ; 3-arg cdecl cleanup
 
 Target arithmetic: `0x440ba7 + 0xffffebe9 = 0x43f790`. Cleanup
-`add esp, 0x0c` = 12 bytes = 3 dwords → wrapper is **3-arg cdecl**
-(the Round-2 scratch assumption of 4-arg was wrong; Round-3 §2.A
-corrected it, and the one-line fix `pin_push = pushes[2]` landed in
-`setup_wrapper_callers.py`).
+`add esp, 0x0c` = 12 bytes = 3 dwords → wrapper is **3-arg cdecl**;
+`setup_wrapper_callers.py` uses `pin_push = pushes[2]`.
 
 ### §3.5 The two source fields `[reg+0x9c0]` and `[reg+0x9c4]` — zero writers
 
@@ -317,7 +296,7 @@ skips the `call 0x43f790` at `0x440ba2`, skips the stack cleanup at
 `0x440ba7`, lands at `0x440bde`. **The wrapper never executes. The
 pin function never executes. Setup.exe is unpinned.**
 
-### §3.7 Verdict (Setup.exe) and delta vs prior session findings
+### §3.7 Verdict (Setup.exe)
 
 Dead-code verdict for Setup.exe is **identical in outcome** to
 service.exe but reached by a **different static mechanism**:
@@ -327,27 +306,8 @@ service.exe but reached by a **different static mechanism**:
 | service.exe | `0x441c00` | `[ebp-0x110]` stack local | `memset(0)` at `0x462834`, helper `0x481200` skips `+0xf0` |
 | Setup.exe   | `0x42a900` | wrapper `[ebp-0x110]` sourced from `arg3` | `arg3` = `[reg+0x9c0|0x9c4]`, both zero-init struct fields with zero writers in `.text` |
 
-Deltas from prior docs:
-- `SESSION_FINDINGS_2026-12-07.md §6` reported the Setup.exe wrapper
-  slot IS written and flagged pin posture as "unknown — needs caller
-  trace". Round 3 §2.A traced the one caller and resolved the question
-  to "dead". This consolidation retires the "unknown" state.
-- `setup_wrapper_callers.md` originally identified the cleanup as
-  4-arg; correction (3-arg cdecl) landed in Round 3 §2.A and is
-  carried forward here.
-- The Round-3 "zero writers to `+0x9c0`/`+0x9c4`" scan was re-run this
-  round against the shipped Setup.exe and reproduces: `writes=0` for
-  both fields, same disp32-slice harness.
-
-### §3.8 Task-text alignment note
-
-The consolidation brief refers to the Setup.exe write finding as
-"Round 4 §2.A". The actual anchor is **Round 3 §2.A** —
-`SESSION_FINDINGS_2026-12-07_ROUND3.md` §2.A `A_setup_wrapper_callers`.
-Round 4 (`SESSION_FINDINGS_2026-12-07_ROUND4.md`) does not contain a
-§2.A on TLS pin; its sections cover Fab Okta mapping, dead-origin
-clusters, and competing-vendor keyword scans. Flagging the citation
-delta so future readers can find the primary.
+Setup.exe wrapper caller analysis: `SESSION_FINDINGS_2026-12-07_ROUND3.md`
+§2.A (`A_setup_wrapper_callers`).
 
 ## §4 Implications for research
 
@@ -381,24 +341,22 @@ Windows-cert-store MITM recipe:
 
 ### §4.2 No pin-replacement attack required
 
-A reader coming from a different anti-cheat might expect to need
-pin-pointer poisoning: locate the pin bytes in `.rdata`, swap them for
-the MITM leaf's SPKI SHA-256, bypass the check. **That attack is
-unnecessary here.** There is no pin bytestring in `.rdata` to swap;
+Pin-pointer poisoning — locating pin bytes in `.rdata`, swapping them
+for the MITM leaf's SPKI SHA-256, and bypassing the check — is
+unnecessary here. There is no pin bytestring in `.rdata` to swap:
 the `sha256//` sentinel is absent from both binaries' `.rdata`
 (byte-grep across both PEs: zero matches). The pin path is dead
 upstream of the string.
 
 ### §4.3 Downstream unlock
 
-`BAN_PIPELINE_WALKTHROUGH.md §0` previously flagged the `(4→5)
-driver→svc receive` hop as `[inf]`-tier because of the TLS wall. With
-the wall removed, the hop becomes `[byte]`-eligible via a captured
-mitmproxy flow — this is the unlock that `EAC_WIRE_CAPTURE_PLAYBOOK.md`
-(still TBD at time of writing, but spec'd in
-`SESSION_FINDINGS_2026-12-07_ROUND3.md`) is built around. Research
-framing shifts from "how do we bypass the pin?" to "how do we route
-and parse the traffic now that the pin isn't a wall?".
+`BAN_PIPELINE_WALKTHROUGH.md §0` flags the `(4→5) driver→svc receive`
+hop as `[inf]`-tier because of the TLS wall. With the wall removed,
+the hop becomes `[byte]`-eligible via a captured mitmproxy flow.
+`EAC_WIRE_CAPTURE_PLAYBOOK.md` (not yet written; specified in
+`SESSION_FINDINGS_2026-12-07_ROUND3.md`) is built around that capture.
+The remaining task is routing and parsing the traffic, not bypassing
+the pin.
 
 ### §4.4 What this does not unlock
 
@@ -407,7 +365,7 @@ and parse the traffic now that the pin isn't a wall?".
   mitmproxy's injected root must sit in `LocalMachine\Root` for the
   service's LocalSystem context — a `CurrentUser\Root` install is
   silently insufficient and produces `CURLE_PEER_FAILED_VERIFICATION`
-  (0x3c), which readers may misdiagnose as pin enforcement.
+  (0x3c), which can be misdiagnosed as pin enforcement.
 - The kernel driver (`EasyAntiCheat_EOS.sys`) has no HTTP stack and
   no libcurl copy — dispatch to user-mode service is via IOCTL; no
   pin claim is in scope for the driver at all.
@@ -417,7 +375,7 @@ and parse the traffic now that the pin isn't a wall?".
   blocked on an EAC-active host; this is a Frida logistics problem,
   not a pin problem.
 
-## §5 Honest gaps
+## §5 Open gaps
 
 ### §5.1 Static-scan coverage limits
 
@@ -444,12 +402,11 @@ and parse the traffic now that the pin isn't a wall?".
 
 ### §5.2 a.dll — not audited
 
-`EasyAntiCheat_EOS.dll` (the worker, "a.dll" in session shorthand;
-~24 MB) is **outside the scope of this dossier**. Known status from
-prior sessions:
+`EasyAntiCheat_EOS.dll` (the worker, "a.dll"; ~24 MB) is **outside
+the scope of this dossier**. Known status:
 
 - `TLS_PIN_HARNESS.md` §7 noted: "zero `sha256//` strings in the
-  worker" and "pass-5 mitmproxy already successfully captured worker
+  worker" and "mitmproxy already successfully captured worker
   traffic → worker uses an un-pinned HTTP stack (WinHTTP/WinINET)".
 - `ADLL_NAMEDOBJ_INVENTORY.md`, `EAC_BINARY_ARCHITECTURE.md`,
   `EAC_USERMODE_DETECTION_MAP.md`, and the `adll_*` dossiers in
@@ -460,8 +417,7 @@ prior sessions:
 secondary HTTP library pin inside a.dll. The negative evidence
 ("mitmproxy already captures worker traffic") is strong empirical
 disproof of enforcement, but it is not the same tier as a static
-dead-code proof. If a future session needs a `[byte]`-tier claim on
-the worker, enumerate:
+dead-code proof. To obtain a `[byte]`-tier claim on the worker, enumerate:
 
 1. WinHTTP's `WinHttpSetOption(hRequest, WINHTTP_OPTION_SECURITY_FLAGS,
    SECURITY_FLAG_IGNORE_CERT_CN_INVALID|…)` call sites (looking for
@@ -471,12 +427,12 @@ the worker, enumerate:
 3. Any custom `CertVerifyCertificateChainPolicy` call chain with a
    `CERT_CHAIN_POLICY_SSL_PARAMETERS` that specifies a pinned SPKI.
 4. `WINHTTP_CALLBACK_STATUS_SECURE_FAILURE` handlers that compare
-   the server cert thumbprint against a baked-in blob (the old-style
-   V1-era thumbprint check — see `CORRECTIONS_V2.md` for why the
-   embedded thumbprint `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`
-   was downgraded to `[inf]`).
+   the server cert thumbprint against a baked-in blob (the V1-era
+   thumbprint check; embedded thumbprint
+   `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`, downgraded to `[inf]`
+   per `CORRECTIONS_V2.md`).
 
-### §5.3 Other binaries not audited here
+### §5.3 Other binaries not audited
 
 - `EasyAntiCheat.packed (1).dll` — packed; static pin scan would need
   unpack first.
@@ -507,23 +463,19 @@ Primary byte-anchored tooling:
   sync on the stripped PE; see the script's own README block for the
   `pin_arg_index = 2` note.
 - `./pocs/tls_pin/setup_wrapper_callers.md`
-  — scratch companion notes to the above; retained as working doc, no
-  claim-of-record here (this file supersedes).
+  — companion notes to the above.
 - `./pocs/tls_pin/pin_static_xref.json` —
   machine-readable output of the service.exe scan.
 
-Superseded / referenced:
+Referenced:
 
-- `./TLS_PIN_HARNESS.md` — service.exe-only
-  draft. This file supersedes. Keep for diff/history; do not cite as
-  authoritative.
 - `./SESSION_FINDINGS_2026-12-07.md` §6, §6.1
-  — Setup.exe divergence first-noted.
+  — Setup.exe divergence.
 - `./SESSION_FINDINGS_2026-12-07_ROUND3.md`
-  §2.A — Setup.exe caller cleanup + zero-writer proof, byte-anchored.
+  §2.A — Setup.exe caller analysis + zero-writer proof, byte-anchored.
 - `./BAN_PIPELINE_WALKTHROUGH.md` §0, §4
-  — downstream docs whose `[inf]` claims re-upgrade to `[byte]`
-  eligibility given this consolidation.
+  — downstream docs whose `[inf]` claims become `[byte]`-eligible
+  given the dead pin.
 - `./ADLL_NAMEDOBJ_INVENTORY.md`,
   `./EAC_BINARY_ARCHITECTURE.md` —
   reference points for the still-unaudited a.dll pin question (§5.2).

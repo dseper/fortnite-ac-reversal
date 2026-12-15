@@ -1,12 +1,11 @@
 # docs/ — numbered reading order
 
 The numbered set under `docs/` is the structural reference. Each doc
-covers one subject to the floor — architectural claim, byte evidence,
-detection vector, historical bypass surface, references. The flat notes
-under `research/` are where the material was first written up; the
-numbered docs are the version that holds across build drops. The
-mothership dossier at the repo root (`FORTNITE_EAC_COMPLETE.md`) is the
-single-file superset; the numbered set is the navigable split.
+covers one subject: architectural claim, byte evidence, detection vector,
+historical bypass surface, references. The flat notes under `research/`
+hold supplementary material; the numbered docs hold across build drops.
+`FORTNITE_EAC_COMPLETE.md` at the repo root is the single-file superset;
+the numbered set is the navigable split.
 
 `emulator_analyses/` sits next to this file — three case studies of
 real-world EAC-EOS emulators and bypasses, analysed from the shipped
@@ -14,7 +13,7 @@ artifacts (binaries + source where public).
 
 ## Reading paths
 
-- **Fast tour (first-time reader):** `00_glossary.md` →
+- **Fast tour:** `00_glossary.md` →
   `10_architecture_overview.md` → `30_usermode_module_layout.md` →
   `41_ban_taxonomy.md` → `60_eac_emulation_reality.md`.
 - **Kernel only:** `10` → `11` → `12` → `13` → `14` → `15` → `16` →

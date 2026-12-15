@@ -1,45 +1,41 @@
 ---
 title: "Epic external surface — zones, identity, deployment taxonomy"
-status: final
 last_updated: 2026-12-08
 ---
 
 # Epic external surface
 
-Consolidated passive-recon view of Epic Games' external surface from a
-client perspective. §A zone inventory (CT-mined + DNS-resolved).
-§B identity backbones (Okta tenants, Cloudflare Access, ALB OIDC,
-client-id catalog, workforce-credential posture). §C internal deployment
-taxonomy (Argo-CD schema, .ol-zone enumeration). §D adjacent vanity
-surface sweep.
+Passive-recon view of Epic Games' external surface from a client
+perspective. §A zone inventory (CT-mined and DNS-resolved). §B identity
+backbones (Okta tenants, Cloudflare Access, ALB OIDC, client-id catalog,
+workforce-credential posture). §C internal deployment taxonomy (Argo-CD
+schema, `.ol`-zone enumeration). §D adjacent vanity surface sweep.
 
-`EPIC_SRE_CATALOG.md` (Statuspage decode) stays standalone — 594 lines
-self-contained; cross-link from §C.
+`EPIC_SRE_CATALOG.md` (Statuspage catalog) is standalone (594 lines,
+self-contained); cross-linked from §C.
 
-For Epic's AI platform specifically see `EPIC_AI_SURFACE.md`.
+For Epic's AI platform, see `EPIC_AI_SURFACE.md`.
 
 
 ---
 
 ## A.1 Zone inventory — 3630-host master table
 
-*Source: originally `research/EPIC_INFRA_INVENTORY.md`.*
+*Source: `research/EPIC_INFRA_INVENTORY.md`.*
 
 ## Overview
 
-Union of all Epic hostname sources collected to date: **3630 unique
-hostnames** across 2 TLDs (`.com`, `.net`) and 30+ sub-zones.
+Union of Epic hostname sources: **3630 unique hostnames** across 2 TLDs
+(`.com`, `.net`) and 30+ sub-zones.
 
-A key finding of the dedupe pass: the fastwins "2227 new hosts" delta was
-**not additive** — all 2227 hosts were already in `G_master_hosts.txt`
-from the everything run. The intersection between fastwins and G_master
-is 100%. Fastwins re-discovered what the everything sweep had already
-catalogued; it did not expand the surface.
+The 2227-host delta from the additional CT re-poll was **not additive**:
+all 2227 hosts were already in `G_master_hosts.txt` from the full sweep
+(100% intersection). The re-poll re-discovered hosts already catalogued
+and did not expand the surface.
 
-The true surface shift happened between pass 1-5 and the everything
-sweep, which crawled 7 CT queries + 237-site syscall-surface mining +
-host harvest from `traces/` + cert-SAN siblings. That pass is the
-authoritative source. `G_master_hosts.txt` is the ground truth.
+The surface expansion came from the full sweep: 7 CT queries, 237-site
+syscall-surface mining, host harvesting from `traces/`, and cert-SAN
+siblings. `G_master_hosts.txt` is the ground truth.
 
 ## §1 TLD breakdown
 
@@ -92,7 +88,7 @@ TLD taxonomy).
 
 ## §3 CT-only vs DNS-live vs HTTP-reachable (Venn)
 
-Based on the nextdoc Section B probe (150 sampled from the 2204
+Based on the Section B probe (150 sampled from the 2204
 `.internal.epicgames.net` CT entries):
 
 - **CT-registered**: 3630 (full master)
@@ -102,24 +98,23 @@ Based on the nextdoc Section B probe (150 sampled from the 2204
 - **HTTP-reachable**: ≈ 1400 (subset of DNS-live that passes TLS +
   responds on 443)
 
-The `.internal.epicgames.net` zone is specifically split-horizon: ~98%
-of certs are CT-logged but not DNS-live for public resolvers. This is
-intentional posture — the names exist for internal routing but are not
-intended to be publicly reachable. Any accidentally-live internal host
-is a mis-posture event.
+The `.internal.epicgames.net` zone is split-horizon: ~98% of certs are
+CT-logged but not DNS-live on public resolvers. The names exist for
+internal routing and are not intended to be publicly reachable. An
+accidentally live internal host indicates a misconfiguration.
 
-## §4 Pass-timeline
+## §4 Collection coverage
 
-| Pass | What it added |
+| Collection | Contribution |
 |---|---|
-| Pass 1 | Initial WHOIS + first CT query + hostname seeding from captures |
-| Pass 2 | Deeper CT (crt.sh queries for `%.epicgames.com`, `%.on.epicgames.com`) |
-| Pass 3 | mitm capture-derived host harvest (Launcher idle flows) |
-| Pass 4 | CT re-poll; firewalled zone discovery (`anti-cheat.on`, etc.) |
-| Pass 5 | Live-capture Fortnite in lobby — 1,620 flows → 62 unique Epic hosts active |
-| Everything | 7 CT queries + 3,575 harvested hosts + 237-site syscall surface + cert SAN siblings → 3,630 master hosts |
-| Fastwins | CT re-polls `%.ai`, `%.epicgames.net`, `%.live.use1a.on.net` → 2,227 hosts, all already in G_master |
-| Nextdoc | HTTP fingerprint of 18 `.ai` hosts + 150-host `.net` probe + union compute |
+| Initial WHOIS/CT | WHOIS + first CT query + hostname seeding from captures |
+| Deeper CT | crt.sh queries for `%.epicgames.com`, `%.on.epicgames.com` |
+| Launcher capture | mitm capture-derived hosts (Launcher idle flows) |
+| CT re-poll | firewalled zone discovery (`anti-cheat.on`, etc.) |
+| Live Fortnite capture | Live-capture Fortnite in lobby — 1,620 flows → 62 unique Epic hosts active |
+| Full sweep | 7 CT queries + 3,575 harvested hosts + 237-site syscall surface + cert SAN siblings → 3,630 master hosts |
+| AI/`.net` CT re-poll | Re-polls `%.ai`, `%.epicgames.net`, `%.live.use1a.on.net` → 2,227 hosts, all already in G_master |
+| `.ai`/`.net` fingerprinting | HTTP fingerprint of 18 `.ai` hosts + 150-host `.net` probe + union compute |
 
 ## §5 Watchlist (highest-signal subsets)
 
@@ -139,7 +134,7 @@ Hosts to monitor for CT-change events:
 
 - Full host list: `recon/okta/nextdoc/union_master.txt`
 - Per-host auth-plane assignments (9 verified): `recon/okta/actuator_reverify.json`
-- Pass-5 active host subset (62 hosts seen during live Fortnite play):
+- Active host subset (62 hosts seen during live Fortnite play):
   `recon/pass5/host_summary.json`
 - Argo app taxonomy of the `.internal.*` subzone: see `ARGO_SERVICE_TAXONOMY.md`
 - AI subzone fingerprint: see `EPIC_AI_SURFACE.md`
@@ -164,28 +159,27 @@ Hosts to monitor for CT-change events:
 
 ## A.2 Zone-inventory evolution — CT retry delta
 
-*Source: originally `research/CT_RETRY_DELTA.md`.*
+*Source: `research/CT_RETRY_DELTA.md`.*
 
 ## Overview
 
-crt.sh recovered on all six queries on this pass (Round-3/4 502s were
-transient). Union of the six crt.sh queries = **2351 unique sub-FQDNs**.
-Compared against the 3630-host EPIC_INFRA_INVENTORY baseline, the sweep
-surfaces **1266 NEW hosts** that were not in the Round-2 union — a 35%
-expansion on top of the 3630 baseline (**total surface = 4896 unique
-hosts** after this merge).
+All six crt.sh queries succeeded after transient 502 responses. Union of
+the six crt.sh queries = **2351 unique sub-FQDNs**. Against the 3630-host
+`EPIC_INFRA_INVENTORY` baseline, the sweep surfaces **1266 new hosts** not
+in the baseline — a 35% expansion (**total surface = 4896 unique hosts**
+after merge).
 
 Google's `certificate.transparency.dev` landing page is reachable but
 offers no stdlib-GET JSON surface for sub-FQDN enumeration; Facebook's
-CT search tool returns 404 to an unauthenticated GET — both documented
+CT search tool returns 404 to an unauthenticated GET. Both are recorded
 below as `not-reachable-via-stdlib-passive`.
 
-771 of the 1266 new hosts sit under `.on.epicgames.com`. DNS-probing
+771 of the 1266 new hosts sit under `.on.epicgames.com`. DNS probing
 all 771 against 1.1.1.1 UDP returned **46 resolving (6.0%)** and **725
-NXDOMAIN/timeout (94.0%)**, confirming that `.on.epicgames.com` is a
-split-horizon zone whose CT-logged names overwhelmingly do not exist
-in public DNS. The 46 that do resolve are the public slices of the
-internal cluster taxonomy and are categorized below.
+NXDOMAIN/timeout (94.0%)**, indicating that `.on.epicgames.com` is
+split-horizon: CT-logged names overwhelmingly do not exist in public DNS.
+The 46 resolving hosts are the public slices of the internal cluster
+taxonomy.
 
 ## §1 Per-source CT response matrix
 
@@ -200,12 +194,12 @@ internal cluster taxonomy and are categorized below.
 | google_ct_dev_landing | 200 | 0 | 0 | landing reachable, no documented stdlib GET/JSON |
 | fb_ct_search_landing | 404 | 0 | 0 | not-reachable-via-stdlib-passive |
 
-Round-3/4 502s were transient; no backoff was needed except the one
-502 on the `easyanticheat.net` query which recovered after the 3 s retry.
+Transient 502s required no backoff except the one 502 on the
+`easyanticheat.net` query, which recovered after the 3 s retry.
 
-## §2 Delta table — NEW hosts by zone
+## §2 Delta table — new hosts by zone
 
-| Zone | NEW hosts | Union/zone | % of NEW | Notable finding |
+| Zone | new hosts | Union/zone | % of new | Finding |
 |---|---:|---:|---:|---|
 | `.on.epicgames.com` | **771** | 1222 | 60.9% | cluster-ID taxonomy (85 unique 4-char tokens) + region/env grid |
 | `.epicgames.com` | **436** | 982 | 34.4% | reveals `.ol.epicgames.com` parallel zone (110 hosts) and `.it.` + `.it-entapps-dev.` IT plane |
@@ -215,7 +209,7 @@ Round-3/4 502s were transient; no backoff was needed except the one
 
 ## §3 `.on.epicgames.com` cluster taxonomy — inferred
 
-Breakdown of the 771 NEW hosts by token:
+Breakdown of the 771 new hosts by token:
 
 **Env tokens** (count of hosts carrying the token):
 `dev=554`, `live=83`, `ci=20`, `stage=12`, `livefn=2`, `prod=2`, `test=1`
@@ -250,12 +244,11 @@ resolving hosts:
 | infosec | `infosec.on.epicgames.com` | `cs-image-report` (container image scan reports) | AWS EC2 |
 | substrate (platform) | `substrate.on.epicgames.com` | `charts`, `service-endpoint-api-dev` | AWS EC2 `3.223.181.86`, `34.202.212.127` |
 
-## §4 `.ol.epicgames.com` — sibling parallel zone (NEW)
+## §4 `.ol.epicgames.com` — sibling parallel zone
 
-Round-2 inventory contains `on.epicgames.com` but NOT the sibling
-`ol.epicgames.com`. This sweep surfaces **110 NEW hosts** under
-`.ol.epicgames.com`, showing the same cluster-ID / env / region
-taxonomy:
+`on.epicgames.com` is the known sibling zone; the CT sweep surfaces **110
+new hosts** under `.ol.epicgames.com`, showing the same cluster-ID / env /
+region taxonomy:
 
 - `aecbc.{dev,live}.use1a.ol.epicgames.com` — cluster `aecbc` carries
   the identical `{env}.use1a.ol.epicgames.com` grid as `on.epicgames.com`.
@@ -280,7 +273,7 @@ taxonomy:
 `ol.epicgames.com` apex A query: **NXDOMAIN** — zone is internal just
 like `on.epicgames.com`.
 
-## §5 `.easyanticheat.net` — 26 NEW backend-service names
+## §5 `.easyanticheat.net` — 26 new backend-service names
 
 | Host | Resolves externally? | Role (inferred from name) |
 |---|---|---|
@@ -302,19 +295,19 @@ like `on.epicgames.com`.
 | `scout-ags.easyanticheat.net` | no | AGS scout variant |
 | `www.api.easyanticheat.net` … (9 `www.`-prefixed variants) | — | SAN artifacts from legacy certs |
 
-**Material finding:** The paired `{name}` + `{name}-ags` convention
-across 4 service families (`api`, `gossip`, `hydra`, `scout`) is strong
-evidence of two parallel backend fleets — likely one for consumer
-clients (`.easyanticheat.net`) and one for AGS/server operators
-(`-ags` suffix). None of the eight paired endpoints resolve
-externally, implying they live behind a VPN or split-horizon DNS.
+**Key finding:** The paired `{name}` + `{name}-ags` convention across 4
+service families (`api`, `gossip`, `hydra`, `scout`) indicates two
+parallel backend fleets — likely one for consumer clients
+(`.easyanticheat.net`) and one for AGS/server operators (`-ags` suffix).
+None of the eight paired endpoints resolve externally, implying they live
+behind a VPN or split-horizon DNS.
 
 Only `download.eac-cdn.com` and `download-alt.easyanticheat.net` are
 externally reachable, both on the same CloudFront distribution
-(`108.156.91.{44,63,71,88}`) — the installer/updater path is the
-only publicly-reachable EAC endpoint in the CT delta.
+(`108.156.91.{44,63,71,88}`); the installer/updater path is the only
+publicly reachable EAC endpoint in the CT delta.
 
-## §6 Other NEW infrastructure (33 hosts)
+## §6 Other new infrastructure (33 hosts)
 
 ### §6.1 `.epicgames.net`
 
@@ -336,16 +329,14 @@ only publicly-reachable EAC endpoint in the CT delta.
 ### §6.2 `.unrealengine.com` + `.credential.net`
 
 - `credential.unrealengine.com` — **resolves** (Cloudflare
-  `104.20.39.230`, `172.66.153.149`). This is the host whose
-  `%.credential.unrealengine.com` lookup had 502'd on Rounds 3-4;
-  confirmed present with only one sibling in CT:
-  `credentialdirectory.unrealengine.com` (Cloudflare
-  `104.20.22.192`, `172.66.168.97`).
+  `104.20.39.230`, `172.66.153.149`). CT shows one sibling:
+  `credentialdirectory.unrealengine.com` (Cloudflare `104.20.22.192`,
+  `172.66.168.97`).
 - `www8.credential.net` — SAN cross-leak from an issuer that also
-  signed `credential.unrealengine.com`. Not Epic infra, but indicates
-  cert reuse / shared issuer path with Accredible (`credential.net`
-  is Accredible's platform domain), consistent with the earlier
-  `ACCREDIBLE_FAVICON_PIVOT.md` finding.
+  signed `credential.unrealengine.com`. Not Epic infrastructure, but
+  indicates cert reuse / shared issuer path with Accredible
+  (`credential.net` is Accredible's platform domain), consistent with
+  `ACCREDIBLE_FAVICON_PIVOT.md`.
 - `staging.udn.unrealengine.com` — Unreal Developer Network staging.
 
 ### §6.3 subsidiary / acquired infra
@@ -385,8 +376,8 @@ The `.epicgames.com` delta surfaces an enterprise-IT plane:
 
 | Group | Probed | Resolve | NXDOMAIN/timeout | Resolve rate |
 |---|---:|---:|---:|---:|
-| NEW `.on.epicgames.com` (full) | 771 | 46 | 725 | 6.0% |
-| NEW externals (hand-picked 37) | 37 | 6 | 31 | 16.2% |
+| new `.on.epicgames.com` (full) | 771 | 46 | 725 | 6.0% |
+| new externals (hand-picked 37) | 37 | 6 | 31 | 16.2% |
 
 **Resolving externals:**
 
@@ -399,41 +390,37 @@ The `.epicgames.com` delta surfaces an enterprise-IT plane:
 | `epicgameskorea.com` | `3.231.199.116`, `44.220.124.181`, `184.194.105.141` (AWS) |
 | `apacudn.epicgames.com` | `44.218.155.151`, `184.194.209.18`, `72.44.53.242` (AWS APAC) |
 
-## §8 Carryover to inventory
+## §8 Inventory delta
 
-- Add 1266 hosts to `G_master_hosts.txt` → new total: **4896 unique
-  hosts**.
-- Add two sibling zone lines to the TLD breakdown: `.ol.epicgames.com`
-  (110 hosts), `.ol.epicgames.net` (fleetman + boomer + content-controls
-  + ephemeral + 1 misc = 12 hosts).
-- Add `eac-cdn.com` as a 2nd TLD under the easyanticheat delivery
-  surface, with `download.eac-cdn.com` resolving to the same CloudFront
-  as `download-alt.easyanticheat.net` — infrastructure overlap evidence.
-- Flag the 46 publicly resolving `.on.epicgames.com` hosts for
-  follow-up HTTPS fingerprinting; the 725 NXDOMAIN hosts should be
-  recorded as **CT-only, split-horizon-internal**.
+- The CT delta adds 1266 hosts to `G_master_hosts.txt`, for **4896 unique
+  hosts** total.
+- Sibling zone lines for the TLD breakdown: `.ol.epicgames.com` (110
+  hosts), `.ol.epicgames.net` (fleetman + boomer + content-controls +
+  ephemeral + 1 misc = 12 hosts).
+- `eac-cdn.com` is a second TLD under the easyanticheat delivery surface;
+  `download.eac-cdn.com` resolves to the same CloudFront distribution as
+  `download-alt.easyanticheat.net`, indicating infrastructure overlap.
+- The 46 publicly resolving `.on.epicgames.com` hosts are candidates for
+  HTTPS fingerprinting; the 725 NXDOMAIN hosts are **CT-only,
+  split-horizon-internal**.
 
 ---
 
 ## B.1 Identity backbones — Okta, Cloudflare Access, ALB OIDC
 
-*Source: originally `research/EPIC_IDENTITY_PLANES.md`.*
+*Source: `research/EPIC_IDENTITY_PLANES.md`.*
 
 ## Overview
 
-Prior Epic recon assumed a single SSO front door at `epicgames.okta.com`.
-Verified today: Epic operates **two distinct identity planes**, each
-protecting a different class of asset, with AWS ALB's OIDC plugin as the
-glue layer.
+Epic operates **two distinct identity planes**, each protecting a
+different class of asset, with AWS ALB's OIDC plugin as the glue layer.
 
 | Plane | Hostname | Protects |
 |---|---|---|
 | Okta | `epicgames.okta.com` | workforce apps (Portico, collab, etc.) |
 | Cloudflare Access | `epicgamesinc.cloudflareaccess.com` | infra / admin apps (badger, fab-admin) |
 
-A third plane — customer identity at `account-public-service-prod03.ol.epicgames.com` — is separate again and is extensively documented
-elsewhere (pass 5 + BAN_PIPELINE_WALKTHROUGH.md §3). This doc is scoped to
-the workforce + infra planes.
+A third plane, customer identity at `account-public-service-prod03.ol.epicgames.com`, is documented separately (`BAN_PIPELINE_WALKTHROUGH.md` §3). This section covers the workforce and infra planes.
 
 ## §1 Okta plane — `epicgames.okta.com`
 
@@ -484,15 +471,15 @@ flow from the client side, provided a compatible `client_id` is known.
 
 ### 1.4 Known OAuth client IDs
 
-Captured during actuator re-verify from the ALB OIDC redirect URL:
+Captured from the ALB OIDC redirect URL during actuator verification:
 
 | App | client_id | redirect_uri | scopes |
 |---|---|---|---|
 | Portico | `0oa1ncdmczgMCQtpZ0x8` | `https://app.portico.on.epicgames.com/oauth2/idpresponse` | `openid profile email groups` |
 
-The `groups` scope is notable: it means Epic sends each user's Okta group
-memberships through to Portico. Whatever RBAC Portico enforces is driven
-by Okta group names (not by Portico-internal roles).
+The `groups` scope means Epic sends each user's Okta group memberships
+through to Portico. RBAC in Portico is driven by Okta group names, not
+Portico-internal roles.
 
 ### 1.5 /robots.txt
 
@@ -549,8 +536,8 @@ Cloudflare side, with its own login URL of the form:
 
     https://epicgamesinc.cloudflareaccess.com/cdn-cgi/access/login/{aud-tag-or-app-slug}
 
-The bare `/cdn-cgi/access/login` returns 404 (confirmed via nextdoc
-Section C), so enumeration requires knowing or guessing the app slug.
+The bare `/cdn-cgi/access/login` returns 404 (confirmed by probe), so
+enumeration requires knowing or guessing the app slug.
 
 ### 2.3 Access JWKS
 
@@ -558,9 +545,8 @@ The Cloudflare Access JWKS endpoint convention is:
 
     https://epicgamesinc.cloudflareaccess.com/cdn-cgi/access/certs
 
-The nextdoc probe did not successfully fetch this endpoint. Follow-up with
-a browser User-Agent that accepts the Cloudflare JS challenge would
-likely succeed. Not blocking for this doc.
+The probe did not successfully fetch this endpoint. A browser User-Agent
+that accepts the Cloudflare JS challenge would likely succeed.
 
 ### 2.4 What CF Access protects
 
@@ -569,9 +555,9 @@ likely succeed. Not blocking for this doc.
 | `badger.ecosec.on.epicgames.com` | ecosec-zone sibling to Caldera/Talon |
 | `fab-admin.daec.live.use1a.on.epicgames.com` | Fab marketplace **admin** UI |
 
-The Fab admin surface being CF-Access-gated (not Okta-gated) is the
-headline finding: the two planes do not overlap. Admin consoles use
-Cloudflare Zero Trust; workforce apps use Okta.
+The Fab admin surface is CF-Access-gated, not Okta-gated: the two planes
+do not overlap. Admin consoles use Cloudflare Zero Trust; workforce apps
+use Okta.
 
 ## §3 ALB OIDC glue layer
 
@@ -639,20 +625,19 @@ with its own OIDC filter).
 - Policy details (which apps require WebAuthn vs TOTP vs SMS, which
   users are MFA-exempted) are server-side configuration not exposed via
   OIDC metadata
-- No credential testing performed — none of the enumerated grant types
-  were exercised; exercising ROPC against the Okta tenant would generate
-  one audit log entry per attempt and is outside the passive-recon scope
+- No credential testing performed; none of the enumerated grant types
+  were exercised. Exercising ROPC against the Okta tenant would generate
+  one audit log entry per attempt.
 - `aud`-tag enumeration against CF Access is incomplete; only the hosts
   that happened to emit a 302 during actuator re-verify are catalogued
 
 ## Deep probe — 2026-12-07
 
-Passive HTTP sweep: 5 hosts × 64 paths each (GET for data endpoints, HEAD
-for `authorize`/`token`/`revoke`/`userinfo`/`idx/introspect` so the sweep
-never trips an auth / rate-limit audit trail). No `Authorization`, no
-`Cookie`, UA = `research-scan/1.0`. Rate-capped ~4.5 req/s per host, hosts
-in parallel. Script + raw: `scratchpad/okta_deep_probe.py`, results
-`scratchpad/okta_deep_results.json`.
+Passive HTTP sweep: 5 hosts x 64 paths each (GET for data endpoints; HEAD
+for `authorize`, `token`, `revoke`, `userinfo`, and `idx/introspect`). No
+`Authorization`, no `Cookie`, UA `research-scan/1.0`. Rate-capped
+~4.5 req/s per host, hosts in parallel. Script and raw results:
+`scratchpad/okta_deep_probe.py`, `scratchpad/okta_deep_results.json`.
 
 ### D.1 Host-level roll-up
 
@@ -672,13 +657,13 @@ service, not AWS KMS).
 ### D.2 `portico.on.epicgames.com` — decommissioned at the public edge
 
 Direct query to 1.1.1.1: `rcode=0, answers=0`. Authoritative NOERROR with
-empty answer set — the record exists in the zone (so the host is "known")
-but there is no public A/AAAA. Round 1 §1 attributed OAuth client_id
-`0oa1ncdmczgMCQtpZ0x8` to portico via 302 redirect; that redirect source
-is now unreachable from the public internet. Portico has either been
-retired, moved behind CF Access with no public DNS, or restricted to
-split-horizon internal resolution. Corresponding client_id likely still
-present in the Okta tenant but no longer attached to a public host.
+empty answer set — the record exists in the zone (the host is "known")
+but there is no public A/AAAA. OAuth client_id `0oa1ncdmczgMCQtpZ0x8` was
+attributed to portico via a 302 redirect; that redirect source is
+unreachable from the public internet. Portico has either been retired,
+moved behind CF Access with no public DNS, or restricted to split-horizon
+internal resolution. The client_id is likely still present in the Okta
+tenant but no longer attached to a public host.
 
 ### D.3 MCP OAuth 2.1 Authorization Servers on three hosts
 
@@ -743,19 +728,18 @@ entire URL space of the Okta frontend, not just a single app route.
 
 The 403s come back as `text/html` (no `x-okta-request-id`), consistent
 with a WAF layer in front of nginx intercepting any path that would
-otherwise emit JSON — i.e., the proxy serves the Okta SPA to browsers but
-refuses unauthenticated API/metadata reads. This matches passive OSINT sweep's
-"four unprotected 403s" observation and extends it: the WAF categorically
-denies the `/.well-known/*` + `/api/v1/*` + `/api/plugin/*` surface.
+otherwise emit JSON — the proxy serves the Okta SPA to browsers but
+refuses unauthenticated API/metadata reads. The WAF categorically denies
+the `/.well-known/*`, `/api/v1/*`, and `/api/plugin/*` surface.
 
 ### D.5 Client IDs — running list
 
 | client_id | first_seen | notes |
 |---|---|---|
-| `0oa1i03h1pfkdGA8y0x8` | `atlas` (Round 1 §1 + body scrape today) | `atlas` SPA widget |
-| `0oa1ms0cauumYGwWm0x8` | `leela` / `collab` / `collabhub` (Round 1 §1 + body scrape) | **shared across all three MCP-AS hosts** — one SSO app covers the collab fleet |
-| `0oa1ncdmczgMCQtpZ0x8` | portico (Round 1 §1) | portico now DNS-dead; client likely still in tenant |
-| `0oa3RMCBGBxL4qOsYvlp` | `leela` `/` + `/.well-known/openid-configuration` body | **new** — appears in the embedded sign-in widget on leela (and at least once more in body); mixed-case suffix distinguishes it from the tenant's lowercase IDs, consistent with an SPA client registered through a different mechanism (dynamic? admin UI?) |
+| `0oa1i03h1pfkdGA8y0x8` | `atlas` | `atlas` SPA widget |
+| `0oa1ms0cauumYGwWm0x8` | `leela` / `collab` / `collabhub` (body scrape) | **shared across all three MCP-AS hosts** — one SSO app covers the collab fleet |
+| `0oa1ncdmczgMCQtpZ0x8` | portico | portico DNS-dead; client likely still in tenant |
+| `0oa3RMCBGBxL4qOsYvlp` | `leela` `/` + `/.well-known/openid-configuration` body | **additional client_id** — appears in the embedded sign-in widget on leela (and at least once more in body); mixed-case suffix distinguishes it from the tenant's lowercase IDs, consistent with an SPA client registered through a different mechanism (dynamic? admin UI?) |
 
 ### D.6 Header fingerprints
 
@@ -768,23 +752,21 @@ denies the `/.well-known/*` + `/api/v1/*` + `/api/plugin/*` surface.
   session cookies on anonymous endpoint requests.
 - No `Server` header leak from Okta stack (unlike `epicgames.okta.com`
   which leaks `Server: nginx` on JSON responses).
-- 429s on the MCP hosts have the stock AWS WAF HTML body. First ~21
-  requests landed before the WAF rate-limited us; the probe design
-  (passive, 2048-byte body sniff, no retries) means all OIDC/MCP
-  metadata captures landed cleanly before throttling.
+- 429s on the MCP hosts have the stock AWS WAF HTML body. The first
+  ~21 requests succeeded before the WAF rate-limited the probe; the
+  probe design (2048-byte body sniff, no retries) captured all OIDC/MCP
+  metadata before throttling.
 
-### D.7 Deltas vs. Round 1 §1
+### D.7 Confirmed changes
 
-- `atlas` client_id confirmed present in page body (was previously
-  inferred from 302 redirect).
-- `leela`/`collab`/`collabhub` share one client_id — **and** they share
-  the same three ELB IPs. The "shared OAuth app" from Round 1 is because
-  they are one physical service with three vanity hostnames.
-- `portico` is gone from public DNS. Lost a host, not a client_id.
-- **New host-class discovered**: three MCP OAuth 2.1 authorization
-  servers with open dynamic-client registration. Not flagged in any
-  prior round.
-- **New client_id discovered**: `0oa3RMCBGBxL4qOsYvlp` on leela.
+- `atlas` client_id confirmed in the page body and in the 302 redirect.
+- `leela`/`collab`/`collabhub` share one client_id and the same three
+  ELB IPs: one physical service with three vanity hostnames.
+- `portico` has no public DNS record; the host is lost, not the
+  client_id.
+- **MCP authorization servers:** three hosts run MCP OAuth 2.1
+  authorization servers with open dynamic-client registration.
+- **Additional client_id:** `0oa3RMCBGBxL4qOsYvlp` on leela.
 
 ### D.8 Signals to monitor
 
@@ -802,9 +784,8 @@ denies the `/.well-known/*` + `/api/v1/*` + `/api/plugin/*` surface.
 
 ## B.2 Okta client-id catalog
 
-*Source: originally `research/OKTA_CLIENTID_CATALOG.md`.*
+*Source: `research/OKTA_CLIENTID_CATALOG.md`.*
 
-**Task:** `4_clientid_correlate`
 **Scope:** Passive, public-only, benign UA, up to 5 redirect hops per request, 1 req/s per host, hard cap 40 requests.
 **Method:** GET root + `/login` + `/signin` for each candidate surface, follow redirects, regex `/0oa[A-Za-z0-9]{17}/` over body + parse `client_id` out of 302 `Location` query strings, plus crt.sh CT sweep for `%.on.epicgames.com`.
 **Source artifacts:**
@@ -812,23 +793,23 @@ denies the `/.well-known/*` + `/api/v1/*` + `/api/plugin/*` surface.
 - script: `research/_scripts/clientid_correlate.py`
 - json: `research/_scripts/clientid_correlate.json`
 
-Target under investigation: `0oa3RMCBGBxL4qOsYvlp` (mixed-case suffix, surfaced in Round 3 §2.D from a scrape of `leela.on.epicgames.com` widget body).
+Target: `0oa3RMCBGBxL4qOsYvlp` (mixed-case suffix, from a scrape of the `leela.on.epicgames.com` widget body).
 
 ---
 
 ## Target status
 
-| client_id | Re-confirmed on this probe? | Where Round-3 saw it | Where this probe sees it |
+| client_id | Re-confirmed? | Original observation | Current observation |
 | --- | --- | --- | --- |
-| `0oa3RMCBGBxL4qOsYvlp` | **No** | `leela.on.epicgames.com` widget body (Round 3 §2.D) | Not present in root/`/login`/`/signin` bodies or redirect chains of any of the 15 probed surfaces. `leela.on.epicgames.com/` now 302s to `epicgames.okta.com/oauth2/aus1md9jabogBkLyY0x8/v1/authorize?client_id=0oa1ms0cauumYGwWm0x8&redirect_uri=https://leela.on.epicgames.com/oauth2/idpresponse&...` — the leela redirect and widget page under that flow uses `0oa1ms0cauumYGwWm0x8`, not `0oa3RMCBGBxL4qOsYvlp`. |
+| `0oa3RMCBGBxL4qOsYvlp` | **No** | `leela.on.epicgames.com` widget body | Not present in root/`/login`/`/signin` bodies or redirect chains of any of the 15 probed surfaces. `leela.on.epicgames.com/` returns 302 to `epicgames.okta.com/oauth2/aus1md9jabogBkLyY0x8/v1/authorize?client_id=0oa1ms0cauumYGwWm0x8&redirect_uri=https://leela.on.epicgames.com/oauth2/idpresponse&...` — the leela redirect and widget page under that flow use `0oa1ms0cauumYGwWm0x8`, not `0oa3RMCBGBxL4qOsYvlp`. |
 
 Three possibilities, ranked by likelihood:
 
-1. **False-positive regex hit in Round 3.** The pattern `/0oa[A-Za-z0-9]{17}/` collides with base64-ish JS token strings. This probe found one such collision live: `0oaEv6GaYGk3BUL0JGFH` appears inside a tracking/session token in the authorize-response body (`...YC6PYm0oaEv6GaYGk3BUL0JGFH6MftueNmW...`) — the `0oa` is a substring in a Base64-URL token, not a client identifier. The Round-3 hit may be the same shape.
-2. **Different Epic surface not in the candidate list.** Static assets, sub-paths (e.g. `/oauth2/idpresponse`), an admin portal, or a surface bound to a different hostname (e.g. a partner / internal portal CT does not expose).
-3. **Variant flow on leela.** Widget config may differ when the authorize endpoint is hit with a `prompt=` or `device=` parameter not tried here.
+1. **Regex false positive.** The pattern `/0oa[A-Za-z0-9]{17}/` collides with base64-like JS token strings. One such collision was found: `0oaEv6GaYGk3BUL0JGFH` appears inside a tracking/session token in the authorize-response body (`...YC6PYm0oaEv6GaYGk3BUL0JGFH6MftueNmW...`) — the `0oa` is a substring in a Base64-URL token, not a client identifier. The original hit may be the same shape.
+2. **Different Epic surface not in the candidate list.** Static assets, sub-paths (e.g. `/oauth2/idpresponse`), an admin portal, or a surface bound to a different hostname (e.g. a partner or internal portal not exposed in CT).
+3. **Variant flow on leela.** Widget config may differ when the authorize endpoint is hit with a `prompt=` or `device=` parameter not tested here.
 
-Resolution path (next pass, not this one — we are at the 40-request cap): fetch the raw HTML artifact from the Round 3 scrape and confirm the surrounding bytes. If the context is `clientId: "0oa3RMCBGBxL4qOsYvlp"` inside a widget `{ ... }` block, it's real; if it's `...0oa3RMCBGBxL4qOsYvlp...` inside a token blob, it was a regex collision.
+Resolution: fetch the raw HTML artifact from the original leela scrape and confirm the surrounding bytes. If the context is `clientId: "0oa3RMCBGBxL4qOsYvlp"` inside a widget `{ ... }` block, it is a real client_id; if it appears inside a token blob, it was a regex collision.
 
 ---
 
@@ -866,33 +847,32 @@ These are **not** Okta — they are Epic Account Service (EAS, `www.epicgames.co
 ## CT sweep — `%.on.epicgames.com`
 
 - Endpoint: `https://crt.sh/?q=%25.on.epicgames.com&output=json`
-- Result: **empty JSON `[]`.** crt.sh regularly returns an empty response under load or when the pgsql-backed query times out; it is **not** evidence that no certificates exist. A live manual retry with the HTML (non-JSON) view, or the Censys API, is the fallback — not done in this budget.
+- Result: **empty JSON `[]`.** crt.sh regularly returns an empty response under load or when the pgsql-backed query times out; this is **not** evidence that no certificates exist. Fallback: retry with the HTML (non-JSON) view or the Censys API. Not done.
 
-Known `.on.epicgames.com` subdomains observed across prior rounds: `atlas`, `leela`, `collab`, `collabhub`, `portico`. No new subdomains discovered on this pass.
+Known `.on.epicgames.com` subdomains: `atlas`, `leela`, `collab`, `collabhub`, `portico`. No new subdomains found.
 
 ---
 
-## Open questions for the next round
+## Open questions
 
-1. Is `0oa3RMCBGBxL4qOsYvlp` a real client_id or a Round-3 regex false positive? → re-examine the Round 3 scrape artifact for surrounding bytes.
+1. Is `0oa3RMCBGBxL4qOsYvlp` a real client_id or a regex false positive? Re-examine the original leela scrape artifact for surrounding bytes.
 2. If real: which surface embeds it? Possible leads: `portico.on.epicgames.com`, any static asset under `*.on.epicgames.com/widget/*`, or a variant leela flow with `?response_mode=query&idp=<id>`.
-3. Does the `aus1md9jabogBkLyY0x8` custom auth server expose a `.well-known/openid-configuration` that lists all its clients? (Typically Okta hides this unless the Trusted Origins/App metadata is public — worth one probe next pass.)
+3. Does the `aus1md9jabogBkLyY0x8` custom auth server expose a `.well-known/openid-configuration` that lists all its clients? Okta typically hides this unless the Trusted Origins/App metadata is public; candidate probe.
 4. Does `portico.on.epicgames.com` use the same shared `0oa1ms0cauumYGwWm0x8` client, or its own?
 
 ---
 
 ## B.3 Workforce-credential posture — ULP triage
 
-*Source: originally `research/ULP_WORKFORCE_AUDIT.md`.*
+*Source: `research/ULP_WORKFORCE_AUDIT.md`.*
 
 ## Overview
 
-A ripgrep pass over `<local ULP corpus>
-`more.txt` file returned **805 lines containing the string
-`epicgames.okta.com`**. Of those 805, exactly **1 line contains a
-genuine `@epicgames.com` workforce email**. The remaining 804 are
-either personal customers using Epic SSO via vendor apps (Zendesk,
-Box.net), URL fragments mis-identified as emails by the stealer
+A ripgrep scan over `<local ULP corpus>` and `more.txt` returned **805
+lines containing the string `epicgames.okta.com`**. Of those 805, exactly
+**1 line contains a genuine `@epicgames.com` workforce email**. The
+remaining 804 are personal customers using Epic SSO via vendor apps
+(Zendesk, Box.net), URL fragments misidentified as emails by the stealer
 exporter, or noise.
 
 The single workforce hit is recorded below.
@@ -904,13 +884,12 @@ The single workforce hit is recorded below.
     ripgrep -i -F -N --no-heading --color=never \
       'epicgames.okta.com' /d/ulp.csv
 
-Started 06:16:47 UTC, stopped at 06:26 with 735 hits captured. Ripgrep
-was SIMD-optimized fixed-string mode; throughput was disk-bound. Run
-was terminated early at user request; 735 hits from the first slice
-of ulp.csv.
+Run: 06:16:47-06:26 UTC. Ripgrep ran in SIMD-optimized fixed-string
+mode; throughput was disk-bound. The run stopped early with 735 hits
+from the first slice of `ulp.csv`.
 
-An additional 70 hits came from `more.txt` (5.2 KB) grepped in the same
-pass. Combined output: 805 lines in `C:\Users\researcher\Downloads\okta_epic_hits.txt`.
+An additional 70 hits came from `more.txt` (5.2 KB). Combined output: 805
+lines in `C:\Users\researcher\Downloads\okta_epic_hits.txt`.
 
 ### 1.2 Parse
 
@@ -947,13 +926,13 @@ Tier definitions:
 | `other` | failed-parse fragments bucketed as "email" | 142 |
 | `no_email` | credential without any email at all | 1 |
 
-The dominant `other` bucket (142) is parse-noise: URL fragments like
-`//epicgames.okta.com/app/boxnet/exk1htfdiilrjvtss0x7/sso/saml` got
-bucketed into the "email" column by the parser because they contained
-no `@` but did contain a dot. These are not emails. The shortlist.md
-ranking lists them for completeness but they should be filtered.
+The dominant `other` bucket (142) is parse noise: URL fragments like
+`//epicgames.okta.com/app/boxnet/exk1htfdiilrjvtss0x7/sso/saml` were
+bucketed into the "email" column because they contained no `@` but did
+contain a dot. These are not emails. The `shortlist.md` ranking includes
+them for completeness; they should be filtered.
 
-## §2 Headline finding — the one real workforce hit
+## §2 Workforce credential hit
 
 Raw line (shape: `password,url,email`):
 
@@ -966,8 +945,8 @@ Parsed:
 - **url context**: `epicgames.okta.com`
 
 The triage parser bucketed the password into the URL column because
-the field order (password-first) is uncommon. The raw grep-plus-manual
-inspection recovered the real password.
+the field order (password-first) is uncommon. Manual inspection of the
+raw grep recovered the real password.
 
 ### 2.1 What the hit represents
 
@@ -978,31 +957,27 @@ inspection recovered the real password.
   this credential while the user was logging into Okta (directly, or
   via a federated redirect)
 - The password passes basic stealer-log quality heuristics (14 chars,
-  mixed class, no year suffix) — meaning it's not obviously stale (though
-  it could still be rotated; stealer corpora can be weeks to years old)
+  mixed class, no year suffix); it may still be rotated, as stealer
+  corpora can be weeks to years old
 
-### 2.2 What NOT to do
+### 2.2 Handling constraints
 
-- **Do not spray** this credential against `epicgames.okta.com` with any
-  automated tool. The Okta tenant logs every `/api/v1/authn` attempt
-  with a `x-okta-request-id`, every IP becomes attribution evidence, and
-  repeated attempts lock the account (impact lands on a real person).
-- **Do not attempt MFA bypass** against the account. Even if the
-  password is current, Epic's Okta tenant almost certainly enforces
-  per-user MFA (SOC2 requirement). Bypass attempts are a different
-  behavioral class than password testing.
+- The Okta tenant logs every `/api/v1/authn` attempt with an
+  `x-okta-request-id`; source IPs become attribution evidence, repeated
+  attempts lock the account, and any impact falls on a real person.
+- Epic's Okta tenant likely enforces per-user MFA (SOC2 requirement).
+  MFA bypass is a separate behavioral class from password testing and is
+  not covered here.
 
-### 2.3 What CAN be done passively
+### 2.3 Passive follow-up options
 
 - **HaveIBeenPwned domain breach history** for `@epicgames.com` — tells
   how many prior breaches the domain appears in; a high count explains
-  stealer prevalence. Passive, no interaction with Epic infra. Requires
-  HIBP v3 API key.
+  stealer prevalence. Requires HIBP v3 API key.
 - **LinkedIn search** for `firstname.lastname` + "epic games" — confirms
-  current employment vs ex-employee tombstone. No contact with target.
+  current employment vs ex-employee tombstone.
 - **GitHub noreply email search** — if the employee commits to Epic's
   public Unreal Engine repo, their email surfaces in commit history.
-  Also passive.
 
 ## §3 Noise decomposition — the 804 non-workforce hits
 
@@ -1035,9 +1010,9 @@ These reveal the Okta **App IDs** for two federated vendor apps:
 | Zendesk | `exkrcykl3s7wVCN4k0x7` | Zendesk customer support |
 
 The `exk*` prefix is Okta's standard App-ID format. Finding these in a
-stealer corpus means both Box and Zendesk are provisioned as SAML apps
-in Epic's Okta tenant — unsurprising for a mid-size+ company but not
-previously catalogued.
+stealer corpus indicates both Box and Zendesk are provisioned as SAML
+apps in Epic's Okta tenant, typical for a mid-size+ company and not
+otherwise catalogued.
 
 ### 3.4 Empty-password rows (10+)
 
@@ -1071,32 +1046,32 @@ Lumma, StealC, etc.). A tolerant parser is required — the
 `triage_and_osint.py` grammar covers the 5 dominant shapes but misses
 the `password,url,email` variant observed in the one workforce hit.
 
-Fix: add the field-order-variant detection as a secondary pass that
-re-parses "other" tier rows with alternate field orderings.
+A secondary parsing step could re-parse "other" tier rows with alternate
+field orderings.
 
 ### 5.2 Email-vs-URL disambiguation
 
-Any "email" column lacking `@` should be rejected and the row routed to
-a "URL only" bucket. The current parser does lazy regex matching and
-will accept an `@`-less fragment.
+Any "email" column lacking `@` is a URL fragment, not an email, and
+belongs in a "URL only" bucket. The current parser's lazy regex matching
+accepts `@`-less fragments.
 
 ### 5.3 Raw grep is the control
 
-When the ranked shortlist's top row looks wrong, falling back to
-`grep -iE '@epicgames\.com' hits.txt` against the raw file gives ground
-truth. Did that today and recovered the real password.
+When the ranked shortlist's top row looks wrong, `grep -iE
+'@epicgames\.com' hits.txt` against the raw file gives ground truth; it
+recovered the real password in this corpus.
 
 ## §6 Repeatability
 
-To re-run this audit on a new ULP corpus:
+To re-run this analysis on a new ULP corpus:
 
 1. Grep: `rg -iFN 'epicgames.okta.com' /path/to/new_corpus > hits.txt`
 2. Triage: `python triage_and_osint.py` (reads hits.txt, writes
    shortlist.{md,json})
-3. Verify headline: `grep -iE '@epicgames\.com' hits.txt`
+3. Verify workforce hit: `grep -iE '@epicgames\.com' hits.txt`
 4. Record the raw `@epicgames.com` line; the shortlist's top row may
    have parser-bucketed the password into the wrong column
-5. Append the new corpus hit to this doc's §2 under a new date-stamp
+5. Append the new corpus hit to §2 with a date stamp
 
 ## §7 Open questions
 
@@ -1108,7 +1083,7 @@ To re-run this audit on a new ULP corpus:
   with Epic systems.
 - Are there other workforce hits in the untouched remainder of
   `<local ULP corpus>
-  full 721 GB. A full pass might surface additional `@epicgames.com`
+  full 721 GB. A full scan might surface additional `@epicgames.com`
   hits; the first-slice rate (1 per 735 hits) extrapolates to ~2-5
   additional hits across the rest of the corpus.
 
@@ -1123,20 +1098,20 @@ To re-run this audit on a new ULP corpus:
 
 ## C.1 Argo-CD service taxonomy
 
-*Source: originally `research/ARGO_SERVICE_TAXONOMY.md`.*
+*Source: `research/ARGO_SERVICE_TAXONOMY.md`.*
 
 ## Overview
 
 Epic's Argo-CD deployment pipeline emits certificates for every app it
 provisions, and CT (Certificate Transparency) logs those certificates publicly.
 Mining `crt.sh` for `%.internal.epicgames.net` returns 2204 hostnames. Parsing
-the Argo naming schema against those hostnames yields a browsable catalog of
-Epic's internal services: **209 unique application codenames, 215 tenant
-prefixes, 14 AWS regions, even dev/live split, dominant us-east-1 primary.**
+the Argo naming schema against those hostnames yields a catalog of Epic's
+internal services: **209 unique application codenames, 215 tenant prefixes,
+14 AWS regions, near-even dev/live split, dominant us-east-1 primary.**
 
-No HTTP probing is performed against these names — the zone is
-split-horizon (only 3 of 150 sampled were DNS-live on the public internet).
-The entire inventory below is derived from certificate metadata alone.
+No HTTP probing was performed against these names; the zone is split-horizon
+(only 3 of 150 sampled were DNS-live on the public internet). The inventory
+below derives from certificate metadata alone.
 
 ## §1 Naming schemas
 
@@ -1167,16 +1142,15 @@ Examples:
 - `act-synth-labs-api.bdec-dev.internal.epicgames.net`
 - `agents.hodor.{dev,live,stage}.ai.internal.epicgames.net`
 
-The parser used in `E_service_taxonomy.json` targets Schema A, which
-accounts for 348 of 2204 hosts. The remaining 1856 use Schema B or
-sub-schemas. Schema B parsing is left as a §Addendum item — the Schema-A
-output is already catalog-worthy and was the headline deliverable.
+The parser in `E_service_taxonomy.json` targets Schema A, which accounts
+for 348 of 2204 hosts. The remaining 1856 use Schema B or sub-schemas;
+Schema B parsing is not implemented.
 
 ## §2 Application catalog — Schema A (209 apps)
 
-Grouped by apparent functional area. Group labels are inferred from codename
-semantics; verification requires either DNS-live probing of a non-internal
-mirror or a mitm capture against a logged-in session (neither in scope here).
+Grouped by apparent functional area. Group labels are inferred from
+codename semantics; verification requires DNS-live probing of a
+non-internal mirror or a mitm capture against a logged-in session.
 
 ### 2.1 Fortnite core — 6 apps
 
@@ -1228,7 +1202,7 @@ mirror or a mitm capture against a logged-in session (neither in scope here).
 
 | app | count | likely function |
 |---|---:|---|
-| `psyonix-del-mar` | 2 | Psyonix (Rocket League team), "Del Mar" codename — likely an unreleased Psyonix project. **Notable leak.** |
+| `psyonix-del-mar` | 2 | Psyonix (Rocket League team), "Del Mar" codename — likely an unreleased Psyonix project. |
 
 ### 2.6 Infrastructure / tooling — 23 apps
 
@@ -1262,15 +1236,15 @@ mirror or a mitm capture against a logged-in session (neither in scope here).
 
 The long tail (apps appearing once in the parsed set) is not enumerated in
 the top-50 slice captured. The raw list is in `E_service_taxonomy.json`.
-Notable singletons extracted from the unparsed Schema-B set:
+Singletons extracted from the unparsed Schema-B set:
 
 - `agents.hodor.{dev,live,stage}.ai.internal.epicgames.net` — a documented
-  pass-4 host surfaces here as a distinct "hodor" tenant under the `.ai`
+  host surfaces here as a distinct "hodor" tenant under the `.ai`
   internal zone
 - `ai-cloud.*` across 3 tenants — AI cloud routing service
 - `ai-platform.*` across 2 tenants — AI platform plane
 - `ai.crashreporter.internal.epicgames.net` — AI-powered crash report
-  triage (notable: ML applied to crash-dump classification)
+  triage (ML applied to crash-dump classification)
 - `aiqum.epicgames.net` — unknown; possibly an acronym for an admin tool
 - `alertmanager.*-live.internal.epicgames.net` — Prometheus Alertmanager
 
@@ -1332,7 +1306,7 @@ Searched the 209 app catalog + the raw 2204 hostnames for any of:
 
 Hits:
 - `datarouter.fdbe.dev.use1a.on.epicgames.com` — the datarouter telemetry
-  endpoint (previously documented in pass-5)
+  endpoint
 - No hits for `anti-cheat`, `caldera`, `eac` in the Argo catalog
 
 This absence is itself a finding: **EAC infrastructure appears to be
@@ -1344,9 +1318,9 @@ segregated from Epic's Argo-CD deployment plane.** Either:
 3. EAC-related apps use obfuscated codenames in the Argo catalog (unlikely
    given how transparent the other codenames are)
 
-Hypothesis #1 is most consistent with pass-5's observation that
+Hypothesis #1 is most consistent with the observation that
 `caldera-service-prod.ol.epicgames.com` and `eac-sdk-gateway.on.epicgames.com`
-sit on a separate `.ol` vs `.on` zone with distinct infra fingerprints.
+sit on a separate `.ol` vs `.on` zone with distinct infrastructure fingerprints.
 
 ## §7 Highest-signal subsets for future monitoring
 
@@ -1357,7 +1331,7 @@ If passively watching the catalog for change-signal:
 2. **New `-live-` variant of an existing `-dev-` app** — dev-to-prod
    promotion event (major deploy)
 3. **Any app containing `eac`, `anti`, `caldera`, `attestation`, `integrity`**
-   — would contradict §6 and be a first-of-kind leak
+   — would contradict §6
 4. **New region** — fifteenth AWS region appearing suggests geographic
    expansion (regulatory or new-market driven)
 5. **Any `main-` or `sandbox-` sprout** — test/staging infrastructure
@@ -1383,25 +1357,24 @@ If passively watching the catalog for change-signal:
 - Parsed taxonomy: `recon/okta/nextdoc/E_service_taxonomy.json`
 - Related recon: `BAN_PIPELINE_WALKTHROUGH.md` §11 for Caldera / EAC
   endpoint cross-ref
-- Future work: a Schema-B parser would unlock the remaining 1856 hosts and
-  surface the `hodor` / `glam` tenant namespaces as first-class entries.
+- Schema B parsing would account for the remaining 1856 hosts and surface
+  the `hodor` / `glam` tenant namespaces as first-class entries.
 
 ---
 
 ## C.2 .ol-zone enumeration
 
-*Source: originally `research/OL_ZONE_ENUMERATION.md`.*
+*Source: `research/OL_ZONE_ENUMERATION.md`.*
 
 ## §0 One-line thesis
 
 `.ol.epicgames.com` is Epic's **vanity consumer edge** — a 143-host
 public-facing zone whose live records almost universally CNAME into
-`*.live.use1a.on.epicgames.com` AWS backends — proving that `.ol`
-is the branded front door and `.on` is the operational interior of
-the same split-horizon system; 68% of the tested names (97/143)
-resolve publicly, 12% (17/143) are CT-attested but DNS-dark
-(internal-only candidates), 20% (29/143) are NXDOMAIN across all
-four resolvers.
+`*.live.use1a.on.epicgames.com` AWS backends — showing that `.ol` is the
+branded front door and `.on` the operational interior of the same
+split-horizon system; 68% of the tested names (97/143) resolve publicly,
+12% (17/143) are CT-attested but DNS-dark (internal-only candidates), and
+20% (29/143) are NXDOMAIN across all four resolvers.
 
 ---
 
@@ -1411,9 +1384,9 @@ four resolvers.
 
 | Zone | Role | Public hosts observed | Where seen |
 |------|------|-----------------------|------------|
-| `.ol.epicgames.com` | Consumer-facing "online services" vanity edge | 97 / 143 tested | this dossier |
-| `.on.epicgames.com` | Operational AWS interior ("on-prem" naming artefact — Epic's `OnlineServicesNamespace`) | 998 (Round-2 baseline) | `EPIC_INFRA_INVENTORY.md` §2, `SESSION_FINDINGS_2026-12-07_ROUND5.md` §2.5 |
-| `.internal.epicgames.net` | Internal admin / Argo tenant tree | 3,630 baseline + 1,266 CT retry | `ARGO_SERVICE_TAXONOMY.md`, `CT_RETRY_DELTA.md` |
+| `.ol.epicgames.com` | Consumer-facing "online services" vanity edge | 97 / 143 tested | `.ol` DNS enumeration |
+| `.on.epicgames.com` | Operational AWS interior ("on-prem" naming artefact — Epic's `OnlineServicesNamespace`) | 998 (baseline) | `EPIC_INFRA_INVENTORY.md` §2, `SESSION_FINDINGS_2026-12-07_ROUND5.md` §2.5 |
+| `.internal.epicgames.net` | Internal admin / Argo tenant tree | 3,630 baseline + 1,266 CT delta | `ARGO_SERVICE_TAXONOMY.md`, `CT_RETRY_DELTA.md` |
 
 The split is visible at CNAME-tail resolve time: every single
 `weighted-*.ol.epicgames.com` record chains into a
@@ -1429,7 +1402,7 @@ The majority of the zone (72 of the 97 publicly-resolvable records,
 the per-island (astro, athena, bullseye, carbon, cipher, devplaytest
 a..z, extqa*, loctesting, publictest, preview, …) sharding spine
 that feeds a game-session island to the correct backend pool. These
-are the hosts a Fortnite client actually dials.
+are the hosts a Fortnite client dials.
 
 ### §1.3 Sibling to `.on`
 
@@ -1445,20 +1418,17 @@ single customer-identity plane cited in
 
 ---
 
-## §2 CT sweep results (this pass)
+## §2 CT sweep results
 
-**Status: EMPTY this pass.** The Pass E CT sweep JSON returned
-`host_count: 0`, `hosts_discovered: []`, `sources_tried: []`. No
-new zone family (`.om / .oy / .op / .oc / .oe / etc.`) was
-observed on the wire this pass — but **absence of a sweep is not
-evidence of absence of siblings**; it is evidence that the sweep
-tool did not execute. See §8 Honest gaps.
+**Status: empty.** The CT sweep JSON returned `host_count: 0`,
+`hosts_discovered: []`, `sources_tried: []`. No new two-letter zone
+family (`.om`, `.oy`, `.op`, `.oc`, `.oe`, etc.) was observed, but the
+empty result reflects that the sweep tool did not execute. See §8.1.
 
-The 143-host basis for this dossier came from the pre-existing
-`scratchpad/ol_zone_hosts.txt` seed list (which itself was built
-from the Round-4 CT enumeration that first catalogued the 110-host
-`.ol` sibling, now grown to 143 as the seed list was expanded
-during Round 5 CT retry — see `CT_RETRY_DELTA.md`).
+The 143-host basis came from the `scratchpad/ol_zone_hosts.txt` seed
+list, built from the CT enumeration that catalogued the 110-host `.ol`
+sibling and expanded to 143 hosts in the CT retry (see
+`CT_RETRY_DELTA.md`).
 
 ### §2.1 Token histograms (computed from the 143-host seed list)
 
@@ -1505,7 +1475,7 @@ during Round 5 CT retry — see `CT_RETRY_DELTA.md`).
 
 ### §2.2 New-zone-family check
 
-| Candidate | Observed this pass? | Note |
+| Candidate | Observed? | Note |
 |-----------|---------------------|------|
 | `.om.epicgames.com` | **No** | CT sweep empty; not observed in CNAME tails either |
 | `.oy.epicgames.com` | **No** | — |
@@ -1514,9 +1484,8 @@ during Round 5 CT retry — see `CT_RETRY_DELTA.md`).
 | `.oe.epicgames.com` | **No** | — |
 | `.ol.`→`.on.` CNAME crossover | **Yes** | Dominant pattern; see §3.2 |
 
-No new two-letter sibling zone was discovered this pass. The only
-observed cross-zone link is the already-known `.ol → .on` CNAME
-chain.
+No new two-letter sibling zone was observed. The only observed
+cross-zone link is the `.ol -> .on` CNAME chain.
 
 ---
 
@@ -1568,7 +1537,7 @@ The 72 Fortnite island hosts collapse into **~10 shared AWS
 | `18.211.55.58 / 54.205.198.18 / 54.236.117.173` | batsickle, bubbles, dailyreleaseb, devplaytestg/v, extqadevtesting, loctesting, releaseplaytest (8) | Fortnite pool D |
 | `184.193.68.58 / 184.194.42.89 / 23.22.140.142 / 3.228.206.196 / 32.196.155.30 / 50.19.183.195 / 52.7.123.67 / 98.94.212.75` | bluedailymaintesting, dailymain, livetesting (3) | **Fortnite pool E** (8-IP pool — serves the `dailymain` daily-rotation channel; largest A-set) |
 | `32.199.118.179 / 44.193.126.42 / 98.95.31.65` | cipher, devplaytestj/m/r, extqareleasetesting (5) | Fortnite pool F |
-| `44.207.61.124 / 52.70.192.53 / 98.84.72.224` | dailyreleasea/c, devplaytest-prod12, devplaytestb/k/l/n/p, **links-public-service-prod** (9) | Fortnite pool G (notable — the deep-linking service shares a pool with 8 Fortnite islands) |
+| `44.207.61.124 / 52.70.192.53 / 98.84.72.224` | dailyreleasea/c, devplaytest-prod12, devplaytestb/k/l/n/p, **links-public-service-prod** (9) | Fortnite pool G (the deep-linking service shares a pool with 8 Fortnite islands) |
 | `100.62.125.71 / 184.196.252.23 / 34.235.12.25` | devplaytestc, devplaytesto, partners, predeploya (4) | Fortnite pool H (contains **partners-prod**) |
 | `100.51.71.186 / 184.193.68.58 / 184.194.42.89 / 23.22.140.142 / 32.196.155.30 / 50.19.183.195 / 52.7.123.67 / 98.94.212.75` | devplaytestd/e/t/y (4) | Fortnite pool I (8-IP pool, overlaps pool E on 7 of 8 IPs — suggests same ALB fronting two weighted targets) |
 | `13.216.27.134 / 3.220.196.249 / 44.222.33.0` | devplaytesti, devplaytestw (2) | Fortnite pool J |
@@ -1594,8 +1563,8 @@ long-form names (`fortnite-public-service-bluedailymaintesting-prod`
 etc.) resolve cleanly on the same four resolvers. **Verdict:** the
 `-pub-svc-` alias form is an abandoned naming convention — likely
 an older CT-registered CNAME that was retired in favour of the
-`-public-service-` long form. Candidate for a dangling-CNAME
-takeover probe (`FAB_DNS_DEAD_REPORT.md` methodology applies here).
+`-public-service-` long form. Dangling-CNAME takeover probe candidate
+(`FAB_DNS_DEAD_REPORT.md` methodology).
 
 ### §3.5 Region-cutout NXDOMAINs
 
@@ -1618,29 +1587,26 @@ through the US resolver chain. Also appears in:
 
 ## §4 Live HTTP surface
 
-**Status: EMPTY this pass.** The Pass E HTTP probe JSON returned
-`hosts_probed: 0`, `interesting_bodies: []`, `live_hosts: []`. No
-live HTTP body capture was performed against the 97 publicly-
-resolvable hosts in this pass. See §8 Honest gaps.
+**Status: empty.** The HTTP probe JSON returned `hosts_probed: 0`,
+`interesting_bodies: []`, `live_hosts: []`. No live HTTP body capture was
+performed against the 97 publicly resolvable hosts. See §8.2.
 
-What we **can** say without touching the wire, from the DNS
-evidence alone:
+From DNS evidence alone:
 
 | Likely framework / role | Evidence (CNAME/A-set) | Example host |
 |--------------------------|-------------------------|---------------|
 | AWS ALB fronted (weighted-ingress) | `weighted-*` CNAME chain | 79 of 97 public hosts |
 | AWS ELB-classic fronted | `*.elb.amazonaws.com` CNAME | `accounts.epicgames-stage.ol`, `accounts.launcher-website-prod07.ol` (8 hosts) |
 | Cloudflare fronted | Cloudflare 104.18.* A-set | `launcher-website-prod07`, `lightswitch-public-service-prod06`, `marketplace-website-node-launcher`, `ue-launcher-website-prod`, `launcher-public-service-prod06` (5 hosts) |
-| CloudFront fronted | `*.cloudfront.net` CNAME | 1 host (identity not probed this pass) |
+| CloudFront fronted | `*.cloudfront.net` CNAME | 1 host (identity not probed) |
 
-Server-header / title capture is the obvious next pass.
+Open: server-header and title capture.
 
 ---
 
 ## §5 Service taxonomy
 
-Classification of the 143 observed names against the six-bucket
-schema from the directive:
+Classification of the 143 observed names across six buckets:
 
 ### §5.1 GAMEPLAY (82)
 
@@ -1730,12 +1696,11 @@ Platform-ops, SRE-tooling, and dark hosts.
 
 ### §5.7 Identity-adjacent (~8)
 
-Not a directive bucket, but the account/launcher-portal frontends
-deserve a call-out:
+Account and launcher-portal frontends:
 
 | Host | Role |
 |------|------|
-| `account-public-service-prod03.ol` | **The** canonical customer-identity endpoint — one of the four identity planes in `EPIC_IDENTITY_PLANES.md` |
+| `account-public-service-prod03.ol` | **Canonical** customer-identity endpoint — one of the four identity planes in `EPIC_IDENTITY_PLANES.md` |
 | `accounts.epicgames-stage.ol` | Account portal (stage) — ELB-fronted |
 | `accounts.launcher-website-prod07.ol` | Launcher account portal (prod) — ELB-fronted |
 | `accounts.epicgames-ci.ol` | INTERNAL_ONLY |
@@ -1745,12 +1710,12 @@ deserve a call-out:
 
 ---
 
-## §6 Cross-correlation with other dossiers
+## §6 Cross-correlation with other reports
 
-### §6.1 Pass D — `EPIC_SRE_CATALOG.md` (Statuspage)
+### §6.1 `EPIC_SRE_CATALOG.md` (Statuspage)
 
-Cross-walking the 79-component Atlassian Statuspage catalogue
-(Pass D) against the 143-host `.ol` zone:
+Cross-walking the 79-component Atlassian Statuspage catalog against the
+143-host `.ol` zone:
 
 | Statuspage component | `.ol` host attestation |
 |----------------------|------------------------|
@@ -1764,44 +1729,42 @@ Cross-walking the 79-component Atlassian Statuspage catalogue
 | **Fortnite** | 72 × `fortnite-public-service-*-prod.ol` (public) + 5 × `fortnite-pub-svc-*` (NXDOMAIN) |
 | **Login** | `account-public-service-prod03.ol` (public), `accounts.*.ol` (mix) |
 
-**Statuspage-attested-but-DNS-dark Statuspage components still
-unattested by any `.ol` host:** Fall Guys brand hosts (Fall Guys
-rides `fg-matchmaking-public-service-*.ol` here but the brand
-frontends `fallguys.com` / `mediatonic.com` are elsewhere), Lobbies,
-Sessions, Sanctions, Fortnite Crew, Publishing Tools, Epic Wallet —
-same list as `EPIC_SRE_CATALOG.md` §5.
+**Statuspage components with no `.ol` host attestation:** Fall Guys
+brand hosts (Fall Guys uses `fg-matchmaking-public-service-*.ol` here,
+but the brand frontends `fallguys.com` / `mediatonic.com` are
+elsewhere), Lobbies, Sessions, Sanctions, Fortnite Crew, Publishing
+Tools, and Epic Wallet — same list as `EPIC_SRE_CATALOG.md` §5.
 
 ### §6.2 `EPIC_INFRA_INVENTORY.md` baseline (3,630 / 4,896 hosts)
 
-The Round-2 baseline catalogued **`.ol.epicgames.com | 90**` hosts
-(`EPIC_INFRA_INVENTORY.md` line 57). This Pass E seed list has
-**143 hosts**, a **+53 delta (+59%)** against the Round-2 baseline
-for this zone alone. The delta is dominated by the 26-letter
-`devplaytesta..z-prod` island expansion (26 hosts) plus the
+The baseline inventory catalogued **`.ol.epicgames.com | 90`** hosts
+(`EPIC_INFRA_INVENTORY.md` line 57). The 143-host seed list is a
+**+53 delta (+59%)** for this zone. The delta is dominated by the
+26-letter `devplaytesta..z-prod` island expansion (26 hosts) plus the
 abbreviated-alias `fortnite-pub-svc-*` tail (5 NXDOMAIN hosts).
 
-**Hosts in the 143-host seed but NOT in the Round-2 inventory (likely
-candidates for `EPIC_INFRA_INVENTORY.md` promotion):**
+**Hosts in the 143-host seed but not in the baseline inventory
+(candidates for `EPIC_INFRA_INVENTORY.md`):**
 
 - The full `devplaytesta..z` 26-letter tail (not all 26 are in the
-  Round-2 baseline per the inventory count).
+  baseline per the inventory count).
 - `fortnite-public-service-reviewcn-prod.ol` (INTERNAL_ONLY, CT-
   valid 2027 — a China-review slot).
 - Named-branch installer slots `francis / glhf / sprintdemo` (all
   INTERNAL_ONLY).
 - `aecbc.{dev,live}.use1a.ol` (regional endpoint).
 
-### §6.3 `.on.epicgames.com` sibling (Round 5)
+### §6.3 `.on.epicgames.com` sibling
 
 **Service-name overlap:** virtually 1:1 at the weighted-ingress
 layer. Every `*.ol.epicgames.com` weighted CNAME tail lands in
 `*.{hash}.live.use1a.on.epicgames.com`, and the service-name
 tokens (`account-service`, `catalog-public-service`, `fortnite-*-
 service`, `data-asset-directory-public-service`, etc.) appear
-unchanged in both zones. **The two zones are two faces of one
-system.**
+unchanged in both zones. **The two zones expose the same service
+catalog.**
 
-**Exception / curiosity:** `datarouter.prd.use1a.on.epicgames.com.ol.epicgames.com`
+**Exception:** `datarouter.prd.use1a.on.epicgames.com.ol.epicgames.com`
 appears in the seed list (line 22's crt.sh-sourced label walk).
 That is a **nested zone label** — the record `datarouter` is
 registered under the parent path
@@ -1817,11 +1780,11 @@ for the §7 pivot list.
 
 Ranked by signal-per-effort:
 
-1. **Live HTTP body probe against the 97 publicly-resolvable hosts.**
-   This pass skipped it entirely. A single `HEAD /` + `GET /` matrix
-   against each host would bind server headers, title tags, and
-   framework tells to every row in §5. Tool: the existing
-   `recon/probe.sh` or a thin Python wrapper over `httpx`.
+1. **Live HTTP body probe against the 97 publicly resolvable hosts.**
+   Not performed. A single `HEAD /` + `GET /` matrix against each host
+   would bind server headers, title tags, and framework tells to every
+   row in §5. Tool: `recon/probe.sh` or a thin Python wrapper over
+   `httpx`.
 2. **Dangling-CNAME takeover probe against the 5 `fortnite-pub-svc-*`
    NXDOMAIN hosts** (§3.4). These are CT-registered but DNS-dead on
    all four resolvers. The `FAB_DNS_DEAD_REPORT.md` methodology
@@ -1864,32 +1827,28 @@ Ranked by signal-per-effort:
 
 ---
 
-## §8 Honest gaps
+## §8 Known gaps
 
-### §8.1 The CT sweep did not run this pass
+### §8.1 CT sweep did not run
 
-The raw CT-sweep JSON in the Pass E directive returned
-`host_count: 0`, `sources_tried: []`. The 143-host basis for this
-dossier is the **pre-existing Round-5 seed list** in
-`ol_zone_hosts.txt`, not a fresh CT enumeration. That means:
+The CT-sweep JSON returned `host_count: 0`, `sources_tried: []`. The
+143-host basis is the **seed list** in `ol_zone_hosts.txt`, not a fresh
+CT enumeration. Consequences:
 
-- Any new `.ol` hostname registered in the past N days is not in
-  this dossier.
-- Any new two-letter sibling zone (`.om`, `.oy`, `.op`, `.oc`,
-  `.oe`, ...) was NOT searched for — the directive asked the §2
-  question but the tool that would have answered it did not
+- Any new `.ol` hostname registered recently is absent.
+- New two-letter sibling zones (`.om`, `.oy`, `.op`, `.oc`, `.oe`, ...)
+  were not searched; the tool that would have answered §2 did not
   execute.
-- Statuspage-named hosts cited elsewhere (e.g.
-  `caldera-service-prod.ol` in `EPIC_SRE_CATALOG.md` §4.1) are
-  NOT in the 143-host seed — proving the seed is incomplete. A
-  fresh crt.sh + Censys + Facebook-CT multi-source sweep is the
-  next-pass requirement.
+- Statuspage-named hosts cited elsewhere (e.g. `caldera-service-prod.ol`
+  in `EPIC_SRE_CATALOG.md` §4.1) are not in the 143-host seed, so the
+  seed is incomplete. Re-running a crt.sh + Censys + Facebook-CT
+  multi-source sweep is required to close this.
 
 ### §8.2 No HTTP probe ran
 
-`hosts_probed: 0`. All of §4 is DNS-only inference. Server
-headers, titles, frameworks, cookie flags, CORS surfaces — none
-touched this pass. Pivot #1 in §7 is the direct remedy.
+`hosts_probed: 0`. All of §4 is DNS-only inference. Server headers,
+titles, frameworks, cookie flags, and CORS surfaces were not probed.
+Pivot #1 in §7 is the remedy.
 
 ### §8.3 Single resolver vantage
 
@@ -1903,10 +1862,9 @@ out the split-horizon reading of §3.5.
 ### §8.4 No AAAA records observed
 
 Every `AAAA` query returned `NOANSWER`. Epic's `.ol` zone appears
-to be IPv4-only — or the AAAA records are published only through a
-resolver chain we did not test. Not a gap in the finding itself
-(the IPv4-only reading is the simpler one), but worth noting if a
-future pass fingers a hosts' IPv6 identity for forensics.
+to be IPv4-only — or the AAAA records are published only through an
+untested resolver chain. The IPv4-only reading is simpler, but worth
+noting if future analysis needs a host's IPv6 identity for forensics.
 
 ### §8.5 CNAME chains were walked one hop deep
 
@@ -1915,8 +1873,8 @@ A/AAAA at the terminal hop — but did not re-resolve mid-chain
 targets. Multi-hop chain analysis (e.g. `weighted-X.ol` →
 `weighted-X-public.faef.live.use1a.on` → `<ALB>.us-east-1.elb` →
 `<ec2-reverse>`) would require re-walking each tail — the raw JSON
-has the first-two-hop record for every host, but full chain-walk
-is next-pass work.
+has the first-two-hop record for every host, but full chain-walking
+is not implemented.
 
 ### §8.6 crt.sh timeouts
 
@@ -1928,40 +1886,38 @@ INTERNAL_ONLY list.
 
 ---
 
-## §9 Pass E — one-line summary
+## §9 Summary
 
-Pass E byte-anchored the 143-host `.ol.epicgames.com` zone through
-the DNS resolve matrix: 97 publicly-resolvable Fortnite-heavy
-public-service names (82 GAMEPLAY / 6 CONTENT / 6 COMMERCE / 7
-INSTALLER / 1 CICD / ~15 OPS / ~8 identity-adjacent) collapsing
-into 10 shared AWS pools + 1 Cloudflare launcher cluster, 17
-INTERNAL_ONLY CT-witnessed DNS-dark names, 29 NXDOMAIN (including
-the 5-host abbreviated-alias `fortnite-pub-svc-*` dangling-CNAME
-candidate cluster and the `cn`/`hk` regional cutouts), with the
-.on zone sitting one CNAME hop interior to every weighted-ingress
-record. Fresh CT sweep and live HTTP probe were both empty this
-pass and are the top-priority next-pass targets.
+The DNS resolve matrix covers the 143-host `.ol.epicgames.com` zone:
+97 publicly resolvable Fortnite-heavy public-service names (82 GAMEPLAY /
+6 CONTENT / 6 COMMERCE / 7 INSTALLER / 1 CICD / ~15 OPS / ~8
+identity-adjacent) collapsing into 10 shared AWS pools + 1 Cloudflare
+launcher cluster, 17 INTERNAL_ONLY CT-witnessed DNS-dark names, and 29
+NXDOMAIN (including the 5-host abbreviated-alias `fortnite-pub-svc-*`
+dangling-CNAME candidate cluster and the `cn`/`hk` regional cutouts),
+with the `.on` zone one CNAME hop interior to every weighted-ingress
+record. The CT sweep and live HTTP probe were empty.
 
 ---
 
 ## D. Adjacent vanity surface sweep
 
-*Source: originally `research/EPIC_ADJACENT_SURFACES.md`.*
+*Source: `research/EPIC_ADJACENT_SURFACES.md`.*
 
-passive OSINT sweep of Epic-adjacent vanity domains.
+Passive OSINT sweep of Epic-adjacent vanity domains.
 Script: `scratchpad/epic_adjacent_sweep.py`
-JSON:   `scratchpad/epic_adjacent_sweep.json`
-Probes: 40 (hard cap was 60). Rate: 1 req/s. No cookies, no auth.
+JSON: `scratchpad/epic_adjacent_sweep.json`
+Probes: 40 (hard cap 60). Rate: 1 req/s. No cookies, no auth.
 Generated: 2026-12-07
 
 ---
 
 ## 1 · Live-host matrix
 
-12 of 40 probe candidates were DNS-live and returned HTTP. 28 do not exist on
-public DNS. The non-existence list is a finding itself: most of the "obvious"
-sub-surfaces Epic *could* host (per-product status/help/docs/api subdomains)
-simply aren't vanity-named.
+12 of 40 probe candidates were DNS-live and returned HTTP. 28 do not
+exist on public DNS. The 28 non-existent candidates are informative: most
+expected vanity subdomains (per-product status/help/docs/api subdomains)
+are not registered.
 
 | # | Host | Final URL (follow-redirect) | Status | CDN | Framework | Analytics / Instrumentation | Identity markers |
 |---|------|-----------------------------|--------|-----|-----------|-----------------------------|------------------|
@@ -1994,7 +1950,7 @@ docs.fab.com                   → embedded in dev.epicgames.com/documentation/f
 dev.unrealengine.com           → consolidated to dev.epicgames.com
 api.epicgames.com              → auth-required; API hosts live under *-public-service-prod.*
 api.fab.com                    → not a vanity host; Fab's API lives under internal *.epicgames.com subzones
-api.easyanticheat.net          → API lives at api.easy.ac + api.easyanticheat.com (different TLD; see Round 2)
+api.easyanticheat.net          → API lives at api.easy.ac + api.easyanticheat.com (different TLD)
 cdn.fab.com                    → assets served via www.fab.com + cdn1.epicgames.com
 download.unrealengine.com      → downloads routed through dev.epicgames.com + fab.com
 download.easyanticheat.net     → installer ships with game bundle; no standalone CDN host
@@ -2049,16 +2005,14 @@ www.uefn.com                   → absent
 - Fronted by CloudFront (`ff71d4df3ea106f2a01615da5c29d526.cloudfront.net`)
   which is Atlassian's own edge layer, not Epic's.
 - Server banner `AtlassianEdge` confirms the vendor.
-- Public APIs implied by the Statuspage SaaS contract (not probed in this
-  sweep to respect scope, but externally documented by Atlassian):
+- Public APIs documented by Atlassian for Statuspage (not probed):
   - `https://status.epicgames.com/api/v2/summary.json` — component tree + incidents
   - `https://status.epicgames.com/api/v2/incidents.json` — incident history
   - `https://status.epicgames.com/api/v2/components.json` — service list
   - `https://status.epicgames.com/history.rss` — RSS of incidents
   - `https://status.epicgames.com/history.atom` — Atom feed
-- This is **OSINT-grade visibility into Epic's SRE org** derived entirely from
-  public HTML: the public status page names every externally-monitored
-  service Epic has agreed to publish, with historical reliability.
+- The public status page names every externally monitored service Epic
+  publishes, with historical reliability.
 
 ### 3.4 Custom Express plane (MetaHuman Creator)
 
@@ -2069,7 +2023,7 @@ www.uefn.com                   → absent
 - Three A-records (`3.212.112.147`, `32.192.157.61`, `32.201.173.251`) —
   the `32.192/32.201` ranges are AWS GovCloud/Direct Connect-ish edge IPs;
   likely NLB or anycast fronting an EC2/ECS pool.
-- Analytics stack is **unique vs any other Round-5 surface**:
+- Analytics stack is **unique among the probed Epic-adjacent surfaces**:
   - GA (universal)
   - **Sentry** (error tracking, implies a `SENTRY_DSN` embedded in client JS;
     DSN itself would expose project ID + ingest hostname)
@@ -2077,9 +2031,9 @@ www.uefn.com                   → absent
     key itself is public-safe, but reveals flag-name taxonomy)
 - Redirect `/ → /browser-unsupported` indicates a hard client capability
   gate (WebGL / WebAssembly / WebCodecs) at the entrypoint.
-- This is the **only Epic-adjacent public surface in this sweep running a
-  SaaS-telemetry stack (Sentry + LD)**, distinct from the GA-only marketing
-  plane and distinct from the EAS/Okta identity planes.
+- This is the **only probed Epic-adjacent public surface running a
+  SaaS-telemetry stack (Sentry + Launchdarkly)**, distinct from the GA-only
+  marketing plane and the EAS/Okta identity planes.
 
 ### 3.5 CloudFront direct (Twinmotion secondary resolver)
 
@@ -2090,19 +2044,19 @@ www.uefn.com                   → absent
 is reused across multiple Epic properties and performs vanity-domain
 canonicalization before Cloudflare.
 
-## 4 · New observations vs Round-2 inventory
+## 4 · Observations beyond the baseline inventory
 
-Round 2 counted 3630 CT-registered hosts (`*.epicgames.com` 1394,
-`*.unrealengine.com` 60, `*.fab.com` 0 at Round-2 time but corrected to 30
-in Round 3 §1 §7). The following observations are new or sharpened versus
-the Round-2 host-count view:
+The baseline inventory counted 3630 CT-registered hosts
+(`*.epicgames.com` 1394, `*.unrealengine.com` 60, `*.fab.com` 0; the
+`*.fab.com` count is 30 in later CT data). The following observations add
+detail beyond host counts:
 
 1. **`publish.unrealengine.com` bridges `*.unrealengine.com` into `fab.com`.**
-   It is not a new host (Round 2 counted it in the 60), but the
-   redirect-target `www.fab.com/o/become-a-publisher` is a *cross-zone
-   trust pathway*: a session on `publish.unrealengine.com` hands off to a
-   session on `fab.com` for publisher-onboarding flows. The Round-3 Fab
-   discovery was listed as isolated; this closes the loop.
+   It is included in the 60 `*.unrealengine.com` hosts; the redirect target
+   `www.fab.com/o/become-a-publisher` is a *cross-zone trust pathway*: a
+   session on `publish.unrealengine.com` hands off to a session on
+   `fab.com` for publisher-onboarding flows, linking the Fab zone to
+   `*.unrealengine.com`.
 
 2. **`docs.unrealengine.com` is a redirect-only shell.** Its content has
    been fully consolidated into `dev.epicgames.com/documentation/...`. The
@@ -2121,7 +2075,7 @@ the Round-2 host-count view:
 
 5. **MetaHuman Creator is a Node/Express SaaS, not a UE-docs page.** It is
    a distinct application plane with its own client-side instrumentation
-   (Sentry/Launchdarkly) that was not flagged in any prior round.
+   (Sentry/Launchdarkly).
 
 ## 5 · Status-page SRE OSINT summary
 
@@ -2130,8 +2084,7 @@ no `status.unrealengine.com`, no `status.easyanticheat.net`, no
 `status.fab.com`. Everything Epic publishes about outage history is funneled
 through this one Atlassian Statuspage tenant.
 
-Public endpoints (vendor-standard, not probed in this run to respect the
-request cap):
+Public endpoints (vendor-standard; not probed):
 
 - `https://status.epicgames.com/`                       — HTML status board
 - `https://status.epicgames.com/api/v2/summary.json`    — full component tree + current incidents (one request → entire SRE service catalog)
@@ -2149,24 +2102,23 @@ These expose, from public text:
 - Post-mortem text where Epic writes one.
 - Maintenance windows (sometimes with time-zone + ops-team-name text).
 
-## 6 · Identity-integration delta vs Round-4 Okta/EAS topology
+## 6 · Identity integration
 
-None of the 12 live hosts in this sweep returned HTML containing Okta or
-EAS tokens in the first 64 KB of the body. All identity markers were empty.
-This is **expected** because the probed surfaces are marketing / content /
-status planes without login widgets at the root URL.
+None of the 12 live hosts returned HTML containing Okta or EAS tokens in
+the first 64 KB of the body. All identity markers were empty.
+This is **expected** because the probed surfaces are marketing, content,
+and status planes without login widgets at the root URL.
 
-Important corollary: the Okta-vs-EAS split from Round 4 is an *API-plane*
-split (actuator hosts, `*-public-service-prod`, `ol.epicgames.com` login
-flows). The *content plane* probed here is uniformly behind Cloudflare and
-does not advertise an identity provider until the user clicks into a
-protected area.
+The Okta-vs-EAS split is an *API-plane* split (actuator hosts,
+`*-public-service-prod`, `ol.epicgames.com` login flows). The *content
+plane* probed here is uniformly behind Cloudflare and does not advertise
+an identity provider until a protected area is accessed.
 
 What the redirect targets *do* reveal:
 
 - `help.epicgames.com` → `epicgames-redirector-1461435897.us-east-1.elb.amazonaws.com`
   → terminates at `www.epicgames.com/help`. Any login prompt reached from
-  there would go through **EAS** (`epicgames.dev/id`), per Round-4 mapping.
+  there would go through **EAS** (`epicgames.dev/id`).
 - `publish.unrealengine.com/v3` → `www.fab.com/o/become-a-publisher`. The
   `/o/` path on fab.com is the publisher-onboarding gate; identity here is
   **EAS** (Fab is an EAS-authenticated product).
@@ -2174,12 +2126,10 @@ What the redirect targets *do* reveal:
   key for feature-flag targeting is likely the EAS user ID (consistent with
   how other Epic consumer apps target flags).
 
-No evidence of Okta on the probed public plane. Okta remains, per Round 4,
-scoped to workforce / internal / `it.epicgames.com` style zones.
+No evidence of Okta on the probed public plane. Okta remains scoped to
+workforce / internal / `it.epicgames.com` style zones.
 
 ## 7 · Twinmotion / MetaHuman / UEFN identity verdict
-
-Specific request from task:
 
 - **Twinmotion** (`twinmotion.com`, `www.twinmotion.com`): marketing surface
   is Cloudflare + Next.js + GA only. Any login-gated area is reached via
@@ -2194,22 +2144,22 @@ Specific request from task:
   Any UEFN login is **EAS** (same account as Fortnite). There is no Okta
   surface for UEFN.
 
-**All three ride EAS, not Okta.** No identity-plane surprises.
+**All three use EAS, not Okta.**
 
-## 8 · Summary of flag-worthy findings
+## 8 · Summary of findings
 
 | # | Finding | Why it matters |
 |---|---------|---------------|
-| 1 | `status.epicgames.com` is an **Atlassian Statuspage** tenant | OSINT target: `/api/v2/summary.json` yields entire Epic SRE service catalog + incident history in one public JSON call. |
-| 2 | `publish.unrealengine.com` → `www.fab.com/o/*` | Cross-zone trust bridge between `*.unrealengine.com` and `*.fab.com`. First confirmed path between the two zones from Round-5 surface data. |
+| 1 | `status.epicgames.com` is an **Atlassian Statuspage** tenant | `/api/v2/summary.json` yields the Epic SRE service catalog + incident history in one public JSON call. |
+| 2 | `publish.unrealengine.com` → `www.fab.com/o/*` | Cross-zone trust bridge between `*.unrealengine.com` and `*.fab.com`; confirmed path between the two zones. |
 | 3 | `docs.unrealengine.com` + `api.unrealengine.com` both redirect to `dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-documentation` | Two host aliases collapsed into one canonical content surface. UE 5.9 is the active docs line as of 2026-12-07. |
 | 4 | `metahuman.unrealengine.com` runs Express + Sentry + Launchdarkly | Unique instrumented SaaS stack in the Epic-adjacent public perimeter. Distinct from the GA-only marketing plane and the EAS/Okta identity planes. |
-| 5 | No `status.*` plurality — only `status.epicgames.com` | Centralized SRE visibility; EAC/Fab/UE don't publish independent status. |
+| 5 | No `status.*` plurality — only `status.epicgames.com` | Centralized SRE visibility; EAC/Fab/UE do not publish independent status. |
 | 6 | No `uefn.com` registration | UEFN is purely a product name; all surfaces live under existing Epic zones. |
 | 7 | Twinmotion runs on its own TLD (`twinmotion.com`) under Cloudflare+Next.js, not under `*.unrealengine.com` | Acquired-product perimeter retains independent DNS. |
 | 8 | `cdn.unrealengine.com` and `download.epicgames.com` are both **CloudFront → AmazonS3** | Epic's download/CDN plane is on AWS S3 origins behind CloudFront. Different vendor stack from the Cloudflare content plane. |
 | 9 | Negative control (`reallusion.com`) returned clean Epic-independent fingerprint | Confirms the probe methodology discriminates Epic-owned vs third-party surfaces. |
-| 10 | All identity integrations for public-facing Epic products ride **EAS**, not Okta | Consistent with Round-4 topology: Okta is workforce-only, EAS is consumer-only. Round-5 adds Twinmotion + MetaHuman + UEFN as confirmed EAS. |
+| 10 | All identity integrations for public-facing Epic products use **EAS**, not Okta | Consistent with the topology: Okta is workforce-only, EAS is consumer-only. Twinmotion, MetaHuman, and UEFN are confirmed EAS. |
 
 ---
 
@@ -2226,29 +2176,28 @@ Each record carries: `dns_a`, `dns_cname_chain`, `http_status`, `final_url`,
 - Probe candidates: 40
 - Hosts with resolvable DNS: 12
 - HTTP requests issued: 40 (one per candidate; DNS-fail hosts still counted)
-- Hard cap: 60 — **20 requests of headroom unused**
+- Hard cap: 60; 20 requests unused
 - Rate limit: 1.0 s between requests (sequential)
 - No auth, no cookies, no form submissions, no secondary fetches
 
 ---
 
-## Footnote — Actuator reverify correction
+## Footnote — Actuator posture verification
 
 ## Overview
 
-A prior recon run (`recon/everything/fastwins/`) reported that nine Spring
+An initial probe (`recon/everything/fastwins/`) reported that nine Spring
 Boot hosts in Epic's infrastructure exposed `/actuator/heapdump`,
 `/actuator/env`, and `/actuator/mappings` without authentication, based on
-HTTP 200 responses of ~16 KB. **Both the open-actuator claim and any
-follow-on downstream claim (e.g. "Portico heapdump pullable") are wrong.**
+HTTP 200 responses of ~16 KB. **The open-actuator claim and follow-on
+claims such as "Portico heapdump pullable" are false.**
 
-Root cause of the false positive: the fastwins HTTP client followed 30x
-redirects by default, so the 16 KB bodies observed were HTML login pages
-served by Okta (after ALB OIDC redirected) or Cloudflare Access (after CF
-Zero Trust redirected), not actuator JSON.
+Root cause of the false positive: the HTTP client followed 30x redirects by
+default, so the ~16 KB bodies were HTML login pages served by Okta (after
+ALB OIDC redirected) or Cloudflare Access (after CF Zero Trust redirected),
+not actuator JSON.
 
-This addendum invalidates those specific fastwins claims and records the
-real per-host posture.
+Zero actuator endpoints are open across all nine hosts.
 
 ## §1 Method
 
@@ -2285,7 +2234,7 @@ real per-host posture.
 | `epicprosupport.epicgames.com` | 0 | 0 | 0 | 1 | 11 | support portal (302 → internal session endpoint) |
 | `eoshelp.epicgames.com` | 0 | 0 | 0 | 0 | 12 | network err (SNI mismatch / no listener) |
 
-**Total truly-open actuator endpoints: 0.**
+**Total open actuator endpoints: 0.**
 
 All "other" counts decompose further:
 
@@ -2298,7 +2247,7 @@ All "other" counts decompose further:
   indicate the hostname is reserved in cert transparency but not
   currently DNS-provisioned
 
-## §3 Smoking-gun examples (first 150 chars of body sniff)
+## §3 Response examples (first 150 chars of body sniff)
 
 ### `app.portico.on.epicgames.com/actuator/heapdump`
 
@@ -2327,10 +2276,9 @@ identity headers into the forwarded request. See EPIC_IDENTITY_PLANES.md
 (This is the marketing-page HTML response body — a SPA serving its own
 home page on every path. Not Spring Boot, not an actuator.)
 
-## §4 Claims to retract across the broader doc set
+## §4 False open-actuator claims
 
-Any downstream document that cites fastwins' open-actuator finding needs
-to be corrected. Known claims to retract or weaken:
+The following claims are false:
 
 1. "Portico heapdump pullable unauth" — **false**. Requires an active
    Okta session that passes through the ALB OIDC redirect.
@@ -2341,38 +2289,28 @@ to be corrected. Known claims to retract or weaken:
 4. "Portico `/actuator/info` grab → Spring version + git SHA" — **false**.
    Gated by ALB+Okta before reaching the actuator handler.
 
-This addendum supersedes those claims.
-
-## §5 What IS real from the same set of hosts
-
-The actuator probe wasn't a total loss — several facts survived into other
-docs:
+## §5 Confirmed facts from the same hosts
 
 - Portico's OAuth client_id (`0oa1ncdmczgMCQtpZ0x8`), scopes
   (`openid profile email groups`), and redirect URI pattern
   (`/oauth2/idpresponse`) — captured from the 302 Location headers.
   See `EPIC_IDENTITY_PLANES.md` §1.4.
-- Confirmation that two hosts (`badger.ecosec`, `fab-admin.daec`) are
-  behind Cloudflare Access, not Okta. See `EPIC_IDENTITY_PLANES.md` §2.
-- Confirmation that `brand.epicgames.com` is a public marketing SPA
-  (not infra).
+- Two hosts (`badger.ecosec`, `fab-admin.daec`) are behind Cloudflare
+  Access, not Okta. See `EPIC_IDENTITY_PLANES.md` §2.
+- `brand.epicgames.com` is a public marketing SPA, not infrastructure.
 
-## §6 Methodology lesson for future recon
+## §6 Methodology notes
 
-The failure mode was: default urllib behavior follows 30x redirects
-transparently. The returned body is the *final* body in the chain, not the
-first-hop body. Combined with the fastwins-era classifier bucketing any
-200 response as "open", this produced categorical false positives.
+`urllib` follows 30x redirects by default, so the returned body is the
+*final* body in the chain, not the first-hop body. Classifying any 200
+response as "open" therefore produces false positives.
 
-Lesson:
-
-- **Use `--max-redirs 0` for any posture / exposure claim.** A redirect
-  is information — the destination tells you the auth plane.
-- **Inspect the body with a sniff, not just the length.** 16 KB of HTML
-  is not Spring Boot JSON, and a one-line sniff of the response makes
-  the difference obvious.
-- **Keep "verdict" as a first-class field** with a deterministic
-  decision table. "200" does not mean "open".
+- **Use `--max-redirs 0` for posture or exposure claims.** The redirect
+  destination identifies the auth plane.
+- **Inspect the body, not just the length.** 16 KB of HTML is not Spring
+  Boot JSON; a one-line sniff distinguishes them.
+- **Keep `verdict` as a first-class field** with a deterministic decision
+  table. HTTP 200 does not mean "open".
 
 ## §7 Files
 

@@ -1,7 +1,6 @@
 ---
 title: Minifilter Extension Table and FileInformation Handlers
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -20,8 +19,7 @@ The minifilter is one of the load-bearing detection surfaces: it is
 how EAC intercepts file renames/hardlinks that would substitute game
 files, and how it enforces the 8 MiB read cap on mmap-based
 scraping of the game image. See companion
-[`./12_kernel_callbacks.md`](./12_kernel_callbacks.md) §14.8 for the
-narrative placement.
+[`./12_kernel_callbacks.md`](./12_kernel_callbacks.md) §14.8.
 
 ## Internals
 
@@ -74,9 +72,9 @@ Controlled native `AcquireForSectionSynchronization` execution verifies protecte
 `SECTION_SYNC_CAP_EVIDENCE.md` and `extract/section_sync_cap_audit.json`.
 
 A full executable scan found three `AND ... 0x800000` instructions in unnamed VMP
-handlers and no direct `cmp ... 0x800000`. Therefore the current binary does not
-substantiate the older claim of a byte-proven cumulative 8 MiB read cap. Cap
-semantics remain unverified pending a read-length test or same-epoch trace.
+handlers and no direct `cmp ... 0x800000`; a byte-proven cumulative 8 MiB read
+cap is not substantiated. Cap semantics remain unverified pending a read-length
+test or same-epoch trace.
 
 ### 41-record file-extension classifier **[byte + measured callback returns]**
 
@@ -94,9 +92,6 @@ py, pyc, c, cpp, h, hpp, js, html, htm,
 bat, cmd, txt, hta, vbe, vbs, wsf, wsc, wsh, scr, msi, (empty)
 ```
 
-This replaces the earlier speculative extension list. The older claim that the
-count/list was not reproducible is superseded.
-
 Protected callback results measured by `extract/probe_name_callbacks.py`:
 
 - Common (`png, zip, jpg, jpeg, mp4, avi, gz`), `db`, and `txt` return `1` iff
@@ -106,7 +101,7 @@ Protected callback results measured by `extract/probe_name_callbacks.py`:
 - The `arg3+0x10` dword increments but does not affect the return.
 - Access-mask changes `0` versus `0x10116` do not change these protected returns.
 
-The current native partition is also fully verified:
+The native partition is verified:
 
 - `0x1400AA3CE`: `bmp`, `dll`, `exe`, `lnk` — result 1 iff mapped access intersects
   `0x10116`, otherwise 2.
@@ -118,11 +113,11 @@ The current native partition is also fully verified:
 record layout (61/61 PASS), including counters, retained path, snapshot, age, and
 original-access fields.
 
-See `NAME_POLICY_PROTECTED_CALLBACKS.md` for current VMENTER targets. The FLT
-caller and concrete gate are now resolved in `NAME_POLICY_OUTER_CURRENT.md`:
+See `NAME_POLICY_PROTECTED_CALLBACKS.md` for VMENTER targets. The FLT
+caller and concrete gate are resolved in `NAME_POLICY_OUTER_CURRENT.md`:
 callback 1 produces outer result 1 and satisfies the native FLT ACCESS_DENIED
 predicate; helper `0x1400AD108` is byte-resolved. This is static linkage, not a
-claim that a live operation was denied.
+live operation denial.
 
 ## Detection Vectors
 
@@ -130,7 +125,7 @@ claim that a live operation was denied.
   values close the historic "rename `my_cheat.dll` over a signed
   game DLL" trick. A cheat that attempts the operation gets
   `STATUS_ACCESS_DENIED` and the attempt is logged into the
-  report blob. Native SET_INFORMATION execution now verifies all four classes plus
+  report blob. Native SET_INFORMATION execution verifies all four classes plus
   an unrelated class: protected, unknown, and Startup cases pass 15/15 in
   `extract/probe_flt_set_information.py`. No unrelated-class allow is inferred.
 - **Section-sync filtering.** Native execution verifies protected
@@ -144,7 +139,7 @@ claim that a live operation was denied.
   `extract/probe_startup_fallback.py`. Native parent matching additionally passes
   11/11 controlled cases in `extract/probe_startup_matcher.py`: ASCII case folding,
   NUL/backslash boundaries, and invalid/null inputs.
-- **Extension classification.** Current update/final helpers `0x14001A9D4` and
+- **Extension classification.** Update/final helpers `0x14001A9D4` and
   `0x14001ABE8` were executed natively: all 41 records match exact
   SHA1(UTF-16LE), including the default empty digest. See
   `extract/probe_name_policy_sha1.py`. Additional native cases prove ASCII
@@ -176,8 +171,7 @@ claim that a live operation was denied.
 - Local corpus: `ARCHITECTURAL_FACTS.md §10` (byte-source for
   three-operation registration + 8 MiB + FileInformationClass set);
   `EAC_MASTER_DOSSIER.md §14.8`; `EAC_MASTER_DOSSIER_FINAL_SUPPLEMENT.md`
-  §25S (the independent byte-level verification that caveats the
-  41-entry claim).
+  §25S (independent byte-level verification of the 41-entry claim).
 - Microsoft Docs — File System Minifilter Drivers, Operation
   Callback registration:
   <https://learn.microsoft.com/windows-hardware/drivers/ifs/file-system-minifilter-drivers>

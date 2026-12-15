@@ -1,7 +1,6 @@
 ---
 title: Murmur fmix64 Dispatch Catalog
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -18,12 +17,11 @@ crypto primitive — is reached through **1,176 custom-hash dispatch
 sites** in `.text` that use the Murmur fmix64 M1 constant
 `0xFF51AFD7ED558CCD` as part of a per-site hash kernel.
 
-This doc enumerates the structure of the dispatch, catalogs
-representative sites with their per-site salt keys, and corrects the
-common misconception that these are API-name hashes. They are not —
-each is a `salt × hash(runtime_input)` table-indexer. Byte-settled
-and re-verified against `FMIX64_CRACKED_ROUND2.md` and
-`ARCHITECTURAL_FACTS.md §1` in the READ-ONLY dossier corpus.
+This doc enumerates the structure of the dispatch and catalogs
+representative sites with their per-site salt keys. The constants are
+not API-name hashes; each is a `salt × hash(runtime_input)`
+table-indexer. Byte-settled against `FMIX64_CRACKED_ROUND2.md` and
+`ARCHITECTURAL_FACTS.md §1`.
 
 ## Internals
 
@@ -42,10 +40,8 @@ count matches of the shift-variable shape. Matches
 
 ### The hash kernel is NOT standard fmix64 **[byte]**
 
-Prior drafts described the dispatch as "custom Murmur fmix64 hash
-dispatch." That is architecturally accurate at the constant level
-(the M1 constant is fmix64's) but the kernel differs from canonical
-MurmurHash3 fmix64 in three material ways:
+The dispatch uses the fmix64 M1 constant, but the kernel differs from
+canonical MurmurHash3 fmix64 in three material ways:
 
 1. No pre-mix `h ^= h >> 33` (missing the initial xor-shift).
 2. The right-shift amount is **variable** — taken from the top 4
@@ -97,7 +93,7 @@ Site VA `0x14000aa94`, file offset `0x9e94`:
 
 The immediate `0x08266e79a7b37da5` loaded TWO instructions before
 the M1 constant is the **per-site salt** — not a pre-computed hash
-of any string. Prior static-reversing attempts that treated these as
+of any string. Static-reversing attempts that treated these as
 hash outputs and tried to brute-force the pre-image failed
 exhaustively (see §2 of `FMIX64_CRACKED_ROUND2.md`: ~51.3M hash
 calls against name + VA + RVA + numeric wordlists, 0 hits).
@@ -188,8 +184,8 @@ ongoing (see dossier `DRIVER_254_REG_SITES_CLASSIFIED.md`).
   count); `FMIX64_CRACKED_ROUND2.md` (full hash-kernel reversal +
   per-site salt catalog); `DRIVER_254_REG_SITES_CLASSIFIED.md`
   (per-function attribution in progress); `FMIX64_BRUTEFORCE.md` /
-  `FMIX64_WORDLIST_ATTACK.md` (historical pre-image attack reports
-  — all 0-hit, superseded).
+  `FMIX64_WORDLIST_ATTACK.md` (historical pre-image attack reports;
+  all 0 hits).
 - Public — MurmurHash3 finalizer reference:
   <https://github.com/aappleby/smhasher/blob/master/src/MurmurHash3.cpp>
 - Cross-links:

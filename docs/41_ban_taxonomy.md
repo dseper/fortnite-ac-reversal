@@ -1,7 +1,6 @@
 ---
 title: Ban Taxonomy
 layer: backend
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -22,7 +21,7 @@ payload handling, and publicly observable Fortnite enforcement behavior.
 
 The 11-member enum comes from Epic's official public API reference, not from
 strings carved out of the release EOSSDK. `BAN_PAYLOAD_CARVE.md` §4 records the
-source URLs and correct provenance.
+source URLs and provenance.
 
 | Value | Reason | Official contract meaning, abbreviated |
 |---:|---|---|
@@ -69,8 +68,8 @@ or hardware-enforcement policy.
    regardless of account; new accounts on the same machine are banned on
    entry. Publicly reported for repeat/severe offenders.
 4. **"Shadow"/restricted matchmaking** — publicly *claimed* for Fortnite
-   (cheaters queued together) but **not officially documented**; treat as
-   community taxonomy, not confirmed mechanism. **[verify]** (web search
+   (cheaters queued together) but **not officially documented**; community
+   taxonomy, not a confirmed mechanism. **[verify]** (web search
    2026-12-05 inconclusive — no Epic statement found; shadow-banning is
    documented for *RICOCHET*, not Fortnite/EAC)
 
@@ -107,7 +106,7 @@ Distinct from bans: the 62 byte-verified `launcher_error.error_*` keys
 (`EAC_COMPLETE_DETECTION_MAP.md`) refuse to launch for environment reasons
 (debugger present, kernel modified, DSE off, blacklisted driver loaded,
 conflicting AC, …). A launch refusal is not a ban and carries no account
-mark; confusing the two is a common taxonomy error in public writeups.
+mark.
 
 ## Detection Vectors
 

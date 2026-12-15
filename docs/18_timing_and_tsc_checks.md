@@ -1,7 +1,6 @@
 ---
 title: Timing and TSC Checks
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Timing and TSC Checks
@@ -51,8 +50,8 @@ Each scan iteration samples:
 
 A read of an MSR that the host passes through (e.g. `IA32_PERF_CTR0`)
 vs one that it traps (varies) yields a bimodal latency distribution
-under a hypervisor. EAC does not execute privileged MSRs for sport —
-it uses a short set chosen because their behaviour is documented.
+under a hypervisor. EAC uses a short set of MSRs chosen because their
+behaviour is documented.
 
 ### Hardware-breakpoint check
 
@@ -92,8 +91,8 @@ resume; stale calibration is a known false-positive source otherwise.
   returned RDTSC. Partial defeat; still leaves other-clock cross-check
   and RDTSCP ordering effects.
 - **"Time fiddler" that rewrites KSHARED.** KSHARED is writable only
-  from the kernel; a cheat with that primitive has larger problems
-  to worry about than TSC.
+  from the kernel; a cheat with that primitive can already modify
+  kernel state.
 - **Full-host snapshot/restore.** Rare in gameplay cheating because it
   pauses visible gameplay; shows up as an obvious in-game artifact
   plus the time-jumped signal.
@@ -112,5 +111,5 @@ resume; stale calibration is a known false-positive source otherwise.
 - vmcall, "How anti-cheats detect system emulation" (secret.club,
   2020-04-13) — TSC / #DB / timing-based HV detection patterns:
   <https://secret.club/2020/04/13/how-anti-cheats-detect-system-emulation.html>
-- UnknownCheats — timing-bypass threads (indexed partner-side at
+- UnknownCheats — timing-bypass threads (indexed at
   [`./45_references_and_sources.md`](./45_references_and_sources.md)).

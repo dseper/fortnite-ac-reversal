@@ -1,6 +1,6 @@
 # `eac-launcher-wrapper` — launcher wrapper **mock** (`a.dll`)
 
-> **Status: mock, not a drop-in launcher replacement (review round 5).**
+> **Status: mock, not a drop-in launcher replacement.**
 > This directory produces a `EasyAntiCheat.dll` with the same export
 > table **shape** as the real `a.dll` (5 named exports at the same
 > ordinals and matching per-export RVA clustering), so a caller that
@@ -17,12 +17,11 @@
 >   contract; this mock closes the process handle without proving the
 >   game has exited).
 >
-> The export **names and ordinals** are byte-verified against the
-> export table of the current `a.dll`. The export **roles and
-> signatures** are inferred from RVA clustering and prior community
-> RE; the `d` export's calling convention is explicitly unverified
-> (see "Known limits" below). Treat this as a shape-compatible mock,
-> not an ABI-faithful replacement.
+> Export **names and ordinals** are byte-verified against the
+> export table of the current `a.dll`. Export **roles and signatures**
+> are inferred from RVA clustering and prior community RE; the `d`
+> export's calling convention is unverified (see "Known limits" below).
+> Shape-compatible mock, not an ABI-faithful replacement.
 
 Mock replacement for `EasyAntiCheat.packed (1).dll` (internal name `a.dll`) — the pre-flight + game-launch DLL.
 
@@ -60,7 +59,7 @@ ord 5 'e'  RVA 0xC78F3   — cleanup (small, in cluster)
 ```
 
 The export **names + ordinal numbers** are invariant across both drops; the
-RVA values rotate every PE drop. Re-derive RVAs against your own sample
+RVA values rotate every PE drop. Re-derive RVAs against the target sample
 before trusting any address. See `docs/64_dec_2026_update_delta.md` §6 for
 the full byte-level delta and `pocs/eac_launcher_wrapper.c` (source-level
 RVA constants, Nov-pin baked).
@@ -84,7 +83,7 @@ copy EasyAntiCheat.dll EasyAntiCheat.dll.backup
 copy <path-to-built-stub>\EasyAntiCheat.dll EasyAntiCheat.dll
 ```
 
-The real wrapper has VMProtect packing. Your replacement doesn't need packing — Fortnite's launcher only cares about the named exports being present and returning expected values.
+The real wrapper has VMProtect packing. The replacement does not need packing — Fortnite's launcher only checks that the named exports are present and return expected values.
 
 ## Known limits
 

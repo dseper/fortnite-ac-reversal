@@ -1,35 +1,32 @@
-# EAC-EOS Emulation Spec — faithful backend recreation for authorized research
+# EAC-EOS Emulation Spec — Faithful Backend Recreation for Authorized Research
 
-**Audit:** 2026-12-07. Byte-anchored against the installed-Fortnite-on-reference-host corpus pinned to driver `EasyAntiCheat_EOS.sys` TDS `0x6AFBE7DD` (2026-11-17 05:36:29 UTC, SHA-256 `3eabcfe9…c5d2b`, 46,171,808 B), `FortniteClient-Win64-Shipping_EAC_EOS.exe` signed 2026-11-26 (pin `ece78de4…4283b`), `EOSSDK-Win64-Shipping.dll` signed 2026-11-09 (pin `35d96029…635b60`, 47,839,632 B), `EasyAntiCheat_EOS.dll` (b.dll agent) SHA-256 `C4D06EE4…` (24,245,760 B), `EasyAntiCheat.packed (1).dll` (a.dll launcher wrapper, packed) SHA-256 `28B0756D…` (36,403,128 B), `EasyAntiCheat_EOS.exe` (service, 32-bit PE32 `0x14C`) SHA-256 `0BBE6D48F45FC155…` (1,041,336 B). Nothing in this document is a step-by-step live-session bypass. See §0 Scope.
-
-
-**Title:** EAC-EOS backend emulation spec (protocol server + session mint + heartbeat + challenge + ban + SDK relay) — authorized research only.
+**Pinned:** 2026-12-07. Byte-anchored against the installed-Fortnite-on-reference-host corpus pinned to driver `EasyAntiCheat_EOS.sys` TDS `0x6AFBE7DD` (2026-11-17 05:36:29 UTC, SHA-256 `3eabcfe9…c5d2b`, 46,171,808 B), `FortniteClient-Win64-Shipping_EAC_EOS.exe` signed 2026-11-26 (pin `ece78de4…4283b`), `EOSSDK-Win64-Shipping.dll` signed 2026-11-09 (pin `35d96029…635b60`, 47,839,632 B), `EasyAntiCheat_EOS.dll` (b.dll agent) SHA-256 `C4D06EE4…` (24,245,760 B), `EasyAntiCheat.packed (1).dll` (a.dll launcher wrapper, packed) SHA-256 `28B0756D…` (36,403,128 B), `EasyAntiCheat_EOS.exe` (service, 32-bit PE32 `0x14C`) SHA-256 `0BBE6D48F45FC155…` (1,041,336 B).
 
 ---
 
-## §0 Scope and authorization boundary (read this first)
+## §0 Scope and authorization boundary
 
-### 0.1 What this spec is for
+### 0.1 Purpose
 
 A research record of **what a faithful EAC backend emulator would have to answer**, so a client (game binary + EOS SDK + EAC agent + EAC driver, all unmodified) talking to it cannot distinguish it from Epic's real backend **up to the cryptographic gate**.
 
-The one hard, immovable wall is the cryptographic gate (§D.3, §E.2, §H). The on-wire shape, the headers, the body JSON, the session-state transitions, the heartbeat cadence, the response enumerations — all of that is recoverable from the shipping binaries and is documented here.
+The cryptographic gate (§D.3, §E.2, §H) is the hard limit. The on-wire shape, headers, body JSON, session-state transitions, heartbeat cadence, and response enumerations are recoverable from the shipping binaries and are documented here.
 
-### 0.2 What this spec does not do
+### 0.2 Scope limits
 
-- **It does not describe how to sign messages with Epic's private PKI.** The signing keys live on Epic's HSMs; they are not in any client binary. Every section that touches "server-issued signature" is called out explicitly and the signing primitive is marked `[unknown]`.
-- **It does not describe how to make a Fortnite client reach this emulator and play on Epic's live match infrastructure.** Doing that requires patching Fortnite's shipping EXE to accept a different backend pubkey, which is private-server territory (see FORTNITE_EAC_COMPLETE §7, docs/60_eac_emulation_reality `§10`, docs/13 `§5` on Project Reboot). That patch is **explicitly out of scope**.
-- **It does not include a running implementation.** A faithful emulator built from this spec would still be rejected by the real client at the signature gate — the spec is what the emulator would need to do byte-for-byte; the keys to pass the gate are what it cannot have.
+- **Does not cover signing messages with Epic's private PKI.** The signing keys live on Epic's HSMs; they are not in any client binary. Sections that touch server-issued signatures mark the signing primitive `[unknown]`.
+- **Does not cover making a Fortnite client reach this emulator and play on Epic's live match infrastructure.** That requires patching Fortnite's shipping EXE to accept a different backend pubkey (see FORTNITE_EAC_COMPLETE §7, docs/60_eac_emulation_reality `§10`, docs/13 `§5` on Project Reboot), which is out of scope.
+- **Does not include a running implementation.** A faithful emulator built from this spec is rejected by the real client at the signature gate; the spec defines what the emulator would need to do byte-for-byte, not the keys needed to pass the gate.
 
 ### 0.3 Authorized uses
 
 - A lab Fortnite install pointed at the emulator for interop testing and protocol conformance work.
-- Detection engineering: build the emulator, then build a probe client that tries to tell real-Epic apart from emu, to understand what *server-side* signals exist beyond "cryptographic signature verifies."
-- Private-server work on titles where the operator owns both halves (their own game, their own backend) and only needs the shape of EAC's wire protocol to port over. Not Fortnite.
+- Detection engineering: build the emulator, then build a probe client that tries to distinguish real Epic from the emulator, to understand what *server-side* signals exist beyond "cryptographic signature verifies."
+- Private-server work on titles where the operator owns both halves (game and backend) and only needs the shape of EAC's wire protocol to port over; not Fortnite.
 
-### 0.4 Dossier lineage
+### 0.4 Evidence base
 
-This spec consolidates byte-anchored findings from the following in-tree dossiers; where a claim here is not byte-pinned, it is tagged `[inf]` and sourced to the originating dossier:
+Non-byte-pinned claims are tagged `[inf]` and sourced to the originating reference:
 
 - `FORTNITE_EAC_COMPLETE.md` (master, 1858 lines, 25 sections)
 - `BAN_PIPELINE_WALKTHROUGH.md` (12-step kernel→server trace)
@@ -37,7 +34,7 @@ This spec consolidates byte-anchored findings from the following in-tree dossier
 - `pocs/eac-emu-stub/` (byte-verified `b.dll` ordinal RVAs)
 - `pocs/eac-service-emu/` (service skeleton — named objects, registry baseline, pipe server)
 - `pocs/eac-blinder-integrated/response_faker.c` (telemetry URL needles + registry policy)
-- External: `jhon2f/fortnite-ac-reversal` docs 05, 13, 15 (consulted via WebSearch; byte-overlap with in-tree corpus 100%)
+- External: `jhon2f/fortnite-ac-reversal` docs 05, 13, 15 (byte-overlap with in-tree corpus 100%)
 - External: UC thread 774464 (DANNZ/huzun1 EAC-EOS proxy) and thread 781475 (MinaMeow driver reversal) — forum evidence only, cited where cross-corroborative.
 
 ---
@@ -68,7 +65,7 @@ The real client **does not accept redirects to an off-origin host for the teleme
 
 ### A.3 TLS surface
 
-**Current state (byte-anchored):** The telemetry channel uses libcurl + Schannel (see `BAN_PIPELINE_WALKTHROUGH.md §3.1`), and `CURLOPT_PINNEDPUBLICKEY` is supported by the compiled curl. **No `sha256//...` pin strings exist in plaintext anywhere in the service EXE or in b.dll** — pin values are either obfuscated or computed at runtime. Cycle-3 live mitmproxy captured the worker's flows end-to-end when the system trust store contained the proxy CA, which is the operational proof that **the pin check is either not run, not configured, or runs against a slot that is never written** (see `TLS_PIN_HARNESS.md` and `HANDBOOK_INVENTORY_FACTSHEET` key `TLS pin status`).
+**Current state (byte-anchored):** The telemetry channel uses libcurl + Schannel (see `BAN_PIPELINE_WALKTHROUGH.md §3.1`), and `CURLOPT_PINNEDPUBLICKEY` is supported by the compiled curl. **No `sha256//...` pin strings exist in plaintext anywhere in the service EXE or in b.dll** — pin values are either obfuscated or computed at runtime. A live mitmproxy capture observed the worker's flows end-to-end when the system trust store contained the proxy CA, which is the operational proof that **the pin check is either not run, not configured, or runs against a slot that is never written** (see `TLS_PIN_HARNESS.md` and `HANDBOOK_INVENTORY_FACTSHEET` key `TLS pin status`).
 
 **What that means for an emulator:**
 - Serve the endpoints over TLS with any certificate the client's system trust store accepts (a dev CA installed as a Trusted Root is sufficient).
@@ -76,8 +73,8 @@ The real client **does not accept redirects to an off-origin host for the teleme
 - Serve HTTP/1.1. There is no HTTP/2 or HTTP/3 support observable in Schannel's negotiated profile from the service EXE; the client sends `Connection: close` or `Connection: keep-alive` depending on batch size (`[inf]` from curl defaults).
 
 **Known unknowns for TLS:**
-- Whether a future build re-enables the pin check against a slot that IS written. The pin-check call site exists in service EXE `.text`; it's just called with a NULL pin pointer today. A build that stores a real sha256 fingerprint into the slot would make MITM-with-your-own-CA fail.
-- Whether the backend observes JA3/JA4 fingerprints and flags atypical Schannel profiles. Schannel's TLS 1.2 + TLS 1.3 handshake is distinctive; a Go `net/http` or Python `aiohttp` emulator making outbound calls to its own peers would NOT be flagged, but the emulator's **ingress** has to accept Schannel clients cleanly — any curl-level TLS extension mismatch will not be user-visible but may be logged server-side for correlation (`[inf]`, no in-tree evidence).
+- Whether a future build re-enables the pin check against a slot that IS written. The pin-check call site exists in service EXE `.text`; it is called with a NULL pin pointer today. A build that stores a real sha256 fingerprint into the slot would make MITM with an operator-controlled CA fail.
+- Whether the backend observes JA3/JA4 fingerprints and flags atypical Schannel profiles. Schannel's TLS 1.2 + TLS 1.3 handshake is distinctive; a Go `net/http` or Python `aiohttp` emulator making outbound calls to its own peers would NOT be flagged, but the emulator's **ingress** has to accept Schannel clients cleanly — any curl-level TLS extension mismatch will not be client-visible but may be logged server-side for correlation (`[inf]`, no evidence in the corpus).
 
 ### A.4 Request headers (byte-anchored from service `.rdata` + pcap)
 
@@ -243,9 +240,9 @@ An emulator returning `entId: "lab-host-01"` consistently across a session will 
 
 ## §C Heartbeat accept
 
-### C.1 Does EAC have a heartbeat?
+### C.1 Heartbeat surfaces
 
-**Yes.** Two parallel heartbeat surfaces are byte-anchored:
+Two parallel heartbeat surfaces are byte-anchored:
 
 **C.1.1 Agent → service watchdog (in-driver, byte-anchored)**
 - Driver function `0x179DD3 - 0x17A5A9` (~2000 bytes, flattened) is the watchdog worker (byte-verified in UC thread 781475 by MinaMeow).
@@ -270,9 +267,9 @@ Emulator ingress rule: **any POST to endpoint #1 or #2 that includes a valid Ses
 
 ### C.3 Heartbeat ACK
 
-A real-Epic heartbeat ACK is **absent of body**; the 200 OK with `{}` is the ACK. There is no client-visible heartbeat sequence number the emulator must echo (the client doesn't parse a body here — byte evidence: no response-body-parser path leading out of the telemetry POST sites in service `.rdata`).
+A real-Epic heartbeat ACK is **absent of body**; the 200 OK with `{}` is the ACK. There is no client-visible heartbeat sequence number the emulator must echo (the client does not parse a body here — byte evidence: no response-body-parser path leading out of the telemetry POST sites in service `.rdata`).
 
-### C.4 Keepalive fallback — what if the client goes quiet legitimately?
+### C.4 Keepalive fallback
 
 Loading screens, map transitions, and game-hangs can pause the heartbeat for 30-60 seconds legitimately. Real backend grace window is `[unknown]`; emulator policy should allow **90 seconds** of silence before issuing a `HeartbeatTimeout` action (§E.1 enum value 5). This is longer than any observed real pause and still shorter than any ban-worthy quiet period.
 
@@ -313,7 +310,7 @@ Once the session key is agreed, every protected message between client and serve
 
 The output-length getter always returns `input_length + aead_overhead`. Emulator rule: `GetProtectMessageOutputLength(n)` returns `n + 12 + 16 = n + 28` for GCM-shaped assumption.
 
-### D.3 Signature chain (the ONE wall for live-server bypass)
+### D.3 Signature chain (live-server gate)
 
 Five signing points exist across the full stack (see `docs/60_eac_emulation_reality §2`):
 
@@ -322,7 +319,7 @@ Five signing points exist across the full stack (see `docs/60_eac_emulation_real
 | 1 | Launcher → EAC session token | FortniteLauncher.exe | Baked in signed launcher PE | **NO** — key is Epic's |
 | 2 | Driver SELF_CHECK (hash ‖ nonce ‖ bootCookie) | EasyAntiCheat_EOS.sys | Behind VMP unpack stub | **NO** — ECDSA-P256 key material, but Epic's backend whitelists the pubkey |
 | 3 | Agent init RSA over session state | b.dll | ECDH session-ephemeral derivation | **Partially** — agent generates ephemeral, needs server's ephemeral + Epic's signature on server ephemeral |
-| 4 | Service → Datarouter TLS | EasyAntiCheat_EOS.exe | TLS session (cert trust-anchored only; pin is dead per §A.3) | **YES on client side** (MITM with your own CA works); **NO** on server-identity side |
+| 4 | Service → Datarouter TLS | EasyAntiCheat_EOS.exe | TLS session (cert trust-anchored only; pin is dead per §A.3) | **YES on client side** (MITM with an operator CA works); **NO** on server-identity side |
 | 5 | Backend session attestation → Game Server | Epic backend | HSM | **NO** — HSM-held |
 
 **The emulator can produce its own signatures from its own keys**, but a Fortnite client that pinned Epic's keys in its shipping EXE will reject the emulator's signatures. Replacing the pinned pubkey in the shipping EXE is **the private-server patch** — explicitly out of scope per §0.
@@ -340,12 +337,12 @@ Beyond ECDH, two further server-pushed challenge surfaces exist:
 - Server asks the agent to grab a frame and return it as `REPORT_SCREENSHOT` (JPEG/AVIF).
 - Emulator shape: same as above — optional.
 
-**D.4.3 `REMOTE_MODULE_LOAD` (the big one, `docs/05 §REMOTE_MODULE_LOAD`)**
+**D.4.3 `REMOTE_MODULE_LOAD` (`docs/05 §REMOTE_MODULE_LOAD`)**
 - Server pushes a signed detection-module DLL.
 - Agent verifies RSA signature using a **baked-in Epic pubkey** (12 RSA SPKIs in driver `.rdata`), manually maps the module, calls its scan entrypoint.
 - Emulator shape: either omit this channel (serve 404 at the module CDN per §A.7) or replay a captured legitimate module (functional but scanner-coverage frozen).
 
-### D.5 TPM-based challenge (the far wall)
+### D.5 TPM-based challenge
 
 The service process does TPM AIK provisioning on install (byte-anchored at svc file offsets around `0xBC828`–`0xBD014`, TPM strings in `.rdata`). The flow:
 
@@ -358,7 +355,7 @@ The service process does TPM AIK provisioning on install (byte-anchored at svc f
 - Request flow: emit a "please attest" message to the client.
 - Client response: a TPM-signed quote over current PCR state + nonce.
 - Verification: the TPM AIK cert chains to the host motherboard vendor's AIK CA, which chains to **Microsoft's AIK root**.
-- **Emulator can request quotes, cannot verify them**: if the emulator serves as its own AIK root (accepts whatever the client sends), the client-side provisioning succeeds and the real client is willing to send quotes. If the emulator wants to **validate** the quote, it has to trust Microsoft's AIK root — which it can trivially do, since it's a public root.
+- **Emulator can request quotes, cannot verify them**: if the emulator serves as its own AIK root (accepts whatever the client sends), the client-side provisioning succeeds and the real client is willing to send quotes. If the emulator wants to **validate** the quote, it has to trust Microsoft's AIK root — which it can do, since it is a public root.
 
 **Faithful-emulator default:** accept any quote blob the client sends, log it, respond success. Any further decision based on the quote (host-identity binding, HWID stability check) is a policy call for the operator.
 
@@ -428,7 +425,7 @@ Where `serialize()` is the SDK's internal message layout — **byte-exact framin
 
 ### E.4 Ban-decision operator policy (what the emulator returns by default)
 
-For an interop-research emulator, the default sane behavior is:
+Default behavior for an interop-research emulator:
 
 - Always return "not banned" unless the operator explicitly configures a specific client-id to receive `TemporaryBanned` or `PermanentBanned`.
 - Expose a per-session operator switch:
@@ -443,9 +440,9 @@ For an interop-research emulator, the default sane behavior is:
 
 ### E.5 Server-side correlation (the `BackendViolation` path)
 
-`BackendViolation` (Reason 7) is the server-side verdict with **no client report** — it's a statistical / ML-correlated ban. A faithful emulator cannot reproduce this behavior without implementing Epic's correlation pipeline (which is private). Emulator default: never emit Reason 7.
+`BackendViolation` (Reason 7) is the server-side verdict with **no client report** — it is a statistical / ML-correlated ban. A faithful emulator cannot reproduce this behavior without implementing Epic's correlation pipeline (which is private). Emulator default: never emit Reason 7.
 
-### E.6 Historical byte-negatives (what the current SDK slice does NOT contain)
+### E.6 Byte-negatives (not present in the current SDK slice)
 
 `BAN_PIPELINE_WALKTHROUGH §5.3` records the following byte-level negatives in the current corpus — strings a real backend may use but which are not visible in the client-side DLLs:
 
@@ -554,7 +551,7 @@ For P2P games (not Fortnite's primary mode, but used in party-join flows and par
 4. Peer B → `ReceiveMessageFromPeer(ciphertext)` — SDK's own call.
 5. Peer B → `UnprotectMessage(ciphertext)`.
 
-The emulator's role in P2P is **registering peer identities** and delivering `OnPeerAuthStatusChanged` callbacks. The actual P2P traffic doesn't flow through the backend — it flows peer-to-peer over the game's net layer. The backend is only consulted for identity attestation.
+The emulator's role in P2P is **registering peer identities** and delivering `OnPeerAuthStatusChanged` callbacks. P2P traffic does not flow through the backend — it flows peer-to-peer over the game's net layer. The backend is only consulted for identity attestation.
 
 ### F.5 AddExternalIntegrityCatalog
 
@@ -648,7 +645,7 @@ Every surface, scored by how fully recoverable it is from the client binaries al
 | Pipe protocol frame | **Historical [unverified]** | `docs/56_pipe_protocol.md` | Current channel is IOCTL on `\\.\EasyAntiCheat_EOS` (15 codes 0x22E007..0x22E06B) |
 | Live `pbrules.bin` | **Unobtainable statically** | Fetched over TLS from Epic | Replay from capture, or stub to pass local parse |
 | Live `game.bin` catalog | **Unobtainable statically** | Signed by Anti-Cheat Integrity Intermediate CA1 | Can be kept-as-is from install |
-| **Signing keys (any)** | **UNOBTAINABLE** | On Epic's HSMs | The hard wall — §D.3 |
+| **Signing keys (any)** | **UNOBTAINABLE** | On Epic's HSMs | Signature gate — §D.3 |
 | Backend correlation ML | **UNOBTAINABLE** | Runs at Epic | §E.5 BackendViolation |
 
 ---
@@ -672,17 +669,17 @@ A probe client designed to tell real vs emu apart would check these. An emulator
 
 | Header | Real-Epic | Emu-default |
 |---|---|---|
-| `Server:` | `awselb/2.0` on ALB fronts, varies on CloudFront | Your WSGI/ASGI/Node default |
+| `Server:` | `awselb/2.0` on ALB fronts, varies on CloudFront | Emulator WSGI/ASGI/Node default |
 | `X-EOS-Request-Id` | Present, UUID-shaped | Needs explicit impl |
 | `X-Amz-Cf-Pop` | Present on CloudFront paths | Absent unless emu mimics |
-| `Date:` | Server's clock | Your clock |
+| `Date:` | Server's clock | Emulator clock |
 | `Strict-Transport-Security` | `max-age=...` | Needs impl |
 
 ### I.3 Timing fingerprints
 
 | Signal | Real-Epic | Emu-default |
 |---|---|---|
-| POST #1 response latency (p50) | 30-80ms from US-East edge | Depends on your host |
+| POST #1 response latency (p50) | 30-80ms from US-East edge | Depends on emulator host |
 | POST #1 response latency (p99) | 200-400ms | Depends |
 | Module CDN GET latency (p50) | 10-40ms (CloudFront) | Depends |
 | TLS handshake time | 2-RTT typical | Depends |
@@ -791,7 +788,7 @@ Public productid (service .rdata, 32-hex):
   95e760e6a6a447c28dc50db3e78d060f
 ```
 
-### J.7 Code-signing chain (cycle-3 live)
+### J.7 Code-signing chain (live capture)
 
 ```
 Leaf:   CN = Epic Games Inc.
@@ -969,11 +966,11 @@ Install the emulator's CA as a Trusted Root. The client then reaches the emulato
 
 ## §L References
 
-### L.1 In-tree dossiers (byte source)
+### L.1 In-tree references (byte source)
 
-- `FORTNITE_EAC_COMPLETE.md` — master 1858-line dossier with 25 sections
+- `FORTNITE_EAC_COMPLETE.md` — master 1858-line reference with 25 sections
 - `BAN_PIPELINE_WALKTHROUGH.md` — 12-step kernel→cloud trace, §3 (telemetry), §4 (payloads), §5 (verdict)
-- `HANDBOOK_INVENTORY_FACTSHEET.md` — binary + endpoint union inventory (26 dossiers)
+- `HANDBOOK_INVENTORY_FACTSHEET.md` — binary + endpoint union inventory (26 files)
 - `TLS_PIN_HARNESS.md` — service.exe + Setup.exe dead-pin proof
 - `_folder_analysis_sections/08_eossdk.md` — full EOSSDK vtable export list
 
@@ -990,14 +987,14 @@ Install the emulator's CA as a Trusted Root. The client then reaches the emulato
   - Byte-anchored telemetry needles: `api.epicgames.dev`, `/sdkevents`, `/eteventstream`, `AppID=EOSSDK.AntiCheatExt.Service`, `AppID=easyanticheat`
   - Byte-anchored registry policy names: `QuoteKeyStatus`, `ErrRpt_GameState`, `ErrRpt_GameCrash`, `ErrRpt_TheiaEnum`
 
-### L.3 External corpus (consulted; byte-overlap confirmed)
+### L.3 External corpus (byte-overlap confirmed)
 
 - `jhon2f/fortnite-ac-reversal` — docs 05 (pipe protocol), 13 (emulation), 15 (protocol recreation)
 - `TempAccountNull/EasyAntiCheat_EOS` — EOS version of EAC reversed
 - UC thread 774464 (DANNZ/huzun1 EAC-EOS Proxy, Sep 2026) — Windows→Linux relay; file SHA-256 `9aaabda1da594813f9c68468e24800e18626ec5e5dbdb2c0e62c29f9bd10c118` (eac-emulator.zip, 2026-10-01)
   - Confirmed: EOS SDK exports list including `EOS_AntiCheatClient_BeginSession/EndSession/ReceiveMessageFromServer/UnprotectMessage/AddNotifyMessageToServer/AddNotifyClientIntegrityViolated`
-  - Key quote (post #4863510, hax0r1335): emulator work requires deep understanding the LLM usually hides; confirms this spec's §D.3 wall is widely-known.
-  - Key quote (post #4878528, Harry7): "we can't emulate EOS_AntiCheatClient_ReceiveMessageFromServer and EOS_AntiCheatClient_AddNotifyMessageToServer" — i.e. the private-server backend is the hard problem, exactly as §D.3 says.
+  - Key quote (post #4863510, hax0r1335): emulator work requires deep understanding the LLM usually hides; consistent with §D.3.
+  - Key quote (post #4878528, Harry7): "we can't emulate EOS_AntiCheatClient_ReceiveMessageFromServer and EOS_AntiCheatClient_AddNotifyMessageToServer" — the private-server backend is the hard problem described in §D.3.
 - UC thread 781475 (MinaMeow, Nov 2026) — full driver reversal; driver SHA-256 `0bbe6d48f45fc155f1c1d029df8de67f221b7329010164eda2dd06d7978340b9`, version 3.2.0.0
   - Confirmed: single static import `FLTMGR.SYS!FltRegisterFilter` (never called)
   - Confirmed: command interpreter 0x18C0E6-0x18FE5D flag-gated per handler
@@ -1014,21 +1011,20 @@ Install the emulator's CA as a Trusted Root. The client then reaches the emulato
 
 ---
 
-## §M Closing — what shipping this emulator actually demonstrates
+## §M Closing — emulator capabilities and limits
 
-A faithful emulator built from this spec answers every HTTP/SDK call the client makes. It mints sessions, accepts heartbeats, hands back ban verdicts, serves module CDN, relays protected messages. The game's local `EAC service running` indicator stays green. The game's local `PollStatus` returns clean. The game's local `BeginSession` returns `EOS_SUCCESS`.
+A faithful emulator built from this spec answers every HTTP/SDK call the client makes. It mints sessions, accepts heartbeats, hands back ban verdicts, serves the module CDN, and relays protected messages. The game's local `EAC service running` indicator stays green. The game's local `PollStatus` returns clean. The game's local `BeginSession` returns `EOS_SUCCESS`.
 
-And then, the first time the client tries to authenticate a session on a real Epic game server, **the signature chain gate fires** — because the emulator's P256 signature on the server-ephemeral is verified against **Epic's pinned pubkey in the Fortnite shipping EXE**, which is not the emulator's pubkey. The client is rejected at matchmaking.
+When the client authenticates a session on a real Epic game server, **the signature chain gate fires** — the emulator's P256 signature on the server-ephemeral is verified against **Epic's pinned pubkey in the Fortnite shipping EXE**, not the emulator's pubkey. The client is rejected at matchmaking.
 
-The gate is the one wall this spec does not cross. Crossing it would mean modifying the client, which is private-server territory (`docs/60_eac_emulation_reality §10`), and would also render the whole lab exercise non-faithful to the stated research scope.
+Crossing the gate requires modifying the client, which is private-server territory (`docs/60_eac_emulation_reality §10`).
 
-What this emulator **is** useful for, inside its own four walls:
-- Protocol conformance tests: does your probe correctly POST to all 5 endpoints with the expected shape?
-- Detection-engineering sanity: what does a client's `AntiCheat.Error.IntegrityViolation` POST look like when a real scanner trips? (The emulator captures it.)
+Uses within scope:
+- Protocol conformance tests: does a probe correctly POST to all 5 endpoints with the expected shape?
+- Detection engineering: what does a client's `AntiCheat.Error.IntegrityViolation` POST look like when a real scanner trips? (The emulator captures it.)
 - Private-server work on titles the operator owns end-to-end.
-- Teaching: a single doc with every endpoint, every header, every vtable VA, every enum value, every ban-action in one place.
-
+- Reference: endpoints, headers, vtable VAs, enum values, and ban actions in one place.
 
 ---
 
-**Snapshot anchor:** 2026-12-07 against driver TDS 2026-11-17 05:36:29 UTC / client signed 2026-11-26 / EOSSDK signed 2026-11-09. Any line not tagged `[inf]` is byte-pinned to that corpus.
+**Snapshot:** 2026-12-07 against driver TDS 2026-11-17 05:36:29 UTC / client signed 2026-11-26 / EOSSDK signed 2026-11-09. Any line not tagged `[inf]` is byte-pinned to that corpus.

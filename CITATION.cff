@@ -1,17 +1,18 @@
 cff-version: 1.2.0
 message: "If this reversal is cited, please use the metadata below."
-title: "fortnite-ac-reversal — EasyAntiCheat_EOS + Fortnite integrity, Nov 2026 pass"
+title: "fortnite-ac-reversal - EasyAntiCheat_EOS + Fortnite integrity, Dec 2026 pass"
 type: dataset
 version: "2026.12"
-date-released: "2026-12-08"
+date-released: "2026-12-14"
 abstract: >-
   Byte-verified reverse engineering of EasyAntiCheat_EOS as shipped with
-  Fortnite (Nov 20 2026 driver, Nov 26 2026 Fortnite client). Covers the
-  kernel driver, the manually-mapped user-mode agent, the launcher DLL,
-  the service, the EOS SDK touchpoints, rules.bin + game.bin, the telemetry
-  channel, the HWID surface, the server-side verdict pipeline, and the
-  historical bypass surface. Includes five compilable PoCs plus three
-  helper kits for emulation and blinding research.
+  Fortnite (Dec 7 2026 driver/a.dll/b.dll; Nov 23 2026 service 1.6.0).
+  Covers the kernel driver, the manually-mapped user-mode agent, the
+  launcher DLL, the service, the EOS SDK touchpoints, rules.bin + base.bin,
+  the telemetry channel, the HWID surface, the server-side verdict
+  pipeline, and the historical bypass surface. Includes compilable PoCs
+  plus helper kits for emulation and blinding research, and a vendor
+  baseline cross-check against stock EOS SDK v1.20.1.2.
 keywords:
   - easyanticheat
   - fortnite
@@ -28,7 +29,7 @@ authors:
   - name: "jhon2f"
 preferred-citation:
   type: dataset
-  title: "fortnite-ac-reversal: EasyAntiCheat_EOS + Fortnite integrity dossier, Nov 2026 build pass"
+  title: "fortnite-ac-reversal: EasyAntiCheat_EOS + Fortnite integrity dossier, Dec 2026 build pass"
   authors:
     - name: "jhon2f"
   year: 2026

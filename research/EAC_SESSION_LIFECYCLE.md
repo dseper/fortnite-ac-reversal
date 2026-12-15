@@ -1,7 +1,5 @@
 ---
 title: EAC Session Lifecycle — process state machine from launch to clean exit
-status: final
-scope: integration-layer over the 42 numbered dossiers + ~750 byte-verified supplementals
 pin: EAC-EOS, Nov 2026 (Fortnite)
 evidence_tiers: [byte] / [emu] / [dyn] / [inf] / [ext] / [observed]
 last_updated: 2026-12-07
@@ -434,7 +432,7 @@ has `SeCreateGlobalPrivilege` by virtue of LocalSystem.
 - svc → launcher: `Global\EasyAntiCheat_EOSBin` set-signaled when section is
   mapped + image at `+0x1C` is valid.
 
-### Pipe readers — what svc actually processes
+### Pipe readers — what svc processes
 `source_mds/SVC_PIPE_READERS_DEEP.md` catalogues 6 confirmed pipe-reader
 functions in svc that call `ReadFile` on IAT slot `0x4cc0f4`:
 - `0x4329c0` (104 insns, 1 RF site)
@@ -486,7 +484,7 @@ The game process is now running; it has not yet touched EAC APIs.
 
 ### APIs called
 
-1. **Game's own CRT init + UE5 init** — not EAC's business.
+1. **Game's own CRT init + UE5 init** — outside EAC scope.
 2. **`LoadLibraryW("EOSSDK-Win64-Shipping.dll")`** — game dlopens the EOS SDK.
    The EOSSDK itself is a 47,839,632-byte DLL at ImageBase `0x180000000`.
 3. **`GetProcAddress`** for a handful of EOS platform exports:
@@ -1255,10 +1253,10 @@ Writer / reader map (from `BAN_PIPELINE_WALKTHROUGH.md` §6 + sources):
 
 ---
 
-## §N — Ban-check flow (where does EAC ACTUALLY ask?)
+## §N — Ban-check flow (when EAC queries ban state)
 
-This section answers the question "when does EAC check if this account/HWID
-is banned?" Reference: `BAN_PIPELINE_WALKTHROUGH.md` §§5-7, extended.
+When EAC checks whether an account/HWID is banned. Extends
+`BAN_PIPELINE_WALKTHROUGH.md` §§5-7.
 
 ### N.1 There is no `isBanned()` client-side API
 
@@ -1368,8 +1366,8 @@ EAC asks the server "is this cheating?" every event. EAC asks the server
 first explicit client-side check for a prior ban is the response to the
 client's own `BeginSession` / the server's `RegisterClient`.
 
-See `BAN_PIPELINE_WALKTHROUGH.md` for the vertical trace that fills in the
-detection half; this section fills in the delivery half.
+`BAN_PIPELINE_WALKTHROUGH.md` covers the vertical trace and the detection
+half; this section covers the delivery half.
 
 ---
 
@@ -1417,7 +1415,7 @@ Columns: from-state. Rows: to-state. Cell: edge trigger or N/A.
 
 Diagonal is `—` (same-state is not a transition).
 
-Red-labeled failure forks:
+Failure forks:
 - `§B → §A`: any of 62 `error_*` keys fires → launcher prints status + exits.
 - `§C → §A`: svc init fails at `0x424350` (`test al, al` at `0x42b720` jumps
   to `0x42b86b` bail path) → svc exits without calling `Run()`.
@@ -1436,9 +1434,8 @@ Red-labeled failure forks:
 
 ## §Q — Gaps / open work
 
-Enumerated against the byte-anchored substrate. Each gap names what is
-missing, the dossier where it belongs, and the dynamic step that would
-close it.
+Each gap names what is missing, the dossier where it belongs, and the
+dynamic step that would close it.
 
 1. **Pipe name** — svc creates named pipe(s) consumed by the 6 reader
    functions, but the pipe name is not byte-pinned (not in svc .rdata). ETW
@@ -1495,7 +1492,7 @@ close it.
 11. **TLS pinning pinset** — `TLS_PIN_HARNESS.md` proves service.exe and
     Setup.exe are dead-pin (the pin pointer is always NULL). b.dll has
     zero `sha256//` strings. But b.dll uses WinHTTP/WinINET under the hood
-    in some paths (pass-5 mitmproxy capture established the worker flow).
+    in some paths (mitmproxy capture established the worker flow).
     The exact TLS trust decision path in b.dll is not byte-anchored.
     `[byte: negative on sha256//]` `[gap on b.dll TLS decision]`
 
@@ -1520,7 +1517,7 @@ close it.
 
 ## §R — Cross-references
 
-| If you want … | Open … |
+| Topic | Document |
 |---|---|
 | Vertical trace: kernel scan → user-visible error | `BAN_PIPELINE_WALKTHROUGH.md` |
 | Master component dossier (all 25 sections) | `FORTNITE_EAC_COMPLETE.md` |
@@ -1539,7 +1536,7 @@ close it.
 | Game-side IPC (meta2) | `source_mds/META2_GAME_SIDE_IPC_DOSSIER.md` |
 | Launcher pipeline | `source_mds/36_launcher_and_easy_services.md` |
 | Launcher log timeline (live) | `source_mds/LIVE_LAUNCHER_LOG_SESSION_TIMELINE.md` |
-| Launcher log catalog (cycle 1) | `source_mds/ANTICHEATLAUNCHER_LOG_CATALOG.md` |
+| Launcher log catalog | `source_mds/ANTICHEATLAUNCHER_LOG_CATALOG.md` |
 | Launcher strings + 62 error keys | `source_mds/48_launcher_strings_and_errors.md` |
 | Telemetry channel | `source_mds/39_telemetry_channel.md` |
 | Telemetry endpoints | `source_mds/SVC_TELEMETRY_ENDPOINTS.md` |
@@ -1708,6 +1705,5 @@ All 55 `EOS_AntiCheat*` export VAs (`0x180e74c00..0x180e76360`) per
 
 ---
 
-*End of document. Byte-anchors verified as of 2026-12-07. For dynamic
-observations beyond the §Q gap list, see the `LIVE_SESSION_*` family in
-`source_mds/` or run a fresh sweep.*
+*Byte-anchors verified as of 2026-12-07. Dynamic observations beyond the §Q
+gap list: see the `LIVE_SESSION_*` family in `source_mds/`.*

@@ -1,34 +1,26 @@
 ---
 title: EOS SDK v1.20.1.2 (CL 61032899) — Vendor Baseline Cross-Check
 layer: usermode
-status: final
 captured: 2026-12-14
 source: >
   EOS-SDK-61032899-Release-v1.20.1.2.zip (552,859,987 B, 987 entries),
   downloaded from the Easy Anti-Cheat site. Stock SDK release built
   2026-11-18; version string `1.20.1.2-61032899@Public`.
-evidence_tags:
-  "[hdr]":  vendor header text shipped in the zip (SDK/Include/*.h)
-  "[dll]":  stock SDK shipping DLL (SDK/Bin/EOSSDK-Win64-Shipping.dll, 19,926,968 B, PE walk / disasm)
-  "[tool]": output of an Epic tool shipped in the zip (AntiCheatTools 2.4.2)
-  "[pdb]":  public symbol file shipped in the zip (SDK/Symbols/Win64/)
-  "[pkg]":  file metadata inside the zip (size, SHA-256, RSDS, strings)
 ---
 
 # EOS SDK v1.20.1.2 (CL 61032899) — Vendor Baseline Cross-Check
 
-This dossier records what the vendor SDK release from the Easy Anti-Cheat
-site confirms, corrects, or adds relative to the Fortnite pins in this
-repo. It is the stock/public baseline, not a Fortnite build: the zip is
-CL 61032899 (2026-11-18), the repo's Fortnite pin is
-`++Fortnite+Release-44.00-CL-61084164` (binaries Nov 17-26, 2026).
+Stock EOS SDK v1.20.1.2 baseline cross-checked against the Fortnite pins.
+The zip is CL 61032899 (2026-11-18); the Fortnite pin is
+`++Fortnite+Release-44.00-CL-61084164` (binaries Nov 17-26, 2026). This
+is the stock/public baseline, not a Fortnite build.
 
 Tags used below: `[hdr]` vendor header, `[dll]` stock SDK DLL bytes,
 `[tool]` Epic tool output, `[pdb]` symbol file, `[pkg]` package metadata.
-This dossier does not override any Fortnite byte-verified claim; it
-annotates the vendor-side `[inf]` rows in
-`EAC_EOS_SDK_INTEGRATION.md` and the reconstructed catalogue sections in
-`docs/57` / `docs/62` / `EAC_SERVER_PROTOCOL.md`.
+It annotates the vendor-side `[inf]` rows in `EAC_EOS_SDK_INTEGRATION.md`
+and the reconstructed catalogue sections in `docs/57` / `docs/62` /
+`EAC_SERVER_PROTOCOL.md`; Fortnite byte-verified claims remain
+authoritative.
 
 ---
 
@@ -64,7 +56,7 @@ AntiCheatServer 28, Connect 28, Platform 42, Sanctions 5, Sessions 33
 
 ## §2 — Corrections to `EAC_EOS_SDK_INTEGRATION.md`
 
-| Item | Repo said | Vendor SDK v1.20.1.2 | Verdict |
+| Item | Recorded Fortnite value | Vendor SDK v1.20.1.2 | Verdict |
 |-|-|-|-|
 | Server-mode platform flag | `Flags \|= EOS_PF_IS_SERVER` (§B.2) | **No such macro.** `EOS_Platform_Options::bIsServer` (`EOS_Bool`); flags are only overlay/editor bits (0x1..0x100, `EOS_PLATFORM_OPTIONS_API_LATEST 15`) `[hdr]` | **CORRECTED** |
 | Numeric `EOS_AntiCheat_*` codes | 12000..12009 doc-inferred; 12004↔12005 shifted between 1.15/1.16 (§1 #9, §A.4) | Pinned in `eos_result.h` `[hdr]`: 12000..12011 exact (table §3) | **PINNED** |
@@ -120,7 +112,7 @@ The enum order matches the `.rdata` string order listed in
 | 14 | `VirtualMachineNotAllowed` | running inside a disallowed VM |
 | 15 | `ForbiddenSystemConfiguration` | forbidden OS configuration |
 
-Nothing above 15 exists. The deleted "18 = No violation" claim stays dead.
+Nothing above 15 exists; value 18 is not defined and there is no "No violation" sentinel.
 
 ---
 
@@ -239,8 +231,6 @@ the backend verdict pipeline in `docs/40`.
 
 ## §10 — Server gameplay telemetry schema (`eos_anticheatcommon_types.h`) `[hdr]`
 
-None of these field names appear elsewhere in the repo.
-
 - `LogGameRoundStartOptions` (v2): SessionIdentifier, LevelName, ModeName, RoundTimeSeconds, CompetitionType.
 - `LogPlayerSpawnOptions` / `LogPlayerDespawnOptions` / `LogPlayerReviveOptions`: TeamId, CharacterId / handles.
 - `LogPlayerTickOptions` (v3): PlayerHandle, PlayerPosition (Vec3f*), PlayerViewRotation (Quat*), bIsPlayerViewZoomed, PlayerHealth (float), PlayerMovementState, `PlayerViewPosition` (Vec3f*).
@@ -287,15 +277,15 @@ Package `.version` = `91700405e3c51ec654fa3bd7db6fd57427ef0d21`. Files:
   StarForce, VMProtect, SteamDRM, AppSign, Theia, Generic).
 - Strings in the tool include both real CA templates
   `Anti-Cheat Integrity Intermediate CA1` and `Anti-Cheat Integrity CA1`
-  (the `CA11` / `CA10` printable runs are the DER tag-byte adjacency the
-  repo already flagged in `docs/62` §7.2) — independent corroboration
-  from a non-Fortnite Epic binary.
+  (the `CA11` / `CA10` printable runs are the DER tag-byte adjacency
+  noted in `docs/62` §7.2) — independent corroboration from a
+  non-Fortnite Epic binary.
 - Tool error-code strings: `CertificateExpired`, `CertificateCNMismatch -
   check ProductId`, `CertificateRevoked`, `CertificateRLInvalid`,
   `CertificateRLExpired`, `CatalogueFileVersionUnsupported`,
   `MbedTlsKeyVersionError`, ... (MbedTLS statically linked).
 
-### §11.2 `integritytool list` on the repo's own `corpus/binaries/eac_config/base.bin` `[tool]`
+### §11.2 `integritytool list` on `corpus/binaries/eac_config/base.bin` `[tool]`
 
 ```
 Anti-Cheat Integrity Tool v3.0.1 Copyright (C) Epic Games, Inc.
@@ -307,11 +297,9 @@ Anti-Cheat Integrity Tool v3.0.1 Copyright (C) Epic Games, Inc.
   parses the catalogue directly. (Paths and hashes are not plaintext in
   the file — the 162 paths contain no readable `FortniteGame/...`
   strings and no zlib/gzip magic; decoding lives in the vendor tool.)
-- That **refutes** the old note in `EAC_SERVER_PROTOCOL.md` §4.5 that
-  `base.bin` is a sealed pbrules bundle whose content can only be
-  decrypted inside `b.dll` with a TPM/NCrypt key: it is the **integrity
-  hash catalogue** (`EAC\0` + u32 version 5 at offset 0), and the vendor
-  tool reads it without any key.
+- `base.bin` is the **integrity hash catalogue** (`EAC\0` + u32 version 5
+  at offset 0), not a sealed pbrules bundle; decoding does not require a
+  TPM/NCrypt key or any secret.
 - Manifest (162 paths) saved at `corpus/binaries/eac_config/base.bin.manifest.txt`.
   Totals: 151 dll, 9 exe, 3 bin, 1 dat, 1 no-ext.
   Top dirs: `FortniteGame/Binaries/Win64` 68, `Engine/Binaries/Win64` 59,
@@ -330,8 +318,7 @@ Anti-Cheat Integrity Tool v3.0.1 Copyright (C) Epic Games, Inc.
   `Anti-cheat client configuration: Version: 1; Maximum amount of active
   client instances: 1; Crash reporter name: N/A; Game binary anti tamper
   solution: None`.
-- This closes the `STATUS.md` F rows for the catalogue layout and the
-  `base.cer` open question: `base.cer` (subject `CN=prod-fn`, issuer
+- `base.cer` (subject `CN=prod-fn`, issuer
   `Anti-Cheat Integrity Intermediate CA1`) is the catalogue signing cert
   ("Check that %s is a certificate issued from your game's hash catalogue
   CA"). `game.bin` is the same catalogue type, renamed per title; the
@@ -361,7 +348,7 @@ Anti-Cheat Integrity Tool v3.0.1 Copyright (C) Epic Games, Inc.
 - `dist/EasyAntiCheat/Settings.json` is the generic template ("Example
   Game", placeholder ids) — no `allow_null_client` key in the template.
 
-### §11.4 `dist/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe` — same binary as the repo's service anchor `[pkg]`
+### §11.4 `dist/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe` — same binary as the pinned Fortnite service EXE `[pkg]`
 
 - 1,041,336 B (PE32 i386); SHA-256
   `0BBE6D48F45FC155F1C1D029DF8DE67F221B7329010164EDA2DD06D7978340B9`.
@@ -374,11 +361,11 @@ Anti-Cheat Integrity Tool v3.0.1 Copyright (C) Epic Games, Inc.
 
 ### §11.5 `Localization/en_us.cfg` delta `[pkg]`
 
-Repo Fortnite copy: 10,942 B. Package copy: 11,260 B.
+Fortnite copy: 10,942 B. Package copy: 11,260 B.
 Sections in the package file: `bugreport` 11, `game_error` 18,
 `launcher` 18, `launcher_error` 96, `setup_error` 7, `windows_fonts` 0.
 
-Keys present in the package file and absent from `docs/48` +
+Keys present in the package file and absent from `docs/48` and
 `08_eossdk.md`:
 
 | Key | String |
@@ -394,11 +381,10 @@ Keys present in the package file and absent from `docs/48` +
 | `success_initialized` | Easy Anti-Cheat successfully initialized |
 | `success_loaded` | Easy Anti-Cheat successfully loaded in-game |
 
-`game_error`: package adds `error_missing_secure_core_feature_list = "{0} are required to play."`
-(repo tables list only the singular form); `error_virtual` reads "Cannot
-run under Virtual Machine." with a trailing period.
+`game_error`: package adds `error_missing_secure_core_feature_list = "{0} are required to play."`;
+`error_virtual` reads "Cannot run under Virtual Machine." with a trailing period.
 
-`setup_error` (7 keys, not documented in the repo):
+`setup_error` (7 keys):
 `error_encrypted`, `error_not_installed`, `error_registry`,
 `error_rights`, `error_service`, `error_service_ex`, `error_system`.
 
@@ -413,9 +399,8 @@ run under Virtual Machine." with a trailing period.
 | 0x80 | uint32 LE changelist `61032899` (`0x03A349C3`, equals the zip's CL) |
 | 0x84 | 32 zero bytes to 0xa4 |
 
-The repo previously recorded only the section's existence and size for
-Fortnite's EOSSDK. Same 0xa4 size here; Fortnite's copy was not
-re-dumped in this pass.
+For Fortnite's EOSSDK, only the section's existence and size (0xa4) are
+recorded; its bytes were not re-dumped. The stock section is also 0xa4 B.
 
 ---
 
@@ -469,11 +454,11 @@ in the zip and turns the `[inf]` flow steps in `EAC_EOS_SDK_INTEGRATION.md`
 
 ---
 
-## §15 — What this does NOT change
+## §15 — What remains unchanged
 
-- No Fortnite byte-verified claim is contradicted: driver / `a.dll` /
+- Fortnite byte-verified claims are unchanged: driver / `a.dll` /
   `b.dll` / service / EOSSDK anchors, IOCTL tables, export RVAs, hash
-  dispatch constants, PoCs, ban pipeline, HWID docs stay as pinned.
+  dispatch constants, PoCs, ban pipeline, and HWID docs stay as pinned.
 - The stock DLL is not a substitute for Fortnite's EOSSDK for export-level
   work (685 vs 1,086 exports); only the 55 AC exports and the slot
   mapping are identical.

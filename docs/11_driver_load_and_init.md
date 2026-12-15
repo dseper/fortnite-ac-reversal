@@ -1,7 +1,6 @@
 ---
 title: Driver Load and Initialization
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Driver Load and Initialization
@@ -52,9 +51,8 @@ label when discussing legacy builds.
    every memory API) is resolved at runtime via **custom Murmur fmix64
    hash dispatch** against the exported name of `ntoskrnl` — **1,176
    dispatch sites**, constant `0xFF51AFD7ED558CCD` (`ARCHITECTURAL_FACTS.md`
-   §1). Earlier drafts of this document described this as
-   `MmGetSystemRoutineAddress` lookups — **that was wrong**; the actual
-   mechanism is per-hash dispatch, not a name-table API call. **[byte]**
+   §1). Resolution is per-hash dispatch, not `MmGetSystemRoutineAddress`
+   name-table lookups. **[byte]**
 2. Record a build identifier + load timestamp into a global structure (used
    later in report blobs).
 3. Query the environment: VBS / HVCI state, test-signing boot flag, kernel
@@ -68,9 +66,8 @@ label when discussing legacy builds.
    [`./21_ioctl_surface.md`](./21_ioctl_surface.md)). `svc`
    (`EasyAntiCheat_EOS.exe`) is the only intended caller.
 5. Register the dispatch routines: `IRP_MJ_CREATE`, `IRP_MJ_CLOSE`,
-   `IRP_MJ_DEVICE_CONTROL`. In addition — and this was missing from
-   earlier drafts — the driver registers itself as a **minifilter** via
-   `FltRegisterFilter`, filtering `FileInformationClass`
+   `IRP_MJ_DEVICE_CONTROL`. In addition, the driver registers itself as a
+   **minifilter** via `FltRegisterFilter`, filtering `FileInformationClass`
    `{10, 11, 65, 72}` with an 8 MiB section-sync cap and a 41-entry
    extension table (`ARCHITECTURAL_FACTS.md` §10;
    `EAC_MASTER_DOSSIER.md` §introduction). **[byte]**
@@ -108,25 +105,21 @@ Explicit unload is only allowed when the launcher signals a clean shutdown
 (ref-counted session). The driver's `DriverUnload` tears down callbacks in
 reverse order, cancels the scan worker, and flushes any pending report
 blob to the user-mode runtime via the shared section. If the launcher dies
-without signalling, the driver stays resident until reboot — this is
-intentional and is one of the "driver can't be stopped mid-session" story.
+without signalling, the driver stays resident until reboot — intentional;
+the driver cannot be stopped mid-session.
 
-## Expansion (deep pass 2026-12-05) — DriverEntry resolution sequence
+## DriverEntry resolution sequence
 
-Step 1 of the `DriverEntry` flow above says "every other kernel API
-is resolved at runtime via custom Murmur fmix64 hash dispatch." The
-full byte-anchored catalog of all **1,176 fmix64 M1-literal sites**
+The full byte-anchored catalog of all **1,176 fmix64 M1-literal sites**
 in the driver `.text` — with the custom hash kernel reversed
 (`eac_hash(x)` C-pseudocode, 3-way deviation from canonical
 MurmurHash3 fmix64), and representative per-site salt key tables —
-now lives in its own doc:
-[`./24_murmur_fmix64_dispatch_catalog.md`](./24_murmur_fmix64_dispatch_catalog.md).
+is in [`./24_murmur_fmix64_dispatch_catalog.md`](./24_murmur_fmix64_dispatch_catalog.md).
 
-Key correction propagated from that catalog: the 64-bit constants
-loaded two instructions before the M1 immediate at each site are
-**per-site salts**, NOT pre-computed hashes of any API/driver name.
-Prior ~51.3M-attempt pre-image brute-force (name + VA + RVA +
-numeric wordlists) returned zero hits for exactly this reason.
+The 64-bit constants loaded two instructions before the M1 immediate at
+each site are **per-site salts**, not pre-computed hashes of any
+API/driver name. A ~51.3M-attempt pre-image brute-force (name + VA + RVA +
+numeric wordlists) returned zero hits for that reason.
 
 The dispatcher prologue `0x1400877c5` for `IRP_MJ_DEVICE_CONTROL`
 is one of the 1,176 sites — it hashes `(DeviceObject, Irp)` via
@@ -168,9 +161,7 @@ for the per-handler walk.
   `IoCreateSymbolicLink`, `MmGetSystemRoutineAddress`.
   <https://learn.microsoft.com/windows-hardware/drivers/>
 - UnknownCheats — EAC "load order and self-check" discussion threads
-  (see partner [`./45_references_and_sources.md`](./45_references_and_sources.md)
-  for the index; specific titles not re-cited here to avoid
-  unverifiable attribution).
+  (index in [`./45_references_and_sources.md`](./45_references_and_sources.md)).
 - vmcall, "CVEAC-2020: Bypassing EasyAntiCheat integrity checks"
   (secret.club, 2020-04-08) — most-relevant public EAC-specific
   ObCallback + integrity-check write-up:

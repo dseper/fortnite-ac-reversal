@@ -1,7 +1,6 @@
 ---
 title: Driver Signature and Cert Chain
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Driver Signature and Cert Chain
@@ -18,7 +17,7 @@ the same machine to populate the kernel-module integrity cache.
 
 The two-trust-roots story is byte-verified in `ARCHITECTURAL_FACTS.md`
 §9 and is load-bearing for understanding the module-update path
-(see partner [`./36_launcher_and_easy_services.md`](./36_launcher_and_easy_services.md)).
+(see [`./36_launcher_and_easy_services.md`](./36_launcher_and_easy_services.md)).
 
 ## Internals
 
@@ -43,7 +42,7 @@ Additional attributes of the signed images:
 - WHQL / attestation-signed by Microsoft (required for modern Windows
   10 and all Windows 11 kernel loads).
 - Timestamp countersignature present so revocation of the signer cert
-  at some future date doesn't instantly invalidate historical loads
+  at some future date does not instantly invalidate historical loads
   (within trust-list policy).
 - `/INTEGRITYCHECK` link flag so that CI verifies the image on every
   map, not only at load.
@@ -62,27 +61,27 @@ Authenticode blob, not operational URIs (`ARCHITECTURAL_FACTS.md`
 
 ### Private PKI: Anti-Cheat Integrity Intermediate CA1 **[byte]**
 
-> **CA11 correction (2026-12-05 audit):** every "CA11" below is a
-> byte-scan rendering artifact. The actual ASN.1-encoded CN in the
-> embedded intermediate cert is `Anti-Cheat Integrity Intermediate
-> CA1`; the byte immediately after that CN is `0x31` (a length/set
-> marker for the next ASN.1 field), which some ASCII-dumping tools
-> render as a trailing `1`. The canonical name of the intermediate
-> is **CA1**, not **CA11**. The root CN is similarly `Anti-Cheat
-> Integrity CA` (exact form pending byte-anchor against current
-> corpus). References below that say "CA11" are quoting what the
-> upstream corpus analysis rendered — the underlying bytes decode to
+> **Naming note: CA1 vs CA11.** Every "CA11" below is a byte-scan
+> rendering artifact. The ASN.1-encoded CN in the embedded intermediate
+> cert is `Anti-Cheat Integrity Intermediate CA1`; the byte immediately
+> after that CN is `0x31` (a length/set marker for the next ASN.1
+> field), which some ASCII-dumping tools render as a trailing `1`. The
+> canonical name of the intermediate is **CA1**, not **CA11**. The root
+> CN is similarly `Anti-Cheat Integrity CA` (exact form pending
+> byte-anchor against current corpus). References below that say "CA11"
+> quote the upstream corpus rendering; the underlying bytes decode to
 > CA1.
 
 The build additionally ships a **second, private** two-tier PKI whose
 root is referenced across the upstream corpus as the *"Anti-Cheat
 Integrity CA11"* chain (actual CN: `Anti-Cheat Integrity CA` — see
-correction banner above). Details below are from `ARCHITECTURAL_FACTS.md` §9,
+naming note above). Details below are from `ARCHITECTURAL_FACTS.md` §9,
 `EAC_FINAL_DOSSIER.md` §certificate-validation, and
 `EAC_MASTER_DOSSIER.md` §13 ("EAC Private PKI — Anti-Cheat Integrity
 CA11"):
 
-- **Root:** "Anti-Cheat Integrity CA11" — offline / semi-offline.
+- **Root:** "Anti-Cheat Integrity CA11" (actual CN `Anti-Cheat Integrity
+  CA`) — offline / semi-offline.
   The scanner does **not** carry the root as a full certificate — it
   carries an **SPKI SHA-256 hash pin** of the root constant in-binary.
 - **DigiCert pinned thumbprint (public Authenticode side, same build):**
@@ -107,7 +106,7 @@ CA11"):
   pass a revoked chain.
 - The embedded launcher certificate is additionally pinned
   (`embedded_launcher_cert.der`, `epic_games_cert.der` in the
-  corpus); partner [`./36_launcher_and_easy_services.md`](./36_launcher_and_easy_services.md)
+  corpus); [`./36_launcher_and_easy_services.md`](./36_launcher_and_easy_services.md)
   covers how the launcher uses it.
 
 This is why the kernel-module-integrity story in
@@ -138,7 +137,7 @@ Even though the OS already validated the driver, EAC independently:
 - Stores the resulting self-posture in the report blob.
 
 A cheat that has silently patched `ci.dll` to pass invalid images will
-still fail EAC's internal recompute — because EAC doesn't trust `ci.dll`
+still fail EAC's internal recompute — because EAC does not trust `ci.dll`
 for this specific purpose.
 
 ### Other drivers' signature posture
@@ -160,14 +159,14 @@ That record is the input to
 ### Revocation posture
 
 EAC maintains a server-sourced list of known-vulnerable signed drivers
-(the BYOVD list — contains Zemana, iQVW, and the other usual suspects).
+(the BYOVD list — contains Zemana, iQVW, and other known-vulnerable drivers).
 The list can be refreshed by the service at session start. A driver on
 the list being present in `PsLoadedModuleList` is an immediate strong
 signal; being loaded during the session is stronger still.
 
 The BYOVD list substantially overlaps Microsoft's "vulnerable driver
 blocklist" shipped with Windows 11 — EAC's list is a superset, including
-drivers whose vulnerabilities haven't been formally CVE'd but are
+drivers whose vulnerabilities have no formal CVE but are
 field-known.
 
 ## Detection Vectors
@@ -208,4 +207,4 @@ field-known.
   <https://learn.microsoft.com/windows/security/threat-protection/windows-defender-application-control/microsoft-recommended-driver-block-rules>
 - `loldrivers.io` — community-maintained vulnerable-driver index.
 - UnknownCheats — BYOVD-pathway threads
-  (indexed partner-side at [`./45_references_and_sources.md`](./45_references_and_sources.md)).
+  (indexed at [`./45_references_and_sources.md`](./45_references_and_sources.md)).

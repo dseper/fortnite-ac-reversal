@@ -5,12 +5,11 @@ the real EAC-EOS stack, or blind the real one from inside the kernel. Plus
 three helper kits — a named-object decrypt, a hash-dispatch call-site
 enumerator, and the TLS pin static-xref harness.
 
-### Sample-pin reconciliation (updated 2026-12-09 — Dec 2026 drop added)
+### Sample-pin reconciliation (Dec 2026 drop)
 
-The dates on the pinned samples come from three different sources and
-earlier drafts of this doc mixed them silently. Explicit mapping:
+Pinned sample timestamps and source mapping:
 
-| Sample | PE `TimeDateStamp` (authoritative) — current Dec pin | PE `TimeDateStamp` — prior Nov pin (SUPERSEDED) | Source used in PoC |
+| Sample | PE `TimeDateStamp` (authoritative) — Dec 2026 pin | PE `TimeDateStamp` — Nov 17 2026 pin (SUPERSEDED) | Source used in PoC |
 |-|-|-|-|
 | `EasyAntiCheat_EOS.sys` | **2026-12-07** (driver, 46,965,920 B) | `0x6AFBE7DD` = 2026-11-17 05:36:29 UTC (46,171,808 B) | **Dec-7 2026 build is the primary pin**; Nov-17 retained for diff reference — see `docs/64_dec_2026_update_delta.md` §5 for byte-level delta |
 | `a.dll` | **2026-12-07** (37,152,184 B) | 2026-11-17 13:34:50 UTC (36,403,128 B) | Dec-7 pin; export names `a,b,c,d,e` unchanged; RVAs moved — see `docs/64` §6 |
@@ -23,13 +22,12 @@ The Dec 2026 drop ships in two PE-TDS stages: service EXE at 2026-11-23
 IOCTL range (base code `0x22E0`), named objects, pipe names, and
 EAC/BattlEye handshake all remain invariant across the drop.
 
-Prior drafts that said "Nov 20 2026 driver / b.dll / a.dll" conflated
-the file-system mtime with the PE timestamp; the PE TimeDateStamp is
-ground truth. **The current pin for every PoC below is the Dec 2026
-drop.** Offsets rotate per build; re-derive from your own sample before
-trusting any claim. The per-PoC READMEs retain the Nov-17 pin as the
-diff baseline; see STATUS.md §A for the per-row evidence tier and
-`docs/64` for the full byte-level delta.
+The PE TimeDateStamp is ground truth; the "Nov 20 2026" file-system mtime
+for driver / `b.dll` / `a.dll` is not the PE timestamp. **The current pin
+for every PoC below is the Dec 2026 drop.** Offsets rotate per build;
+re-derive from the target sample before trusting any claim. The per-PoC
+READMEs retain the Nov-17 pin as the diff baseline; see STATUS.md §A for
+the per-row evidence tier and `docs/64` for the full byte-level delta.
 
 | Dir | What | Build toolchain |
 |-|-|-|
@@ -44,8 +42,6 @@ diff baseline; see STATUS.md §A for the per-row evidence tier and
 
 ## Composition modes
 
-Three ways the pieces fit together depending on what you want:
-
 | Goal | Build chain |
 |-|-|
 | **Full emulation** — fake EAC, no real one running | `eac-service-emu` + `eac-launcher-wrapper` + `eac-emu-stub` |
@@ -54,7 +50,7 @@ Three ways the pieces fit together depending on what you want:
 
 For emulation all three emulator components must come up in order:
 service → launcher-wrapper → agent stub. For blinding,
-`eac-blinder-integrated` is the current-recommended build for Fortnite.
+`eac-blinder-integrated` is the recommended build for Fortnite.
 
 ## What `response_faker` intercepts (v0.3)
 
@@ -75,11 +71,11 @@ The active bitmask bit 6 (`0x40`) reports the response faker as installed.
 
 None of these bypass server-side session signing. See
 [`docs/60_eac_emulation_reality.md`](../docs/60_eac_emulation_reality.md) Part 2 for
-the signature-chain analysis. The emulator track lets you run Fortnite
-against a stand-in local EAC; the server will still refuse the
-handshake because `game.bin` is signed by the private CA. The blinder
-track suppresses local effects of a ban decision; the server-side
-record of the decision is not touched.
+the signature-chain analysis. The emulator track runs Fortnite against
+a stand-in local EAC; the server still refuses the handshake because
+`game.bin` is signed by the private CA. The blinder track suppresses
+local effects of a ban decision; the server-side record of the decision
+is not touched.
 
 ## Build environment
 
@@ -96,5 +92,5 @@ Offset tuning: every PoC has at least one byte-pattern or RVA constant
 that must be re-derived per EAC build. Current pins in source are the
 **Dec 2026 drop** (driver + a.dll + b.dll PE TDS 2026-12-07, service
 PE TDS 2026-11-23); the Nov 17 2026 PE-build rows are retained only as
-the diff baseline. See Sample-pin reconciliation above and
+the diff baseline. See the sample-pin reconciliation above and
 `docs/64_dec_2026_update_delta.md`.

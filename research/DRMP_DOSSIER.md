@@ -11,7 +11,7 @@ evidence_tier: [ext]  (public DNS/TLS/HTTP + local binary strings)
 
 ## Overview
 
-Hostname `drmp-public-service-prod.ol.epicgames.com` is **not** publicly resolvable — three independent recursive resolvers (local, 1.1.1.1, 8.8.8.8) each return `NXDOMAIN`, while five control Epic hosts resolve via the same path. The name's **Argo Schema-A `*-public-service-prod.ol.epicgames.com` shape** is a parse match, not a reachability claim. This dossier was tasked with settling what the DRMP acronym expands to and whether the service is relevant to the EAC research arc. The passive surface — DNS (target + 5 controls + 10 DRM-adjacent siblings), TLS, 30-path HTTP probe, binary string grep across all four EAC/EOS binaries, recursive grep of the internal CT recon corpus, and public knowledge mining — collectively support **classification `UNKNOWN`**.
+Hostname `drmp-public-service-prod.ol.epicgames.com` is **not** publicly resolvable — three independent recursive resolvers (local, 1.1.1.1, 8.8.8.8) each return `NXDOMAIN`, while five control Epic hosts resolve via the same path. The name's **Argo Schema-A `*-public-service-prod.ol.epicgames.com` shape** is a parse match, not a reachability claim. The passive surface — DNS (target + 5 controls + 10 DRM-adjacent siblings), TLS, 30-path HTTP probe, binary string grep across all four EAC/EOS binaries, recursive grep of the internal CT recon corpus, and public knowledge mining — collectively supports **classification `UNKNOWN`**.
 
 ## §1 DNS
 
@@ -37,7 +37,7 @@ Same resolver path as the target. If these resolve and the target does not, the 
 
 ### §1.2 Sibling DRM-adjacent candidates
 
-If Epic had a DRM-branded public service, these are the most likely names. All NXDOMAIN.
+Candidate DRM-branded Epic service names. All NXDOMAIN.
 
 | Host | resolves_anywhere |
 |---|---|
@@ -60,7 +60,7 @@ TLS handshake failed: `gaierror: [Errno 11001] getaddrinfo failed` — expected 
 
 ## §3 HTTP sweep
 
-All 30 probe paths failed at `getaddrinfo` (expected: §1 NXDOMAIN). No bytes left this host. Status, headers, title, and body columns are therefore not available for any path.
+All 30 probe paths failed at `getaddrinfo` (expected: §1 NXDOMAIN); no response bytes were returned. Status, headers, title, and body are therefore unavailable for every path.
 
 Paths that were attempted (and failed at DNS):
 
@@ -129,20 +129,20 @@ _Interpretation: the single `DRM` hit in the Fortnite launcher is `VK_ERROR_INVA
 
 **Classification: `UNKNOWN`**
 
-Weighing:
+Evidence:
 - DNS NXDOMAIN on 3 public resolvers while 5/5 control Epic hosts resolve via the same path — the absence is real, not a local-resolver artifact.
 - all 30 HTTP paths failed at DNS step; no body, headers, TLS cert, or SPKI is extractable.
 - DRM-adjacency siblings (drm-/rights-/license-/licensing-/ownership--public-service-prod.ol.epicgames.com, plus bare drmp variants): 0/10 resolve — Epic does not host an obvious DRM-branded public service.
 - EAC/EOS binary corpus (4 files, ~53 MiB): 0 'drmp' substring hits; whole-word 'DRM' hits = 1 (the single hit is Vulkan's 'VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT' — unrelated to Epic DRM).
 - WebSearch: no public mention of 'drmp-public-service-prod' as an Epic service; UnknownCheats index: 0 hits for both 'Epic DRMP' and 'Epic DRM API'. Epic's actual DRM-adjacent public surface is the EOS Ecom Entitlement+Ownership API (`api.epicgames.dev/epic/ecom/v{1,4}/...`), which lives under the already-distinct `entitlement-public-service-prod.ol.epicgames.com` host.
 
-### §6.1 Correction to the Pass-E premise
+### §6.1 Resolvability premise
 
-The characterization request was framed with the premise "Surfaced by Pass E as publicly resolvable." Three independent recursive resolvers (local, 1.1.1.1, 8.8.8.8) return `NXDOMAIN` for the exact name, while five control Epic hosts resolve via the same path. The premise is therefore wrong, or stale — the name is not currently a live Epic service. Treat the Pass-E entry as either a generator artifact (parse hallucination) or a since-decommissioned host, and update the Argo Schema-A inventory accordingly.
+The host is not currently a live Epic service: three independent recursive resolvers (local, 1.1.1.1, 8.8.8.8) return `NXDOMAIN` for the exact name, while five control Epic hosts resolve via the same path. The entry that surfaced the name as publicly resolvable is therefore either a generator artifact (parse hallucination) or a since-decommissioned host; the Argo Schema-A inventory should be updated accordingly.
 
-## §7 Honest gaps
+## §7 Open gaps
 
 - No authenticated probe. Even if the host were live, a service behind an Epic access-token wall would respond very differently to an unauthenticated caller.
 - Only four binaries grep'd (Fortnite launcher, EAC service EXE, EAC usermode DLL, EOSSDK). The Epic Games Launcher main EXE, the Fortnite shipping game binary, and any client-side DRM/entitlement library may still contain the string.
-- 'DRMP' could still expand to Digital Rights **Management** Platform, Digital Rights **Metadata** Platform, Data Rights **Management** Platform, or a codename unrelated to DRM entirely. The absence of a live host means we cannot cross-check against an Authorization-header error, actuator/info build tag, Swagger spec, or `/.well-known/openid-configuration` issuer field.
+- 'DRMP' could still expand to Digital Rights **Management** Platform, Digital Rights **Metadata** Platform, Data Rights **Management** Platform, or a codename unrelated to DRM entirely. Without a live host, this cannot be cross-checked against an Authorization-header error, actuator/info build tag, Swagger spec, or `/.well-known/openid-configuration` issuer field.
 - Argo CT corpus (`B_ct_new_zones.json`, 2204 hosts on `*.internal.epicgames.net`) was grep'd recursively for `drmp` (case-insensitive) — **zero matches**. The entire `recon/` directory also yields zero matches. The internal Epic footprint harvested so far contains no trace of this codename.

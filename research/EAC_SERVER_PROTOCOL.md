@@ -17,22 +17,13 @@ inputs:
   - EasyAntiCheat_EOS.exe.strings.txt (strings -a output, offset-prefixed)
   - recon/pass5/* (mitmproxy capture; 343 MiB flow file, 1620 flows, 810 Epic,
     62 unique Epic hosts)
-  - TLS_PIN_HARNESS.md             (sibling dossier, byte-level pin proof)
+  - TLS_PIN_HARNESS.md             (byte-level pin proof)
   - external_research/eac-eos-fortnite-analysis-UC/docs/05_*.md (community)
-evidence_tiers:
-  - [byte]  statically verified — actual bytes shown or VA + grep token cited
-  - [net]   observed on the wire (pass-5 mitmproxy capture, cleartext after
-            MITM-CA install)
-  - [inf]   inferred from byte evidence + a public contract; not observed
-            directly
-  - [ext]   from Epic public docs, SDK headers, or named community reversal
-            thread; cited by URL where possible
-  - [gap]   still open — not seen, not byte-anchored, not inferable
 ---
 
 # EAC Server Protocol
 
-## §0 One-line thesis
+## §0 Overview
 
 EAC-EOS speaks **three HTTPS tiers** to Epic infrastructure plus one
 **AES-GCM named-pipe IPC** inside the box. Tiers: (1) a module-fetch CDN
@@ -48,7 +39,7 @@ passes NULL; see `TLS_PIN_HARNESS.md` for the byte-level proof. The
 practical MITM barrier is **cert-chain trust + proxy routing**, not pin
 circumvention.
 
-In-match live enforcement (kick/ban) does **not** ride HTTP — it's
+In-match live enforcement (kick/ban) does **not** ride HTTP — it is
 wrapped by `EOS_AntiCheatClient_ProtectMessage` and travels over the
 game's own channel (UE replication / EOS P2P). See §3.8.
 
@@ -131,9 +122,8 @@ Negative result (same strings dump, exhaustive grep):
 - `Curl_pin_peer_pubkey` lives at svc VA `0x441c00`; the single caller
   is at `0x462875` (direct `E8` near-call, in-degree 1). The disassembly
   showing the pin-argument fetch and the single-caller graph is in
-  `TLS_PIN_HARNESS.md §3`. This dossier does not re-quote the byte slice
-  — the referenced harness is the proof-of-record; the VAs are kept here
-  only as grep tokens for a re-verifier.
+  `TLS_PIN_HARNESS.md §3`. The referenced harness is the proof-of-record;
+  the VAs are kept here as grep tokens for a re-verifier.
 - The pin pointer the caller passes is loaded from a 240-byte stack
   buffer that is `memset(0, 240)` at `0x462826`; the helper `0x481200`
   that fills the buffer writes 13 distinct offsets but not the one the
@@ -145,8 +135,8 @@ Negative result (same strings dump, exhaustive grep):
   returns zero hits, as do greps for `curl_easy`, `schannel`, and
   `Curl_pin` across the full 325 420-line strings output.
 - **Net.** No TLS pin to defeat on any path that hits Epic endpoints.
-  The practical barrier to intercepting EAC traffic (for authorized
-  research only) is cert-chain trust and proxy routing; see §5.
+  The practical barrier to intercepting EAC traffic is cert-chain trust
+  and proxy routing; see §5.
 
 ### 1.5 Which binary uses which HTTP API  `[byte]` (API) + `[inf]` (worker)
 
@@ -266,8 +256,8 @@ Second stage: the de-ciphered payload is probed at offset +12 for
 mismatch, raw deflate. The container unpacks to VMP-packed `a.dll`,
 `b.dll`, and the kernel driver blob. The disk file
 `traces/eac_cdn_module_latest.bin` is present but **not re-processed
-through the chain in this dossier** — carving that blob is outside the
-HTTP-protocol scope of this note.
+through the chain** — carving that blob is outside the HTTP-protocol
+scope.
 
 ### 2.3 Caldera RACP — Remote Anti-Cheat Protocol  `[net]` + `[inf]`
 
@@ -279,34 +269,30 @@ status=200  req_ct=(elided)  req_len=122  resp_ct=application/json;charset=utf-8
 corr=123cb0bf-d8af-49b5-9f5d-d713e48af1f6
 ```
 
-**That's the only Caldera flow captured.** No other `caldera/...` path
-was observed in 1620 flows (810 Epic). Prior drafts listed six further
-speculative `racp` / `appeal` / `review` / `quarantine` paths in the
-endpoint block; those are **removed** because they were not observed
-and no byte anchor was found. The `[inf]` surface is one path, not
-seven.
+**This is the only Caldera flow captured.** No other `caldera/...` path
+was observed in 1620 flows (810 Epic); speculative `racp` / `appeal` /
+`review` / `quarantine` paths were not observed and have no byte anchor.
+The `[inf]` surface is one path, not seven.
 
 What's known about this endpoint:
 
 - Transport: HTTPS to Cloudflare (`ecosec` sub-zone resolves to
   104.18.22.33 range). Response is JSON. `[net]`
-- Auth: the flow was Bearer-eligible (`has_auth` column in pass-5 TSV
-  shows either False or a bearer presence marker depending on tool
-  policy; check the row). The EOS-SDK OAuth mint against
+- Auth: the flow was Bearer-eligible (`has_auth` column in the pass-5 TSV
+  records either False or a bearer presence marker depending on tool
+  policy). The EOS-SDK OAuth mint against
   `/auth/v1/oauth/token` on `api.epicgames.dev` is also observed in
   pass-5 (see §2.4); whether Caldera consumes that specific Bearer
   vs a separate one from `publickey-service-live` is not pinned here —
   pass-5 did not record request headers in the derivative TSVs. `[inf]`
-- **Request body size: 122 bytes.** This is the concrete observation.
-  The §4.4 inferred schema (attestation report, ekCertChain, PCRs,
-  WBCL, hwid tuple, env) that earlier drafts spelled out would exceed
-  that size by one to two orders of magnitude — ekCertChain + PCRs +
-  WBCL alone is comfortably >1 KiB. **A 122-byte body cannot carry the
-  earlier inferred schema.** The real schema is likely a thin pointer
-  (sessionId + nonce + a signed blob reference) with the heavy
-  attestation payload travelling elsewhere (named-pipe to a
-  system-level attestation broker, or deferred until a challenge). The
-  inferred schema in §4.4 is now downgraded accordingly. `[gap]`
+- **Request body size: 122 bytes.** The §4.4 attestation schema
+  (attestation report, ekCertChain, PCRs, WBCL, hwid tuple, env) would
+  exceed that size by one to two orders of magnitude — ekCertChain + PCRs
+  + WBCL alone is comfortably >1 KiB. **A 122-byte body cannot carry that
+  schema.** The real schema is likely a thin pointer (sessionId + nonce +
+  a signed blob reference) with the heavy attestation payload travelling
+  elsewhere (named-pipe to a system-level attestation broker, or deferred
+  until a challenge). `[gap]`
 - Response body: 511 bytes, `application/json`. Not dumped in the
   derivative TSV; one re-capture with mitmproxy body logging recovers
   it. `[gap]`
@@ -351,9 +337,8 @@ grant_type=client_credentials&deployment_id=<deploymentId>
 ```
 
 **Service-identity tuple (ProductId / SandboxId / DeploymentId / ClientId
-for the AntiCheatExt service product): `[gap]`.** Earlier drafts
-asserted a specific 4-GUID tuple here; those four GUIDs were
-re-verified in the strings file and are in fact Microsoft's public
+for the AntiCheatExt service product): `[gap]`.** The four GUIDs that
+appear in the strings file are Microsoft's public
 `<ms_compatibility:supportedOS>` Windows-version identifiers inside the
 Win32 application manifest XML at:
 
@@ -369,14 +354,9 @@ line 4946  0x000f4224  <assembly xmlns="urn:schemas-microsoft-com:asm.v1" ...>
 Those are manifest boilerplate that nearly every modern Win32 EXE
 carries (declaring OS-compatibility to the Windows loader), not Epic
 service identity. The service's real EOS identity tuple is **not
-byte-anchored anywhere I grepped** in this corpus. Promotion path:
-decode the base64 in the `Authorization: Basic` header captured in
-pass-5 OAuth flows — the ClientId prefix appears before the colon.
-`[gap]`
-
-Also removed: the chain in prior §9.4 that mapped the hallucinated
-ClientId to "EOS Product … registered against EasyAntiCheat-AntiCheatExt"
-— that chain depended on the wrong anchor and is withdrawn.
+byte-anchored in this corpus**. Promotion path: decode the base64 in the
+`Authorization: Basic` header captured in pass-5 OAuth flows — the
+ClientId prefix appears before the colon. `[gap]`
 
 ### 2.5 Pass-5 host roll-up (Epic)  `[net]`
 
@@ -396,9 +376,8 @@ ip-data-service-prod.ecosec.on.epicgames.com (<10)    /region geoID
 ```
 
 The 20 `account-public-service-prod03` and 28 `launcher-public-service-prod06`
-flows come from the Epic Games Launcher UI side (user ran EGS to reach
-Fortnite), not strictly from EAC. They're in the capture, not in EAC's
-own protocol.
+flows come from the Epic Games Launcher UI side, not from EAC itself;
+they are in the capture but outside EAC's protocol.
 
 ### 2.6 Negative result — b.dll string-encrypted  `[byte]`
 
@@ -440,7 +419,7 @@ byte-anchored as a string in launcher .rdata) and ensures the
 Request shape and byte-chain transform as §2.2. No Bearer required.
 Edge filter is UA-based. Re-fetch cadence is policy-driven inside the
 VMP cache-check path — **the on-disk policy TTL is not byte-anchored
-anywhere I grepped.** `[inf]`
+in this corpus.** `[inf]`
 
 ### 3.3  EOS SDK init: config + OAuth  `[net]` + `[ext]`
 
@@ -449,9 +428,8 @@ Service calls `EOS_Platform_Create`; SDK fetches
 observed in pass-5) and mints an OAuth Bearer via
 `POST /auth/v1/oauth/token`. The 21 KB config blob contains, among
 other things, `BaseService.HttpRetryResponseCodes` and
-`RateLimiter.*` tuning — the exact JSON keys here are **not carved
-from pass-5 in this dossier**; they are referenced from UC community
-writeups. `[ext]`
+`RateLimiter.*` tuning — the exact JSON keys are **not carved from
+pass-5**; they are referenced from UC community writeups. `[ext]`
 
 ### 3.4  Driver load + IOCTL session auth  `[byte]`  (local, no net)
 
@@ -459,9 +437,9 @@ Service calls `StartService(EasyAntiCheat_EOS)`. The driver exposes
 `\Device\EasyAntiCheat_EOS` and brokers all kernel-side observation to
 the service via an IOCTL dispatch keyed by a session cookie. The IOCTL
 surface (handler count, code class, semantics coverage) is referenced
-from sibling dossiers `source_mds/21_ioctl_surface.md` and
-`source_mds/27_ioctl_handlers_full_walk.md`; this dossier does not
-re-count or re-verify them.
+from sibling docs `source_mds/21_ioctl_surface.md` and
+`source_mds/27_ioctl_handlers_full_walk.md`; they are not re-counted or
+re-verified here.
 
 ### 3.5  Session mint: DataRouter SessionStart  `[net]` + `[byte]` (event taxonomy)
 
@@ -517,29 +495,25 @@ only; a body dump is required to confirm event order and multiplicity.
 A single `POST /caldera/api/v1/launcher/racp` observed, as §2.3. The
 flow was captured cleanly in pass-5 — status 200, 122-byte request,
 511-byte response — and the bodies are inside the 343 MiB `.flow`
-file. Earlier drafts claimed "tool crashed on a file-descriptor
-exhaustion before the body could be dumped"; that framing is wrong,
-there was no such crash, the derivative TSVs simply don't carry
-bodies. The gap is in the extraction tooling, not in the capture.
+file. The derivative TSVs do not carry bodies; the capture itself is
+intact. The gap is in the extraction tooling, not in the capture.
 
 **Attested payload content: `[gap]`.** The 122-byte request body is
-inconsistent with the extensive attestation schema (ekCertChain +
-PCRs + WBCL + env list) earlier drafts inferred — that schema runs
->1 KiB on its own. Plausible shape at 122 bytes: a thin pointer
-(sessionId, nonce, maybe a product slug and a signed-blob reference),
-with any heavy attestation payload delivered through a different
-channel (named pipe to a broker, or on-demand challenge). The body
-schema is withdrawn from §4.4 and listed as the top open item in §10.
+inconsistent with an extensive attestation schema (ekCertChain + PCRs +
+WBCL + env list), which runs >1 KiB on its own. Plausible shape at 122
+bytes: a thin pointer (sessionId, nonce, maybe a product slug and a
+signed-blob reference), with any heavy attestation payload delivered
+through a different channel (named pipe to a broker, or on-demand
+challenge). The body schema is the top open item in §10.
 
-**Verdict-to-launcher-string mapping: `[gap]`.** Prior drafts said
-Caldera `verdict:"deny"` surfaces as one of 62 `launcher_error.error_*`
-keys. A re-grep of the launcher strings file
+**Verdict-to-launcher-string mapping: `[gap]`.** A grep of the launcher
+strings file
 (`fortnite_side/FortniteClient-Win64-Shipping_EAC_EOS.exe.strings.txt`)
-finds **24 unique `launcher_error.*` keys**, and none of them are the
-specific names prior drafts cited (`error_patched_boot_loader`,
-`error_kernel_modified`, `error_forbidden_driver` — zero hits). The
-24 keys that exist are launcher-local failure labels (missing binary,
-DNS resolve failed, certificate validation, create_process, etc.):
+finds **24 unique `launcher_error.*` keys**; none are
+`error_patched_boot_loader`, `error_kernel_modified`, or
+`error_forbidden_driver` (zero hits). The 24 keys are launcher-local
+failure labels (missing binary, DNS resolve failed, certificate
+validation, create_process, etc.):
 
 ```
 launcher_error.create_thread
@@ -579,12 +553,11 @@ here**. `[gap]`
 ~336 KB (see §2.1 table). All observed responses are 204 No Content.
 
 Timer value (batch cadence): **not byte-anchored as a constant** in
-the svc plaintext strings, and pass-5 derivative TSVs don't carry
-per-flow timestamps in a form I could extract here. Earlier drafts
-cited "15-30 s under normal load"; that range is a cross-dossier
-inference, not a measurement, and should be read as such. Promotion
-path: `awk` the pass-5 raw flow file for request timestamps on the
-datarouter host and compute inter-arrival distribution. `[inf]`
+the svc plaintext strings, and pass-5 derivative TSVs do not carry
+per-flow timestamps in extractable form. The "15-30 s under normal load"
+range is an inference across sources, not a measurement. Promotion path:
+`awk` the pass-5 raw flow file for request timestamps on the datarouter
+host and compute the inter-arrival distribution. `[inf]`
 
 Retry: libcurl-level retry on 429/503/504 per `BaseService.HttpRetryResponseCodes`
 in `/sdk/v1/default` — key names referenced from UC writeups, not
@@ -614,10 +587,10 @@ public SDK header):
 10 PermanentBanned
 ```
 
-The mechanism (**AES-GCM, session-derived key**) is **not re-verified
-in this dossier**; it is the public contract described in Epic's EOS
-SDK Anti-Cheat Client docs. The actual key schedule inside the EOSSDK
-binary is `[gap]` — see §10 open item 8. `[ext]`
+The mechanism (**AES-GCM, session-derived key**) is **not re-verified**;
+it is the public contract described in Epic's EOS SDK Anti-Cheat Client
+docs. The actual key schedule inside the EOSSDK binary is `[gap]` — see
+§10 open item 8. `[ext]`
 
 ### 3.9  Teardown  `[net]`
 
@@ -669,67 +642,61 @@ Canonical shape per EOS SDK contract (keys cross-checked with svc
 
 The EventName is byte-anchored (§3.5). The body fields that accompany
 it are **not byte-anchored and not observed in pass-5** (no
-IntegrityViolation fired in the capture window). Prior drafts listed
-a specific 7-field shape (DetectionId, DetectionCategory enum of 10
-values, Target, Severity, ProcessId, ModulePath, ScanContext); those
-fields were inferred from a cross-dossier detection-category table.
-Treat the body as **shape-unknown** until one is observed. `[gap]`
+IntegrityViolation fired in the capture window). A 7-field shape
+(DetectionId, DetectionCategory enum of 10 values, Target, Severity,
+ProcessId, ModulePath, ScanContext) was inferred from an external
+detection-category table, not byte-evidenced. Treat the body as
+**shape-unknown** until one is observed. `[gap]`
 
 ### 4.3 `AntiCheat.Info.DriverInitResult` body  `[byte]` (name only) + `[gap]` (fields)
 
-Same posture: EventName byte-anchored, fields not. The specific field
-names in prior drafts (`DriverVersion`, `ModuleBuildId`,
-`InitDurationMs`, `AttestationStatus/Code`, `OSBuild`, `SecureBoot`,
-`DSE`, `HVCI`, `Result`) were not evidenced byte-level. Promotion
-path: capture one SessionStart body cleanly under mitmproxy. `[gap]`
+Same posture: EventName byte-anchored, fields not. Candidate field
+names (`DriverVersion`, `ModuleBuildId`, `InitDurationMs`,
+`AttestationStatus/Code`, `OSBuild`, `SecureBoot`, `DSE`, `HVCI`,
+`Result`) are not byte-evidenced. Promotion path: capture one
+SessionStart body cleanly under mitmproxy. `[gap]`
 
 ### 4.4 Caldera RACP body  `[gap]`
 
 Request body size observed: 122 bytes. Response: 511 bytes,
 `application/json`. The content of neither is in the derivative TSVs
-and neither is quoted in this dossier.
+and neither is quoted here.
 
-**What used to be here** (an inferred ~1 KiB attestation schema with
-`attestation.{quoteKeyStatus, ekCertChain, pcrs, wbcl}` plus a full
-`hwid` tuple and `env` list) is **withdrawn**. A 122-byte request
-body cannot carry that schema. The real shape is almost certainly a
+An inferred ~1 KiB attestation schema (`attestation.{quoteKeyStatus,
+ekCertChain, pcrs, wbcl}` plus a full `hwid` tuple and `env` list) is
+excluded by the observed 122-byte request body. The likely shape is a
 thin pointer:
 
 - product slug + deployment id (~50 bytes)
 - session id or nonce (~40 bytes)
 - client version or module build id (~20 bytes)
 
-… but that breakdown is arithmetic-from-constraint, not an
+That breakdown is arithmetic from the size constraint, not an
 observation. One re-capture resolves this.
 
 ### 4.5 pbrules.bin — rule bundle shape  `[ext]`
 
-Not an HTTP payload — it ships inside the on-wire module blob (§2.2),
-sealed. UC community reversal
+`pbrules.bin` is not an HTTP payload — it ships inside the on-wire
+module blob (§2.2). UC community reversal
 (`external_research/eac-eos-fortnite-analysis-UC/docs/06_Complete_Detection_Catalog_and_Flows.md`)
 documents a 12-byte section header (`type:u32, count:u32, entrySize:u32`)
 with a type taxonomy (`0x01` module SHA256, `0x10` process name,
-`0x20` window class, `0x30` driver SHA256, etc.). That full taxonomy
-is **community-sourced, not re-verified** from the on-disk
-`binaries/eac_config/base.bin` in this dossier. The local file does
-have the `EAC\0` magic + version 5 at offset 0 (verifiable:
-`xxd -l 8 "binaries/eac_config/base.bin"`), but its content is
-sealed — decrypt happens inside b.dll against a TPM/NCrypt-unsealed
-key. `[ext]` + `[gap]`
+`0x20` window class, `0x30` driver SHA256, etc.). That taxonomy is
+**community-sourced, not re-verified** against an on-disk `pbrules.bin`;
+the rules blob is a separate artifact absent from the corpus.
+`[ext]` + `[gap]`
 
-> **CORRECTED 2026-12-14 (`[tool]`).** `binaries/eac_config/base.bin` is
-> the **integrity hash catalogue**, not a pbrules bundle and not sealed
-> against the vendor tooling: Epic's Anti-Cheat Integrity Tool v3.0.1
-> (shipped in the EAC-site SDK package, `EOS_AntiCheatTools-win32-x64-2.4.2.zip`)
-> parses it with `list` without any key/TPM material —
-> "Provided catalogue is version 5.0. 162 files in catalogue" — and
-> prints all 162 paths (manifest saved at
+> **`base.bin` is the integrity hash catalogue (`[tool]`).** It has the
+> `EAC\0` magic and version 5 at offset 0 (verifiable:
+> `xxd -l 8 "binaries/eac_config/base.bin"`). Epic's Anti-Cheat Integrity
+> Tool v3.0.1 (shipped in the EAC-site SDK package,
+> `EOS_AntiCheatTools-win32-x64-2.4.2.zip`) parses it with `list` without
+> any key/TPM/NCrypt material — "Provided catalogue is version 5.0. 162
+> files in catalogue" — and prints all 162 paths (manifest saved at
 > `corpus/binaries/eac_config/base.bin.manifest.txt`). The file's paths
-> and hashes are not plaintext (decoder lives in the tool), but no
-> secret is required. The rules-bundle taxonomy question stays open
-> because the rules blob is a separate artifact. See
-> `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11.2 and
-> `docs/62_protocol_recreation.md` Part 14.
+> and hashes are not plaintext (decoder lives in the tool), but no secret
+> is required. See `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11.2
+> and `docs/62_protocol_recreation.md` Part 14.
 
 ---
 
@@ -760,15 +727,17 @@ Full byte proof lives in `TLS_PIN_HARNESS.md`; one-line restatement:
      service start.
 3. Launch.
 
-**Open question about `base.cer`.** The file
+**`base.cer` role.** The file
 `binaries/eac_config/base.cer` is a DER X.509 certificate whose
 subject is `CN=prod-fn` and whose issuer is
 `C=US, ST=North Carolina, L=Cary, O=Epic Games, OU=Online Services,
 CN=Anti-Cheat Integrity Intermediate CA1` (serial `59FDA3F4FA49DC82`,
 valid 2023-04-17 → 2083-04-17 — reproducible with
 `openssl x509 -in base.cer -inform DER -noout -subject -issuer -serial -dates`).
-That's a **per-product leaf, almost certainly for module/code-signing
-integrity, not a TLS trust bundle**. If any code path sets
+Per `EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11.2, it is the catalogue
+signing cert ("Check that %s is a certificate issued from your game's
+hash catalogue CA"), a **per-product leaf for catalogue/module
+code-signing integrity, not a TLS trust bundle**. If any code path sets
 `CURLOPT_CAINFO` to a bundle or `CURLOPT_SSL_VERIFYPEER=0`, that would
 bypass HKLM\Root — the service EXE strings do contain `CURLOPT_*`
 format fragments (byte-grep-able) but which options are set at call
@@ -813,18 +782,17 @@ b.dll has **zero entries in its import directory** — all Win32 calls
 resolve via PEB-walk + hashed EAT lookup at runtime. The dispatch
 uses a splitmix64-family hash
 (multiplier `V = 0x94D049BB133111EB`, the well-known splitmix64
-constant). Sibling dossiers
+constant). Sibling docs
 (`source_mds/24_murmur_fmix64_dispatch_catalog.md`,
 `25_splitmix64_clustering_bdll.md`, `26_bdll_syscall_table.md`)
 catalog the SSN table and the per-site constant tuples.
 
-What's re-verifiable from this dossier alone:
+Re-verifiable locally:
 
 - `strings -a EasyAntiCheat_EOS.dll | grep -F 'curl_'` → 0 hits.
 - same for `schannel`, `sha256//`, `WinHttpOpen`.
 
-What this dossier does **not** re-verify (cross-dossier claims kept
-as `[inf]`):
+Not re-verified here (claims from other sources kept as `[inf]`):
 
 - "237 direct `0F 05` syscalls" — count method not re-executed here.
 - "multiplier reused 1973× across the image" — specific count not
@@ -832,10 +800,10 @@ as `[inf]`):
 - per-site SSN derivation `SSN = ((V·C1) ^ C2) · K ^ (V·C3) ^ C4` —
   formula and constants referenced from
   `26_bdll_syscall_table.md`; promoted to `[byte]` only when the
-  referenced dossier is re-audited.
+  referenced source is re-audited.
 
-Which network APIs does this resolve to? **Not pinned in this
-dossier.** A syscall trap that observes `0F 05` sites emitting SSNs
+Which network APIs this resolves to is **not pinned**. A syscall trap
+that observes `0F 05` sites emitting SSNs
 and maps them to Nt-counterparts of WinHTTP/WinINET entry points
 would resolve it; see §10 open item 5.
 
@@ -856,20 +824,19 @@ secp192k1 secp224k1 secp256k1
 brainpoolP256r1 brainpoolP384r1 brainpoolP512r1
 ```
 
-**ECDHE-RSA only.** Prior drafts also listed ECDHE-ECDSA variants —
-those are **not present** (a direct grep for `ECDHE-ECDSA` returns 0
-hits). The footprint — brainpool curves + the `TLS-` cipher-naming
-convention — is consistent with **mbedTLS**. There is no evidence in
-this dossier that a.dll uses this stack against any Epic HTTPS
-endpoint; the likely role is session-key / envelope work over the
-named pipe (§7), but that is an inference. `[inf]`
+**ECDHE-RSA only.** No ECDHE-ECDSA variants are present (a direct grep
+for `ECDHE-ECDSA` returns 0 hits). The footprint — brainpool curves + the
+`TLS-` cipher-naming convention — is consistent with **mbedTLS**. There
+is no evidence that a.dll uses this stack against any Epic HTTPS
+endpoint; the likely role is session-key / envelope work over the named
+pipe (§7), but that is an inference. `[inf]`
 
 ---
 
 ## §7 Named-pipe IPC (local control channel)
 
-Not strictly server protocol, but it's the control channel between
-launcher and injected agent and worth cataloging for the bypass map.
+Local control channel between launcher and injected agent (outside the
+HTTP protocol).
 
 **Pipe name pattern:** `\\.\pipe\EasyAntiCheat_<guid>` — the `EasyAntiCheat_`
 prefix is byte-anchorable in plaintext strings; the GUID suffix is
@@ -885,12 +852,11 @@ across svc.exe, b.dll, and the launcher stub **does not find a magic
 constant** in plaintext (string encryption in b.dll would hide it
 there; its absence in the plaintext EXEs is suggestive but not
 conclusive). Opcode numeric values are per-build. Treat the frame
-layout and opcode inventory as **community-sourced, not byte-pinned
-in this dossier**. `[ext]`
+layout and opcode inventory as **community-sourced, not byte-pinned**.
+`[ext]`
 
-The one claim this dossier makes with certainty: the pipe exists, uses
-a session-derived GUID in its name, and gates a bidirectional agent ↔
-launcher control channel. Beyond that, the sibling dossiers
+Confirmed: the pipe exists, uses a session-derived GUID in its name, and
+gates a bidirectional agent ↔ launcher control channel. Beyond that,
 `ADLL_NAMEDOBJ_INVENTORY.md` and the UC community doc are the
 authorities.
 
@@ -920,7 +886,7 @@ request, 511-byte JSON response, status 200. Body content not
 captured. Semantic effect of the response — proceed vs deny, and
 which launcher-side error the deny maps to — is **not pinned**
 (see §3.6 note on the 24-key `launcher_error.*` table that does not
-contain the originally-hypothesized verdict strings).
+contain the hypothesized verdict strings).
 
 ### (4) Heartbeat  `[net]` + `[inf]` (cadence)
 Batched `POST /datarouter/api/v1/public/data?...` POSTs. Pass-5
@@ -962,21 +928,20 @@ Proxy-able but body not yet captured. One clean mitmproxy pass with
 bodies on resolves the schema. Off-wire **emulation** of RACP
 requires either (a) a synthetic Caldera endpoint that returns a valid
 `verdict:"proceed"` to a modified client, or (b) a client-side patch
-that skips the pre-launch check. Both are out of scope for this
-dossier.
+that skips the pre-launch check. Both are out of scope.
 
 ### 9.4 EOS OAuth  `[net]`
 Standard OAuth `client_credentials` with a baked `(clientId,
 clientSecret)` pair in the `Authorization: Basic` header. The
-service's specific `(clientId, clientSecret)` pair is not decoded in
-this dossier — pass-5 observed the Authorization header but the
-base64 content is not quoted. The ClientId that appears before the
-`:` would resolve the identity gap at §2.4 the moment it's decoded.
+service's specific `(clientId, clientSecret)` pair is not decoded
+here — pass-5 observed the Authorization header but the base64 content
+is not quoted. The ClientId that appears before the
+`:` would resolve the identity gap at §2.4 once decoded.
 `[gap]`
 
 ### 9.5 `ProtectMessage` envelope  `[ext]`
 AES-GCM wrapping of in-session signals, keyed by a session-derived
-key. Key schedule not re-verified in this dossier; §10 open item 8.
+key. Key schedule not re-verified; §10 open item 8.
 
 ### 9.6 Named pipe  `[ext]`
 Entirely local. The session-GUID-in-name design means only the
@@ -987,14 +952,13 @@ community-sourced (§7).
 No surface. Dead code. `TLS_PIN_HARNESS.md`.
 
 ### 9.8 Kernel driver IOCTL
-Local only; no network. Sibling dossiers
+Local only; no network. Sibling docs
 (`21_ioctl_surface.md`, `27_ioctl_handlers_full_walk.md`) carry the
-handler count and semantics coverage — this dossier does not
-re-count.
+handler count and semantics coverage — not re-counted here.
 
 ---
 
-## §10 Known gaps — what a lab run would move forward
+## §10 Known gaps
 
 | # | Gap | Promotion path |
 |---|---|---|
@@ -1006,7 +970,7 @@ re-count.
 | 6 | DataRouter heartbeat cadence (15-30 s inference) | `awk` the raw pass-5 flow file for datarouter timestamps; compute inter-arrival |
 | 7 | `AntiCheat.Error.IntegrityViolation` body field set | Trigger a positive detection in a lab VM (load a blacklisted tool); mitmproxy captures body in cleartext |
 | 8 | `EOS_AntiCheatClient_ProtectMessage` AES-GCM key schedule | Frida-hook `ProtectMessage` inside EOSSDK at session mint; dump key material |
-| 9 | pbrules.bin section-type taxonomy against on-disk `base.bin` | Static parse of `binaries/eac_config/base.bin` once key is lifted from TPM/NCrypt path |
+| 9 | pbrules.bin section-type taxonomy | Obtain and statically parse a `pbrules.bin` rules blob; `base.bin` is the integrity hash catalogue and is parsed by the vendor tool without a key (§4.5) |
 | 10 | SessionEnd / teardown event name | Clean-exit capture under mitmproxy with body dump |
 | 11 | Response-header fingerprint per host (CloudFront vs Cloudflare vs direct origin) | Re-run mitmproxy with `--set view_filter='~hs'` + header logging; or just `curl -I` from the host |
 | 12 | HTTP/2 vs HTTP/1.1 ceiling for the libcurl-Schannel paths | `curl --http2 -v` probe from the box; or check if libcurl build-info string in svc .rdata contains `nghttp2` |
@@ -1016,10 +980,10 @@ re-count.
 
 ---
 
-## §11 Crosswalk — this doc ↔ other dossiers
+## §11 Crosswalk — related files
 
-- `TLS_PIN_HARNESS.md` — pin-dead proof; §1.4 and §5 of this doc
-  restate the one-line thesis only.
+- `TLS_PIN_HARNESS.md` — pin-dead proof; §1.4 and §5 restate the
+  one-line thesis only.
 - `source_mds/39_telemetry_channel.md` — overlaps on DataRouter.
 - `source_mds/40_backend_verdict_pipeline.md` — server-side half of
   the verdict path (what Epic does with what the client sends).
@@ -1043,7 +1007,7 @@ re-count.
 - `recon/pass5/*` — raw observed-flow basis for §2.1, §2.3, §2.5,
   §3.7.
 - `BAN_PIPELINE_WALKTHROUGH.md` — integration layer across the
-  numbered dossiers.
+  numbered docs.
 
 ---
 
@@ -1067,11 +1031,10 @@ re-count.
   CDN; `Service/1.5.9` and `Easy Anti-Cheat EOS Bootstrapper/2.0.0`
   for telemetry.
 - **Identity.** Service EOS identity tuple **not byte-anchored in
-  this corpus**. Four GUIDs earlier drafts named here are Microsoft
+  this corpus**. Four GUIDs present in the strings file are Microsoft
   Win32-manifest `supportedOS` boilerplate at svc offset `0x000f4224`,
   not Epic identity. Promotion: base64-decode the pass-5
   `Authorization: Basic` header.
-- **Research posture.** MITM requires HKLM\Root CA install +
-  system-proxy route. No runtime libcurl patch needed. 15 numbered
-  gaps in §10; the top three are Caldera bodies + the service EOS
-  identity tuple.
+- **Interception.** MITM requires HKLM\Root CA install + system-proxy
+  route. No runtime libcurl patch needed. 15 numbered gaps in §10; the
+  top three are Caldera bodies + the service EOS identity tuple.

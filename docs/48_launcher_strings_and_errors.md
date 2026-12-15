@@ -1,7 +1,6 @@
 ---
 title: Launcher Strings and Error Catalog
 layer: usermode
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -17,8 +16,7 @@ all 62 keys, maps each to the refusal condition and the detection
 vector it hints at, and ties them back to the relevant numbered
 docs.
 
-A launch refusal is **not a ban** — it carries no account mark.
-Confusing the two is a common taxonomy error in public writeups
+A launch refusal is **not a ban** — it carries no account mark
 (see [`./41_ban_taxonomy.md`](./41_ban_taxonomy.md) §Launcher-side
 refusal).
 
@@ -68,7 +66,7 @@ Grouped by refusal category:
 | Key | Refusal condition |
 |---|---|
 | `error_game_binary_is_directory` | The configured path points to a directory, not a file |
-| `error_game_binary_not_found` | The configured binary doesn't exist |
+| `error_game_binary_not_found` | The configured binary does not exist |
 | `error_game_binary_not_found_wine` | Same on Wine/Proton (separate path for different error dialog) |
 | `error_unknown_game` | `AppId` not recognized |
 | `error_bad_exe_format` | PE header invalid |
@@ -94,7 +92,7 @@ Grouped by refusal category:
 |---|---|
 | `error_already_running` | Another instance of the launcher is running (semaphore `EasyAntiCheatLauncherSemaphore`) |
 | `error_another_launcher` | A competing AC launcher is on-system (BattlEye / Vanguard / etc.) |
-| `error_game_running` | Game is already running, EAC can't attach mid-flight |
+| `error_game_running` | Game is already running, EAC cannot attach mid-flight |
 | `error_instance_count_limit` | Instance count exceeded |
 | `error_create_process` | `CreateProcessW` failed launching the game |
 | `error_failed_to_execute` | Pre-flight execute step failed |
@@ -136,7 +134,7 @@ Grouped by refusal category:
 | `error_generic_ex` | Generic error with extended payload |
 | `error_cancelled` | User cancelled launch |
 
-**Total: 62 keys, consistent with EAC_MASTER_DOSSIER / dossier claim.**
+**Total: 62 keys (consistent with `EAC_MASTER_DOSSIER`).**
 
 ### Localization & formatting **[byte]**
 
@@ -175,7 +173,7 @@ endpoint used by the rest of the EOS telemetry pipeline (see
 - `https://modules-cdn.eac-prod.on.epicgames.com/modules/{{productid}}/{{deploymentid}}/{{system}}` — production
 - User-Agent: `EasyAntiCheat-Client/1.0`
 
-### Stock SDK v1.20.1.2 `en_us.cfg` delta (2026-12-14) **[pkg]**
+### Stock SDK v1.20.1.2 `en_us.cfg` delta **[pkg]**
 
 The Easy Anti-Cheat-site SDK package (`EOS-SDK-61032899-Release-v1.20.1.2.zip`,
 `EOS_AntiCheatTools-win32-x64-2.4.2.zip` ->
@@ -203,7 +201,7 @@ Keys in the package file that appear in neither this doc nor
 `game_error` adds `error_missing_secure_core_feature_list = "{0} are
 required to play."` (the singular form was already listed).
 
-`setup_error` (not documented elsewhere in the repo):
+`setup_error` (not documented elsewhere):
 
 | Key | String |
 |---|---|
@@ -221,7 +219,7 @@ Full delta + source hashes: `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11.
 
 Every `launcher_error.error_*` key is a surface marker — the
 condition itself is checked earlier in the pre-flight pipeline.
-The catalog tells you which conditions the launcher cares about:
+Conditions the launcher checks:
 
 - Debugger detection via `IsDebuggerPresent` (user-mode) +
   `KdDebuggerEnabled` (kernel) — paired with `error_debugger` /
@@ -252,7 +250,7 @@ The catalog tells you which conditions the launcher cares about:
   the other paths.
 - **Replacing the launcher with a stub** — defeated because the
   launcher is Authenticode-signed with the DigiCert G4 chain and
-  the game process won't accept a module-load callback from an
+  the game process will not accept a module-load callback from an
   unsigned launcher.
 
 ## References

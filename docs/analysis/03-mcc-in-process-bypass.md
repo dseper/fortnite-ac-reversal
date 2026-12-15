@@ -103,7 +103,7 @@ constexpr NopSite kReachPost[] = {
 };
 ```
 
-8 separate validation sites in `haloreach.dll` NOPed after the XUID write. Each is a `cmp` + `jne` or equivalent check that would see "this XUID doesn't match what I remember from earlier" and either refuse to proceed or crash.
+8 separate validation sites in `haloreach.dll` NOPed after the XUID write. Each is a `cmp` + `jne` or equivalent check that would see "this XUID does not match what I remember from earlier" and either refuse to proceed or crash.
 
 ---
 
@@ -132,10 +132,10 @@ Keeps a saved copy of the original 5 bytes for clean restoration on detach.
 
 ### `AutoSpoofTick()` — XUID spoofing state machine
 
-1. **Find the active title DLL.** Walks the title table, calls `GetModuleHandleA` for each, checks if the title's UI string (at `ui_string_rva`) **doesn't** look like a menu string. If every loaded title is in main-menu state, no spoof needed.
+1. **Find the active title DLL.** Walks the title table, calls `GetModuleHandleA` for each, checks if the title's UI string (at `ui_string_rva`) **does not** look like a menu string. If every loaded title is in main-menu state, no spoof needed.
 2. **Read the host XUID** from MCC's session chain.
-3. **Check player state** (if the title requires one). State pointer must be valid (`>= 0x10000 && <= 0x7FFFFFFEFFFF`). Match-ended flag at `state_flag_offset`: if nonzero, don't spoof.
-4. **Read the local XUID** from the title DLL. If it already equals host XUID, no-op (don't re-patch).
+3. **Check player state** (if the title requires one). State pointer must be valid (`>= 0x10000 && <= 0x7FFFFFFEFFFF`). Match-ended flag at `state_flag_offset`: if nonzero, do not spoof.
+4. **Read the local XUID** from the title DLL. If it already equals host XUID, no-op (do not re-patch).
 5. **Apply spoof:**
    - NOP the "first" validation site (before the write).
    - Write host XUID at each of the `write_rvas` (1 or 2 locations).
@@ -155,7 +155,7 @@ bool LooksLikeMenu(const char* ui) {
 }
 ```
 
-Reads the UI-state string at `ui_string_rva`. If it's blank or looks like a menu, the game isn't in a match yet and spoofing would be premature (would get overwritten when the match loads).
+Reads the UI-state string at `ui_string_rva`. If it is blank or looks like a menu, the game is not in a match yet and spoofing would be premature (it would be overwritten when the match loads).
 
 ---
 
@@ -187,7 +187,7 @@ void RestoreAllLocked() {
         std::vector<uint8_t> current(it->patched.size());
         memcpy(current.data(), reinterpret_cast<const void*>(it->address), current.size());
         if (current != it->patched)
-            continue;   // something else already patched it, don't touch
+            continue;   // something else already patched it, do not touch
         // ... VirtualProtect + memcpy original + FlushInstructionCache
     }
     g_patches.clear();
@@ -236,9 +236,9 @@ Standard user-mode patcher:
 
 ## What this does NOT do
 
-- **Does not disable EAC.** MCC doesn't use EAC's kernel-driver stack — only the EOS SDK. The equivalent patch in an EAC-protected title would face kernel-side integrity checks.
+- **Does not disable EAC.** MCC does not use EAC's kernel-driver stack — only the EOS SDK. The equivalent patch in an EAC-protected title would face kernel-side integrity checks.
 - **Does not bypass server-side correlation.** Spoofed XUIDs still look like legitimate XUIDs (they're the host's real XUID). The spoof is about making the client behave as if the local player is the host — useful for exploits like persistent host privilege or spoofed identity in P2P.
-- **Does not protect the bypass DLL itself.** It's in-memory as a mapped DLL in the game process. Any EAC-style scan of game process VADs would find it (if there were such a scan).
+- **Does not protect the bypass DLL itself.** It is in-memory as a mapped DLL in the game process. Any EAC-style scan of game process VADs would find it (if there were such a scan).
 
 ---
 
@@ -254,8 +254,8 @@ Standard user-mode patcher:
 ### Fortnite
 
 - Uses EAC's **full kernel-driver stack** (`EasyAntiCheat.sys` / `EasyAntiCheat_EOS.sys`).
-- The handle-strip ObCallback prevents `OpenProcess` with memory-access rights from getting a useful handle (see [02 — kernel driver](../02-kernel-driver.md) Part N — ObRegisterCallbacks handle strip). So an **external** injector can't write to Fortnite's memory.
-- Fortnite's EAC init callback produces an Ed25519 signature that the shipping exe verifies ([13 — EAC emulation](../13-eac-emulation.md)). NOPing a validation function gets you a "success" but no valid signature → game refuses to continue.
+- The handle-strip ObCallback prevents `OpenProcess` with memory-access rights from getting a useful handle (see [02 — kernel driver](../02-kernel-driver.md) Part N — ObRegisterCallbacks handle strip). So an **external** injector cannot write to Fortnite's memory.
+- Fortnite's EAC init callback produces an Ed25519 signature that the shipping exe verifies ([13 — EAC emulation](../13-eac-emulation.md)). NOPing a validation function returns a "success" but no valid signature → game refuses to continue.
 
 The MCC approach is specific to EAC-less-via-EOS-only architectures.
 
@@ -271,27 +271,27 @@ C# user-mode manual-map injector. Standard pattern:
 4. Write `mcc_eos_bypass.dll` path.
 5. `CreateRemoteThread` → `LoadLibraryA`.
 
-Not sophisticated — works for MCC because MCC doesn't have EAC's handle-strip protection. For an EAC-protected process this injector would fail immediately on step 2.
+Not sophisticated — works for MCC because MCC does not have EAC's handle-strip protection. For an EAC-protected process this injector would fail immediately on step 2.
 
 ---
 
 ## What this reveals about EOS SDK integrity checks
 
-- The EOS SDK has a function at `0x3AD910` (in this build) that validates something. **Short-circuiting with `ret;` is accepted upstream**, meaning the check's result isn't verified by a downstream crypto-signature check — if it returns, "success" is assumed.
-- This is the **simplest** EOS integrity model. Fortnite's current-build EAC does **not** work this way — it expects a cryptographic signature on the init callback result, which you can't fake by just returning early.
-- Different EOS-integrated games have different integrity-check architectures. Games that use EOS without EAC's kernel driver (like MCC) are easier. Games that use EAC's full stack (like Fortnite) require Ed25519 signatures the attacker can't produce.
+- The EOS SDK has a function at `0x3AD910` (in this build) that validates something. **Short-circuiting with `ret;` is accepted upstream**, meaning the check's result is not verified by a downstream crypto-signature check; a returned "success" is assumed.
+- This is the **simplest** EOS integrity model. Fortnite's current-build EAC does **not** work this way — it expects a cryptographic signature on the init callback result that cannot be faked by returning early.
+- Different EOS-integrated games have different integrity-check architectures. Games that use EOS without EAC's kernel driver (like MCC) are easier. Games that use EAC's full stack (like Fortnite) require Ed25519 signatures the attacker cannot produce.
 
 ---
 
 ## Fortnite relevance
 
-**Direct bypass: no.** The architecture doesn't translate.
+**Direct bypass: no.** The architecture does not translate.
 
 **Indirect learning:**
 
 - The pattern of **"find the EOS/EAC init callback, short-circuit with a `ret`"** is well-documented and well-understood. Current Fortnite builds specifically defend against this by cryptographic signature verification.
 - The RVA-driven per-title table approach shows how in-process bypasses are built per-game (per-DLL, per-version). Every build change breaks these.
-- Backup/restore with per-patch bookkeeping is clean engineering. Worth adopting for any in-process patcher.
+- Backup/restore with per-patch bookkeeping is worth adopting for any in-process patcher.
 
 ---
 

@@ -5,17 +5,17 @@ Binary: `./dynamic_capture\collected\b8f03456397d455a63ac36593acc5463fe99287b408
 Analyzer: `./pocs\tls_pin\setup_wrapper_callers.py`
 JSON:  `./scratchpad/setup_wrapper_callers.json`
 
-## Anchors (reconfirmed byte-level)
+## Anchors (byte-verified)
 
 | site                         | VA         | bytes             | decode                              |
 |------------------------------|------------|-------------------|-------------------------------------|
-| Curl_pin_peer_pubkey         | 0x42a900   | —                 | prior round1 anchor                 |
+| Curl_pin_peer_pubkey         | 0x42a900   | —                 | prior anchor                        |
 | wrapper function entry       | **0x43f790** | `55 8b ec 81`   | `push ebp; mov ebp, esp; sub esp, 0x200` |
 | wrapper -> pin_fn CALL       | 0x43f885   | `e8 76 b0 fe ff` | `call 0x42a900`                     |
 | pin-slot WRITE (`[ebp-0x110]`) | 0x43f7ac | `89 85 f0 fe ff ff` | `mov [ebp-0x110], eax`           |
 | pin-arg PUSH                 | 0x43f87e   | `ff b5 f0 fe ff ff` | `push dword ptr [ebp-0x110]`     |
 
-Correction vs. task text: the wrapper is a 3-arg cdecl (caller cleanup is `add esp, 0xc`), so `[ebp+0x10]` is **arg2**, not arg3. Arg2 is the pin-pointer argument. The task's prior-round data is otherwise correct.
+The wrapper is a 3-arg cdecl (caller cleanup is `add esp, 0xc`), so `[ebp+0x10]` is **arg2**, not arg3. Arg2 is the pin-pointer argument.
 
 ## Callers
 
@@ -37,7 +37,7 @@ Push window (last three pushes before the CALL, cdecl right-to-left):
 0x440ba7   83 c4 0c       add esp, 0xc  ; cleans 3 args  => wrapper is 3-arg cdecl
 ```
 
-Prior ~30 bytes trace of `eax` (= the pin pointer):
+Trace of `eax` (= the pin pointer) over the preceding ~30 bytes:
 
 ```
 0x440b61  cmp dword ptr [edi + 0x424], -1      ; selector
@@ -84,4 +84,4 @@ Caveats on the scan:
 
 1. Setup.exe embeds the CA-pinning plumbing (`Curl_pin_peer_pubkey` + a 3-arg wrapper at 0x43f790) but **does not populate the pin pointer in either of its two candidate struct slots**.
 2. The one caller is gated by `test eax, eax; je`, and because no instruction writes to `+0x9c0` or `+0x9c4` anywhere in `.text`, that branch is unconditionally taken.
-3. **Setup.exe's TLS public-key pin is dead code.** Matches the service.exe finding (prior passive OSINT sweep). No literal pin bytes to extract because none are embedded.
+3. **Setup.exe's TLS public-key pin is dead code.** Matches the service.exe finding (passive OSINT sweep). No literal pin bytes to extract because none are embedded.

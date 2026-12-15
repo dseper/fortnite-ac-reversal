@@ -44,7 +44,7 @@ Interpretation **[inf]**: the window/overlay detection family in this build
 is either (a) implemented inside import-free b.dll with hash-resolved APIs,
 (b) keyed on runtime-decrypted strings, or (c) delegated to kernel-side
 thread/window-context inspection. Static analysis cannot rank these; the
-negative result above is the honest boundary.
+negative result above marks the limit of static analysis.
 
 ### Public overlay-detection model **[ext]**
 

@@ -97,7 +97,7 @@ If an EAC-Linux build wanted to detect this specific class of external cheat, it
 4. **Cross-process read anomaly via `/proc/<fortnite-pid>/status` tracker** — EAC-Linux daemon already has elevated permissions; it could periodically `inotify` the game process's pagemap fd-reader set
 5. **Server-side ML on aim telemetry** — the usual escape hatch, independent of client platform: aim-pattern anomaly detection, shot-first-frame distribution, through-wall aim-snap
 
-**None of these are present in the current (Dec 2026) EAC-Linux build** per the research in `FORTNITE_EAC_COMPLETE.md` §18 — which is why the repo's claimed status holds.
+**None of these are present in the current (Dec 2026) EAC-Linux build** per `FORTNITE_EAC_COMPLETE.md` §18.
 
 ---
 
@@ -114,23 +114,19 @@ If an EAC-Linux build wanted to detect this specific class of external cheat, it
 - `/proc/kcore` is a standard kernel feature, not Linux-Mint-specific
 - Pagemap is the Linux-native way to translate VA→PA; removing it would break many legitimate observability tools (perf, bcc, etc.)
 - XTest is the X11 blessed input injection path (used by legit accessibility and test automation tooling); X11 isn't going anywhere on Linux desktops for the foreseeable future
-- EAC's Linux build is **optional** for Fortnite (per README of this repo plus the known Proton-compatibility path); Epic has historically been cautious about aggressive Linux-side detection due to install-base politics
+- EAC's Linux build is **optional** for Fortnite (per the upstream README and the known Proton-compatibility path); Epic has historically been cautious about aggressive Linux-side detection due to install-base politics
 
 ---
 
-## Reproduction / use-as-reference-for-anti-cheat-research
+## Reference map for anti-cheat research
 
-For defensive/research purposes the interesting bits are:
-
-| Research question | Where to look in this repo |
+| Research question | Where to look (upstream repo) |
 |-|-|
 | How to walk `/proc/<pid>/maps` + ELF PHDRs for VA translation | `include/mem.h` lines 1–100 |
 | How to cache VA→PA translations at scale | `mem.h` PTEntry / PTC_BITS |
 | X11 XTest input-injection minimal surface | `src/xinput*.c` (not read here, but README describes XTest mouse motion + button events) |
 | FNamePool encrypted decode for current UE5 Fortnite | `docs/OFFSETS.md` encrypted GNames note |
 | Visibility clock model (`LastRenderTime`) used for wall-check | `docs/OFFSETS.md` + render-logic section |
-
-For offensive use — not the purpose of this research folder; the mapping exists so defenders know the shape of the attack class.
 
 ---
 

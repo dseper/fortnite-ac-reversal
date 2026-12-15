@@ -1,104 +1,97 @@
 # `eac-blinder-integrated` — manual-map integrated EAC blinder
 
 > **Status: scaffolding + infrastructure, not a finished blinder.** The
-> following pieces are explicitly incomplete as of this commit and are
-> load-bearing for the advertised functionality:
+> following load-bearing pieces are incomplete:
 >
-> - `filter_memory_buffer()` in `nt_hooks.c` — **"which pages are cheat?"
->   policy is TODO**; the hook infrastructure routes every NtReadVirtualMemory
->   and MmCopyVirtualMemory through this gate but the gate itself currently
->   lets everything through.
+> - `filter_memory_buffer()` in `nt_hooks.c` — **status: not implemented**
+>   (page-selection policy); the hook infrastructure routes every
+>   NtReadVirtualMemory and MmCopyVirtualMemory through this gate but the
+>   gate currently lets everything through.
 > - Caller-whitelist narrowing in `ob_callback.c` — **currently restores
->   handle rights to ALL non-EAC callers**; this is too broad and will
->   restore rights to processes that aren't the cheat too.
+>   handle rights to ALL non-EAC callers**; too broad, restoring rights to
+>   processes that are not the cheat as well.
 > - VAD hide-range registration in `vad_filter.c` — **no ranges wired up by
 >   default**; the hook table is live but populated only via an IOCTL that
 >   the loader must call after module-map. If the IOCTL is never issued,
 >   no VAD ranges are hidden.
 > - ETW primary/fallback resolution in `etwti.c` — **PATH A fallback not
->   byte-anchored**; PATH B (primary) works, but if it ever fails the
->   fallback is best-effort.
+>   byte-anchored**; PATH B (primary) works, but if it fails the fallback
+>   is best-effort.
 > - Current-Windows pattern verification — **not done**; see the paragraph
 >   below.
 >
-> "The infrastructure compiles" ≠ "the blinder works." Treat this directory
-> as a scaffolding project whose core policy layers you must implement
-> before it does anything useful at runtime.
+> A successful compile does not validate runtime behavior; the core policy
+> layers must be implemented before the blinder does anything useful at
+> runtime.
 
-> **Research PoC. Unverified against the current Windows build.** Several
-> signature patterns in this driver — notably the `PiDDBCacheTable`
-> anchor bytes, the `MiLocateVad` prologue scan, and the
-> `MmUnloadedDrivers` traversal pattern — were lifted from older
-> community references and have **not** been rechecked against the
-> installed Windows kernel for your host. Loading an out-of-date pattern
-> against a newer `ntoskrnl.exe` is the standard route to a bugcheck
-> (`KMODE_EXCEPTION_NOT_HANDLED`, `PAGE_FAULT_IN_NONPAGED_AREA`). Re-verify
-> every `0x_PATTERN_*` constant in `blinder.h` against your own kernel
-> image before loading on a host you can't afford to lose. Successful
-> compile does not validate assumptions.
+> **Research PoC. Kernel patterns are unverified against current Windows
+> builds.** Several signature patterns in this driver — notably the
+> `PiDDBCacheTable` anchor bytes, the `MiLocateVad` prologue scan, and the
+> `MmUnloadedDrivers` traversal pattern — come from older community
+> references and have **not** been rechecked against the installed Windows
+> kernel. Loading an out-of-date pattern against a newer `ntoskrnl.exe` can
+> bugcheck (`KMODE_EXCEPTION_NOT_HANDLED`, `PAGE_FAULT_IN_NONPAGED_AREA`).
+> Re-verify every `0x_PATTERN_*` constant in `blinder.h` against the target
+> kernel image before loading.
 
-This is the **v0.3 blinder**: `v0.1 eac-kernel-blinder` (4 counter-hooks) + manual-map loader's forensic scrub + DKOM self-hide + **response_faker** (local ban suppression), all in one `.sys` file designed to be manual-mapped by the manual-map mapper (or any MSR-LSTAR / BYOVD manual-mapper using LnvMSRIO.sys / CVE-2025-8061).
+This is the **v0.3 blinder**: `v0.1 eac-kernel-blinder` (4 counter-hooks) + manual-map loader's forensic scrub + DKOM self-hide + **response_faker** (local ban suppression), all in one `.sys` file designed to be manual-mapped by a manual-map mapper (or any MSR-LSTAR / BYOVD manual-mapper using LnvMSRIO.sys / CVE-2025-8061).
 
-**v0.3 additions over v0.2:** `response_faker.c` implements **4 of the 5** local side-effects that happen when EAC decides to ban or flag you. The fifth (TPM quote request suppression) is a planned-but-unwired stub; see table and status banner below.
+**v0.3 additions over v0.2:** `response_faker.c` implements **4 of the 5** local side-effects of an EAC ban or flag decision. The fifth (TPM quote request suppression) is an unwired stub; see the table and status banner above.
 
 | Side-effect | Interception |
 |-|-|
-| Telemetry POST to `api.epicgames.dev` | `NtDeviceIoControlFile` hook on AFD send IOCTLs matching `/sdkevents`, `/eteventstream`, `AppID=EOSSDK.AntiCheatExt.*`, `AppID=easyanticheat` — **BUT see "AFD-layer telemetry match is unreliable" below. The live EAC telemetry path goes through Schannel/TLS before reaching AFD; at the AFD-layer the URL and AppID strings are inside the encrypted TLS record and will not match. This hook only catches the fallback plaintext path (retries, dev builds, non-TLS targets) and must not be presented as a primary mute.** The byte-anchored TLS pin is in docs/19 §Public Authenticode / Schannel. |
+| Telemetry POST to `api.epicgames.dev` | `NtDeviceIoControlFile` hook on AFD send IOCTLs matching `/sdkevents`, `/eteventstream`, `AppID=EOSSDK.AntiCheatExt.*`, `AppID=easyanticheat`. **Not a reliable primary mute — see "AFD-layer telemetry match is unreliable" below:** live EAC telemetry is HTTPS over Schannel/TLS, so URL and AppID strings are inside the encrypted TLS record at the AFD layer and do not match. Catches only the plaintext fallback path (retries, dev builds, non-TLS targets). Byte-anchored TLS pin: docs/19 §Public Authenticode / Schannel. |
 | `OnClientIntegrityViolated` callback → game disconnect | Pattern-scan EAC agent dispatch, inline-hook to short-circuit when violation flag set |
 | `EOS_AntiCheatClient_PollStatus` returning ban msg | Deferred user-mode patch of EOS SDK export in Fortnite (PsCreateProcess notify) → always returns EOS_NOT_FOUND |
 | `ErrRpt_*` registry writes recording violation | `NtSetValueKey` hook rewrites violation-flavored values to clean (QuoteKeyStatus→2, ErrRpt_GameState→0, GameCrash→0) |
-| TPM quote request | **Unimplemented stub.** Planned: `tbs.dll!Tbsip_Submit_Command` filter returning `TPM_RC_FAILURE` for the `TPM2_Quote` CC. Not wired; the hook structure exists but the hook body is a no-op. |
+| TPM quote request | **Status: not implemented.** Planned: `tbs.dll!Tbsip_Submit_Command` filter returning `TPM_RC_FAILURE` for the `TPM2_Quote` CC. Not wired; the hook structure exists but the hook body is a no-op. |
 
-> **Lifetime / teardown hazards (review round 5).** Two safety notes
-> that `response_faker.c` and the integrated teardown path do not yet
-> fully resolve:
+> **Open lifetime / teardown hazards:** two issues that `response_faker.c`
+> and the integrated teardown path do not yet resolve:
 >
 > - **Process-object lifetime.** `g_rf.fortnite_eproc_ptr` caches an
 >   EPROCESS pointer taken inside the process-create notify callback
 >   without calling `ObReferenceObject`. Once the notify returns the
->   pointer can become stale under process-teardown races. The fix is
->   `ObReferenceObject` at store time + `ObDereferenceObject` at
->   unload. Treated as a kernel-memory-safety TODO; do not run this
->   on a host whose state you can't afford to lose.
+>   pointer can become stale under process-teardown races. **Status: not
+>   implemented** (kernel-memory-safety fix): `ObReferenceObject` at store
+>   time + `ObDereferenceObject` at unload.
 > - **In-process shim is not reversed on unload.** The user-mode patch
 >   of `EOS_AntiCheatClient_PollStatus` is a one-way write into
->   Fortnite's address space; the uninstall path explicitly says it
->   leaves the shim installed until the Fortnite process exits. Full
->   reversibility requires saving + restoring the original prologue
->   at install/teardown. The current code implements neither save
->   nor restore.
+>   Fortnite's address space; the uninstall path explicitly leaves the
+>   shim installed until the Fortnite process exits. Full reversibility
+>   requires saving + restoring the original prologue at install/teardown.
+>   **Status: not implemented** — neither save nor restore exists.
 
-> **AFD-layer telemetry match is unreliable (review round 3).** The URL/AppID
-> needle match in `response_faker.c` lives at the `NtDeviceIoControlFile` hook
-> intercepting AFD send IOCTLs (`0x0001201F`, `0x00012023`, `0x0001203F`). The
-> live EAC/EOS telemetry path is **HTTPS over Schannel against
+> **AFD-layer telemetry match is unreliable.** The URL/AppID needle match
+> in `response_faker.c` lives at the `NtDeviceIoControlFile` hook
+> intercepting AFD send IOCTLs (`0x0001201F`, `0x00012023`, `0x0001203F`).
+> The live EAC/EOS telemetry path is **HTTPS over Schannel against
 > `api.epicgames.dev`** (TLS 1.2, RSA-only cipher-suite allowlist per
 > docs/62 §24.6). By the time the send buffer reaches AFD it is a TLS record,
 > not an HTTP request — the URL path, the `AppID=` query string, and the JSON
 > body are encrypted and will not substring-match the plaintext needles.
-> `response_faker.c` line 73 acknowledges this ("we see plaintext when
-> schannel is NOT in the way"). To reliably mute telemetry you need **either**
-> an SSPI/Schannel pre-encrypt hook (hook `EncryptMessage` / `InitializeSecurityContext`
-> and inspect the plaintext buffer before it goes to the TLS record builder)
-> **or** a WinHTTP/libcurl-layer hook above the TLS boundary in the EAC
-> service process. This directory ships neither. The AFD hook is kept as a
-> defensive backstop for plaintext fallback paths only.
+> `response_faker.c` line 73 notes this case. Reliable telemetry muting
+> requires **either** an SSPI/Schannel pre-encrypt hook (hook `EncryptMessage`
+> / `InitializeSecurityContext` and inspect the plaintext buffer before the
+> TLS record builder) **or** a WinHTTP/libcurl-layer hook above the TLS
+> boundary in the EAC service process. Neither is implemented here. The AFD
+> hook is a defensive backstop for plaintext fallback paths only.
 
 Active bitmask bit 6 (0x40) reports response_faker installed.
 
-**This is what you build + test.** Replaces `eac-kernel-blinder` for Fortnite use.
+Replaces `eac-kernel-blinder` for Fortnite use.
 
 ---
 
 ## Why this version
 
-The standalone `eac-kernel-blinder` had two gaps that an external manual-map loader design (referenced here as `./MANUAL_MAP_LOADER_NOTES.txt` — not published in this repo; was formerly `New Text Document.txt` in the author's local tree) exposes:
+The standalone `eac-kernel-blinder` has two gaps exposed by an external manual-map loader design (`MANUAL_MAP_LOADER_NOTES.txt` is external and not included):
 
-1. **Load traces** — even if you blind EAC post-load, PiDDBCacheTable + MmUnloadedDrivers + ci.dll hash bucket + ETW ring buffer all keep records of LnvMSRIO's load/unload cycle. If EAC's service ever starts and scans these, the game's up.
+1. **Load traces** — even if EAC is blinded post-load, PiDDBCacheTable + MmUnloadedDrivers + ci.dll hash bucket + ETW ring buffer all keep records of LnvMSRIO's load/unload cycle. If EAC's service starts and scans these, the load is visible.
 
 2. **Self-visibility** — the standalone blinder lives visibly in `PsLoadedModuleList`. Even if it's not registered as a service, EAC's module walker would find it on scan.
 
-This integrated version fixes both. The manual-map loader's `blinder.sys` architecture is cloned: forensic scrub all 5 artifact channels for 8 known needles, then DKOM-hide self with the inverted-function-table trick, THEN install the 4 counter-hooks.
+This integrated version fixes both. It clones the manual-map loader's `blinder.sys` architecture: forensic scrub all 5 artifact channels for 8 known needles, then DKOM-hide self with the inverted-function-table trick, then install the 4 counter-hooks.
 
 ---
 
@@ -135,7 +128,7 @@ pocs/eac-blinder-integrated/
      PiDDBCacheTable, PiDDBLock, MmUnloadedDrivers,
      MmLastUnloadedDriver, MmUnloadedDriverCount,
      ci!g_KernelHashBucketList, EtwpDebuggerData,
-     PsLoadedModuleList, our own KLDR_DATA_TABLE_ENTRY
+     PsLoadedModuleList, its own KLDR_DATA_TABLE_ENTRY
 5. ForensicScrub_All(&ctx)
    — iterate BLINDER_SCRUB_NEEDLES (8 names):
      • ForensicScrub_PiDDB         — RTL_AVL walk, ERESOURCE-locked remove
@@ -167,7 +160,7 @@ pocs/eac-blinder-integrated/
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│ STAGE 0-3 (manual-map loader side — external design, not published)       │
+│ STAGE 0-3 (manual-map loader side — external design)                      │
 │                                                                     │
 │ launcher.exe:                                                       │
 │   • Pre-flight scrub: stop+delete known BYOVD services from SCM     │
@@ -211,7 +204,7 @@ pocs/eac-blinder-integrated/
 │ EasyAntiCheat_EOSSys service starts for the first time this boot    │
 │   • Registers PsSetLoadImageNotifyRoutine → sees nothing (nothing   │
 │     is loading right now)                                           │
-│   • Registers Ob callbacks → our blinder's altitude 395000 runs     │
+│   • Registers Ob callbacks → the blinder's altitude 395000 runs     │
 │     AFTER EAC's, restores stripped handle rights for non-EAC caller │
 │   • Subscribes to ETW-TI → EAC's EnableMask is zeroed, provider     │
 │     silent                                                          │
@@ -223,14 +216,13 @@ pocs/eac-blinder-integrated/
 │   • Starts scanning Fortnite memory:                                │
 │       - NtReadVM/MmCopyVM hooks lie about hidden ranges             │
 │       - MiLocateVad returns NULL for hide-range queries             │
-│       - Handle-grant restoration lets your cheat open Fortnite      │
+│       - Handle-grant restoration lets the cheat open Fortnite       │
 │                                                                     │
-│ YOUR CHEAT runs on top via any method:                              │
+│ A cheat runs on top via any method:                                 │
 │   • Internal DLL manual-mapped                                      │
 │   • External process reading memory                                 │
 │   • Another kernel driver loaded via a second mapping round         │
 │   • DMA hardware                                                    │
-│   Anything. Blinder doesn't care what runs on top.                  │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -262,10 +254,10 @@ Output: `blinder.sys` (unsigned, meant to be manual-mapped — NOT `sc create`'d
 2. **Deploy manual-map mapper + this blinder:**
    ```
    loader_final\
-     launcher.exe             (your pre-flight scrub + service orchestrator)
+     launcher.exe             (pre-flight scrub + service orchestrator)
      mapper\fw_updater.exe    (the MSR-LSTAR mapper)
      deploy\LnvMSRIO.sys      (the vuln BYOVD)
-     deploy\blinder.sys      ← YOUR built blinder goes here
+     deploy\blinder.sys      ← built blinder goes here
    ```
 
 3. **Run:**
@@ -297,30 +289,30 @@ Output: `blinder.sys` (unsigned, meant to be manual-mapped — NOT `sc create`'d
    blinder_ctl.exe status
    ```
 
-6. **Load your cheat** via any method. Blinder is filtering.
+6. **Load the cheat** via any method; the blinder is filtering.
 
 ---
 
-## What's byte-verified vs TODO
+## What's byte-verified vs not implemented
 
 ### Byte-verified complete
 
-- manual-map loader flow (external design — see "external dependencies" at bottom of this README)
+- manual-map loader flow (external design — see "External dependencies" at bottom of this README)
 - Forensic scrub technique (standard PiDDB/MmUnloaded/ci-hash patterns from public rootkit research)
 - DKOM self-hide pattern with inverted function table (manual-map loader technique, documented)
 - ETW-TI provider GUID (from doc 02 Part 6)
 - EAC's DRIVER_LIST scan mechanism (from doc 02 Part 4)
 
-### Infrastructure complete, policy TODO
+### Infrastructure complete, policy not implemented
 
-- `filter_memory_buffer()` in nt_hooks.c — plug your "which pages are cheat?" logic
-- Caller whitelist narrowing in ob_callback.c — currently restores rights to ALL non-EAC callers; narrow to your cheat's EPROC pointer
-- VAD hide ranges — register via IOCTL after your cheat module loads
-- ETW primary vs fallback resolution in etwti.c — PATH B is primary, PATH A is documented fallback
+- `filter_memory_buffer()` in nt_hooks.c — **status: not implemented**; filter policy for which pages are cheat pages currently passes everything through
+- Caller whitelist narrowing in ob_callback.c — currently restores rights to ALL non-EAC callers; target is the cheat's EPROC pointer
+- VAD hide ranges — registered via IOCTL after the cheat module loads
+- ETW primary vs fallback resolution in etwti.c — PATH B is primary (working), PATH A is the unverified documented fallback
 
 ### Needs per-Windows-build tuning
 
-- Pattern scan signatures in forensic_scrub.c for PiDDBCacheTable, MmUnloadedDrivers, ci.dll internals, EtwpDebuggerData — these rotate between Windows builds; validate against your target before shipping. Each scan has a fallback path documented in comments.
+- Pattern scan signatures in forensic_scrub.c for PiDDBCacheTable, MmUnloadedDrivers, ci.dll internals, EtwpDebuggerData — these rotate between Windows builds; validate against the target build. Each scan has a fallback path documented in comments.
 - `MiLocateVad` prologue pattern in vad_filter.c — same caveat.
 
 ---
@@ -328,9 +320,9 @@ Output: `blinder.sys` (unsigned, meant to be manual-mapped — NOT `sc create`'d
 ## Residual leak surface (per the manual-map loader's own residual list)
 
 - **TPM PCR 7** — hardware records LnvMSRIO measured-boot load. Unspoofable. WBCL software scrub covers the LOG but not the PCR. Latent: EAC doesn't currently deep-correlate PCR 7 against expected drivers, but could.
-- **HVCI off requirement** — can't be defeated from kernel side. If the user (or IT policy) enables HVCI, LnvMSRIO.sys blocks at CI level before any of this runs.
-- **LnvMSRIO.sys on disk** — manual-map loader launcher leaves `deploy\LnvMSRIO.sys` in place for next session. Zero-fill + delete post-session if you want zero file-system footprint.
-- **Defender cloud telemetry** — if Defender is active, `WdFilter.sys`'s DefenderApiLogger captures LnvMSRIO's load and ships to Microsoft cloud BEFORE our scrub runs. Not EAC-visible directly, but a cross-forensic signal.
+- **HVCI off requirement** — cannot be defeated from the kernel side. If HVCI is enabled (or enforced by IT policy), LnvMSRIO.sys blocks at the CI level before any of this runs.
+- **LnvMSRIO.sys on disk** — the manual-map loader launcher leaves `deploy\LnvMSRIO.sys` in place for the next session. Zero-fill + delete post-session for zero file-system footprint.
+- **Defender cloud telemetry** — if Defender is active, `WdFilter.sys`'s DefenderApiLogger captures LnvMSRIO's load and ships to Microsoft cloud BEFORE the scrub runs. Not EAC-visible directly, but a cross-forensic signal.
 
 ---
 
@@ -349,7 +341,7 @@ Output: `blinder.sys` (unsigned, meant to be manual-mapped — NOT `sc create`'d
 | Designed for manual-map loader | ✗ | ✓ |
 | Compile output name | eac_blinder.sys | blinder.sys |
 
-Use v0.2 (`eac-blinder-integrated`) for Fortnite. Keep v0.1 (`eac-kernel-blinder`) as a reference for the pure counter-hook pattern.
+Use `eac-blinder-integrated` for Fortnite. Keep `eac-kernel-blinder` as a reference for the pure counter-hook pattern.
 
 ---
 
@@ -358,19 +350,19 @@ Use v0.2 (`eac-blinder-integrated`) for Fortnite. Keep v0.1 (`eac-kernel-blinder
 - [`../eac-kernel-blinder/`](../eac-kernel-blinder/) — v0.1 counter-hooks only
 - [`docs/10_architecture_overview.md`](../../docs/10_architecture_overview.md) — EAC driver internals
 - [`docs/42_hwid_fingerprinting.md`](../../docs/42_hwid_fingerprinting.md) — ETW-TI constraint
-- manual-map loader: external design notes (not in this repo; local-only in the author's build tree). The relevant public primitive is any WHQL-signed MSR-write BYOVD plus an MSR-LSTAR syscall-stub relocator — see the `ntoskrnl.exe`/`KiSystemCall64` MSR-hijack literature. **This repo does not ship that loader.**
-- manual-map mapper source: external (`<the mapper's build tree>/`) — the MSR-LSTAR hijack implementation. Not published here.
+- manual-map loader: external. The relevant public primitive is any WHQL-signed MSR-write BYOVD plus an MSR-LSTAR syscall-stub relocator — see the `ntoskrnl.exe`/`KiSystemCall64` MSR-hijack literature. Not included.
+- manual-map mapper source: external — the MSR-LSTAR hijack implementation. Not included.
 
 ## External dependencies
 
-Reproducing the integrated blinder end-to-end from a fresh public checkout requires:
+Reproducing the integrated blinder end-to-end requires:
 
-1. **A WHQL-signed MSR-write-capable BYOVD** (Lenovo `LnvMSRIO.sys`, AMD `AMDRyzenMasterDriver.sys`, Intel-equivalents) to install the kernel-mode mapping primitive. Not shipped. Not recommended.
-2. **A manual-map loader that uses `MSR_LSTAR` hijack** to relocate the syscall entry through the mapped payload. Not shipped (external design the author maintains separately). The layout this integrates against is sketched in the ASCII diagram above as STAGE 0-3.
-3. **An `ntoskrnl.exe` symbol harvest** (public `.pdb` from Microsoft Symbol Server) so the blinder can resolve `PiDDBCacheTable`, `MiLocateVad`, `MmUnloadedDrivers`, and the ETW ring-buffer root. **Not byte-anchored against the current Windows 11 build in this repo** — the patterns in `forensic_scrub.c` and `vad_filter.c` come from pre-2026 public rootkit research and will drift against newer Windows builds. See the "unverified kernel patterns" banner at the top of this README.
+1. **A WHQL-signed MSR-write-capable BYOVD** (Lenovo `LnvMSRIO.sys`, AMD `AMDRyzenMasterDriver.sys`, Intel-equivalents) to install the kernel-mode mapping primitive. Not included.
+2. **A manual-map loader that uses `MSR_LSTAR` hijack** to relocate the syscall entry through the mapped payload. Not included (external design). The layout this integrates against is sketched in the ASCII diagram above as STAGE 0-3.
+3. **An `ntoskrnl.exe` symbol harvest** (public `.pdb` from Microsoft Symbol Server) so the blinder can resolve `PiDDBCacheTable`, `MiLocateVad`, `MmUnloadedDrivers`, and the ETW ring-buffer root. **Not byte-anchored against current Windows 11 builds** — the patterns in `forensic_scrub.c` and `vad_filter.c` come from pre-2026 public rootkit research and drift against newer Windows builds. See the kernel-pattern status note at the top of this README.
 
 **Without all three, this directory builds but does not produce a working end-to-end blinder.**
 
 ---
 
-**Ready to test.** Build, drop as `blinder.sys` into your manual-map loader deploy dir, run the launcher, verify DebugView shows the init sequence, launch Fortnite.
+Build, place `blinder.sys` in the manual-map loader deploy directory, run the launcher, verify DebugView shows the init sequence, launch Fortnite.

@@ -1,7 +1,6 @@
 ---
 title: Per-Thread Callback Context Table
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -10,8 +9,7 @@ last_updated: 2026-12-05
 ## Overview
 
 The `EasyAntiCheat_EOS.sys` driver maintains two distinct per-thread
-tracking structures that are often conflated in prior analysis and
-must be kept separate:
+tracking structures that must be kept separate:
 
 1. **The per-thread shadow table** (`PsSetCreateThreadNotifyRoutine`
    owner) — one `0x78`-byte record per OS thread, allocated on
@@ -103,11 +101,11 @@ firing and the scan-worker reading — EAC's bias toward
 | Context-table record size | `0x78` bytes | `EAC_MASTER_DOSSIER.md §14.10` |
 | Publish primitive | `lock cmpxchg` | §14.2 |
 
-Reproduction is non-trivial from static bytes alone — the owning
-dispatcher is VMP-protected and the two sizes/offsets are compiled
-into the dispatch prologue as `imul`/`add` with symbolic register
-operands. Numbers lift from the shared dossier via converging
-observations from the three dossier files above.
+Numbers derive from the shared dossier via converging observations
+from the three files above; static-byte reproduction is non-trivial
+because the owning dispatcher is VMP-protected and the sizes/offsets
+are compiled into the dispatch prologue as `imul`/`add` with symbolic
+register operands.
 
 ## Detection Vectors
 

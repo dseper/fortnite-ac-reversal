@@ -1,7 +1,6 @@
 ---
 title: b.dll Direct Syscall Table
 layer: usermode-agent
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -21,8 +20,7 @@ service number) for each site is loaded into `eax` at runtime via
 an XOR with a site-specific key — the keys are byte-static, the
 decrypted SSN is not. Resolving the SSN per site requires either
 (a) emulation with the live session seed or (b) dumpulator-style
-concolic replay — this is gap 2 in `EAC_FINAL_DOSSIER.md §9` and is
-explicitly dynamic-RE territory.
+concolic replay — gap 2 in `EAC_FINAL_DOSSIER.md §9`.
 
 Byte-anchor: `EasyAntiCheat_EOS.dll`, ImageBase `0x180000000`,
 total `0F 05` sites system-wide **237**, in-`.text` subset **106**,

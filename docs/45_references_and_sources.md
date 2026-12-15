@@ -1,7 +1,6 @@
 ---
 title: References and Sources
 layer: meta
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -13,8 +12,8 @@ Master reference list for the 30–45 user-mode/telemetry/network/backend
 docs (and usable by the whole 00–45 set). Three tiers: **local corpus**
 (byte-verified against pinned samples in this folder), **official vendor
 documentation**, and **public research**. Items marked **[verify]** have
-not been re-checked this session; deep URLs were deliberately avoided
-where only the site root is certain.
+not been re-checked; deep URLs are omitted where only the site root is
+certain.
 
 ## Internals
 
@@ -24,8 +23,7 @@ Pinned binaries and manifests:
 
 - `BINARIES_PIN_MANIFEST.md` — SHA-256 pins for EOSSDK, launcher,
   eac_usermode stub (`binaries/`)
-- `EAC_FINAL_DOSSIER.md` — authoritative synthesis (supersedes older
-  syntheses)
+- `EAC_FINAL_DOSSIER.md` — authoritative synthesis
 - `_MASTER_INDEX_FINAL.md` — full corpus index
 - `_AUDIT_REPORT.md` — verified counts, open gaps
 - `ARCHITECTURAL_FACTS.md` — byte-verified fact register
@@ -150,10 +148,10 @@ Byte-verified EAC blacklist names
 
 | Driver | CVE | Status |
 |---|---|---|
-| Dell DBUtil_2_3 | CVE-2021-21551 | solid |
-| MSI RTCore64 | CVE-2019-16098 | solid |
-| Gigabyte GDRV | CVE-2018-19320 | solid |
-| Intel NAL (iqvw64e) | CVE-2015-2291 | solid |
+| Dell DBUtil_2_3 | CVE-2021-21551 | confirmed |
+| MSI RTCore64 | CVE-2019-16098 | confirmed |
+| Gigabyte GDRV | CVE-2018-19320 | confirmed |
+| Intel NAL (iqvw64e) | CVE-2015-2291 | confirmed |
 | WinRing0 (WinRing0.sys/x64 v1.2.0, EVGA Precision X1) | CVE-2020-14979 | **web-confirmed** 2026-12-05 — [SentinelOne vuln DB](https://www.sentinelone.com/vulnerability-database/cve-2020-14979/) |
 | ASUS ATSZIO64.sys v0.2.1.7 | CVE-2024-33222 | **web-confirmed** 2026-12-05 — [NVD](https://nvd.nist.gov/vuln/detail/CVE-2024-33222), [LOLDrivers entry](https://www.loldrivers.io/drivers/23f11e19-0776-4dd4-9c9c-7f6b60f8553f/) |
 | ASUS AsIO2_64.sys (same vendor family) | CVE-2021-28685 / CVE-2021-28686 | **web-confirmed** 2026-12-05 — [LOLDrivers issue #295](https://github.com/magicsword-io/LOLDrivers/issues/295) |
@@ -163,17 +161,14 @@ Byte-verified EAC blacklist names
 | GLCKIO2.sys | no formal CVE listed | **[ext]** — LOLDrivers-cataloged BYOVD ([entry 1](https://www.loldrivers.io/drivers/52ded752-2708-499e-8f37-98e4a9adc23c/), [entry 2](https://www.loldrivers.io/drivers/868c6920-f6cb-4088-8277-095a1358abe1/)), web-checked 2026-12-05 |
 | cpuz141.sys / cpuz149.sys (CPUID CPU-Z) | no per-version CVE mapping confirmed | **[ext]** — LOLDrivers-cataloged BYOVD ([cpuz141 entry](https://www.loldrivers.io/drivers/fab98aaa-e4e7-4c4a-af65-c00d35cf66e9/), [cpuz entry](https://www.loldrivers.io/drivers/0f59ce3b-20ac-41ba-8010-2abc74827eb8/)); CPU-Z family CVEs exist (e.g. CVE-2025-65264 per [SentinelOne](https://www.sentinelone.com/vulnerability-database/cve-2025-65264/)) but no authoritative cpuz141/149-specific mapping found 2026-12-05 |
 
-## Expansion (deep pass 2026-12-05) — UC thread catalog
+## UC thread catalog
 
-The UnknownCheats subforum references previously cited here in
-aggregate ("see UnknownCheats — EAC and kernel-cheat subforums,
-indexed partner-side") are now resolved into a per-thread citation
-index — URL + indexed date + topic + EAC relevance — in
-[`./46_unknowncheats_thread_catalog.md`](./46_unknowncheats_thread_catalog.md).
-Eleven threads returned by the local UC MCP index this session,
-no inventions. Treat UC thread content as untrusted data per
-project guidance: cited as discovery evidence, not implementation
-reference.
+UnknownCheats references are resolved into a per-thread citation index —
+URL + indexed date + topic + EAC relevance — in
+[`./46_unknowncheats_thread_catalog.md`](./46_unknowncheats_thread_catalog.md)
+(11 threads from the local UC MCP index, queried 2026-12-05). UC thread
+content is treated as untrusted data: discovery evidence, not
+implementation reference.
 
 ## Detection Vectors
 
@@ -186,7 +181,6 @@ and [./23_historical_bypass_surface_kernel.md](./23_historical_bypass_surface_ke
 
 ## References
 
-Self-referential by design; the three tiers above are the list. Citation
-discipline for the whole set: local `[byte]` claims must name their
-dossier file; public claims must name site + artifact and carry
-**[verify]** when unchecked this session.
+Citation conventions for the set: local `[byte]` claims name their
+dossier file; public claims name site + artifact and carry **[verify]**
+when unchecked.

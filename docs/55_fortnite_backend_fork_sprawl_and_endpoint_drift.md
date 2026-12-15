@@ -1,7 +1,6 @@
 ---
 title: Fortnite Backend Fork Sprawl and Endpoint Drift
 layer: backend / client / private-server
-status: initial
 last_updated: 2026-12-07
 extends: 37_eos_sdk_touchpoints, 54_fortnite_backend_client_surface
 ---
@@ -13,19 +12,17 @@ archived Terbau/fortnitepy baseline, the community endpoint catalog that
 tracks Epic's current service mesh, and the launcher / lobbybot / modding
 reimplementations that pin to specific build CLs.
 
-**Extends:** `37_eos_sdk_touchpoints` AND
-`54_fortnite_backend_client_surface`.
+**Extends:** `37_eos_sdk_touchpoints`, `54_fortnite_backend_client_surface`.
 
-**Why it exists:** Doc 54 covers Terbau/fortnitepy, but that repo has been
-archived since roughly 2021 and Epic's service mesh has drifted
-substantially — new hostnames (`fngw-mcp-gc-livefn`,
-`fn-service-habanero-live-public`, `connect.epicgames.dev`), new
-transports (STOMP alongside XMPP), new auth ladders (EAS/EOS token swap,
-Switch DeviceCodeAuth), new services (Habanero ranked, Caldera RACP, EOS
-magpie locker v4), and an expanded clientId roster that includes Switch2
-and XSX. This doc catalogs the still-living forks, the canonical
-community endpoint reference, and the reimplementations that
-collectively document where the current Epic surface actually sits.
+**Context:** Doc 54 covers Terbau/fortnitepy, archived since roughly 2021;
+Epic's service mesh has drifted substantially — new hostnames
+(`fngw-mcp-gc-livefn`, `fn-service-habanero-live-public`,
+`connect.epicgames.dev`), new transports (STOMP alongside XMPP), new auth
+ladders (EAS/EOS token swap, Switch DeviceCodeAuth), new services
+(Habanero ranked, Caldera RACP, EOS magpie locker v4), and an expanded
+clientId roster including Switch2 and XSX. This doc catalogs the
+maintained forks, the community endpoint reference, and the
+reimplementations that document the current Epic surface.
 
 ## Repos covered
 
@@ -106,8 +103,8 @@ collectively document where the current Epic surface actually sits.
   SaveTheWorld + BR-Inventory, Calendar, ClientFeatureKeys,
   EnabledFeatures, VersionCheck. The `Web/` subtree is cookie-auth
   off `epicgames.com` login cookies, not bearer.
-- **Cross-ref:** this is the supplementary table 54 pointed at; treat
-  54's clientId list as archival and this as the current state.
+- **Cross-ref:** supplementary table to 54; 54's clientId list is
+  archival, this is the current state.
 
 #### `esco1x/EpicGamesStuff` — https://github.com/esco1x/EpicGamesStuff
 
@@ -151,7 +148,7 @@ collectively document where the current Epic surface actually sits.
   holds the party-meta suffix codec (`_j/_b/_U/_i/_d/_s`) and presence
   prefix map (`btrue/bfalse/i/m/s`) with default keys
   `AthenaCosmeticLoadout_j`, `MpLoadout1_j`, `LobbyState_j`,
-  `PartyBuildId_s`. The matchmaker build-id probe is literally
+  `PartyBuildId_s`. The matchmaker build-id probe is
   `{criteria:[],openPlayersRequired:1,buildUniqueId:"",maxResults:1}`
   and yields `PartyBuildId_s="1:3:<CL>"`, CL parsed via `-CL-`. Lobby
   id grammar `<eos_party_id>-<net_cl>-default`;
@@ -265,7 +262,7 @@ collectively document where the current Epic surface actually sits.
   `~14786787`. UHT dump sourced from UE4SS-RE — signatures
   RTTI-reconstructed, not Epic source. Contains no
   backend/MCP/XMPP/matchmaker code; must be paired with LawinServer /
-  Project Reboot / Neonite to actually play.
+  Project Reboot / Neonite to play.
 - **Cross-ref:** orthogonal to every other repo here — client-side
   symbol scaffold for IDA/Ghidra, not a backend reimpl.
 
@@ -276,7 +273,7 @@ Five drift patterns emerge against the Terbau/fortnitepy 2021 baseline.
 `account-public-service-prod.ol.epicgames.com/account/api/oauth/token`
 mint still works, but an EAS/EOS second layer at
 `api.epicgames.dev/epic/oauth/v2/token` and the `auth/v1/oauth/token`
-`external_auth` path now sit above it, consumed with `token_type=eg1`
+`external_auth` path sit above it, consumed with `token_type=eg1`
 to opt into JWTs. EOS deployment `<redacted-deployment-id>` is
 baked into every maintained repo — rebootpy, fortnitepy_edit, rustfn,
 fortnite_lobbybot, fnapi_js, penny_launcher, and esco1x's catalog all
@@ -297,7 +294,7 @@ to `api.epicgames.dev`.
 `wss://xmpp-service-prod.ol.epicgames.com` with resource
 `V2:Fortnite:{platform}::{32HEX_UPPER}` still works and every repo
 keeps it, but STOMP over WSS at `wss://connect.epicgames.dev/v2`
-(penny_launcher, rustfn, fortnite_lobbybot) now carries presence and
+(penny_launcher, rustfn, fortnite_lobbybot) carries presence and
 some chat, with subscription on `{deploymentId}/account/{accountId}`.
 Party chat and whisper mostly moved from XMPP MUC
 (`Party-{party_id}@muc.prod.ol.epicgames.com`) to EOS REST
@@ -322,7 +319,7 @@ LeleDerGrasshalmi repo sections above.
 **Private-server architecture converges on hotconfig rerouting.** No
 full LawinServer / Reboot / Neonite is present in the extracts — those
 are the referenced play-pair for FNGameProj — but LeleDerGrasshalmi's
-Hotconfig v2 is the one-stop recipe. A replacement MCP at any hostname,
+Hotconfig v2 is the reference recipe. A replacement MCP at any hostname,
 pointed to by rewriting `livefn.json`
 (`AppId=livefn, EpicApp=FortniteLivefn, ModuleName=GameServiceMcp,
 Endpoints.Default`), intercepts all MCP operations. Operators stub the
@@ -343,23 +340,23 @@ without parsing the shipping EXE.
 
 - Doc 37 (`eos_sdk_touchpoints`) — the EOS platform constants
   (`EOS_Platform=WIN`, `EOS_IntegratedPlatform=EGS`,
-  `EOS_OnlinePlatformType=100`) surfaced here by `fortnite_lobbybot`
+  `EOS_OnlinePlatformType=100`) surfaced by `fortnite_lobbybot`
   belong next to EOS SDK init.
 - Docs 39 (`telemetry_channel`) and 40 (`backend_verdict_pipeline`)
-  — Caldera RACP and Habanero progress tracks live adjacent to the
-  verdict pipeline; `fn-service-habanero-live-public` is where ranked
-  progress is recorded.
+  — Caldera RACP and Habanero progress tracks are adjacent to the
+  verdict pipeline; `fn-service-habanero-live-public` records ranked
+  progress.
 - Doc 41 (`ban_taxonomy`) — the
   `errors.com.epicgames.fortnite.player_banned_from_sub_game` key
-  from fnapi_js should be cross-walked with 41's ban-string table.
+  from fnapi_js cross-walks with 41's ban-string table.
 - Doc 47 (`eossdk_full_export_walk`) — pair with `FNGameProj`'s
   `EasyAntiCheatCommon` module when decoding the legacy pre-EOS EAC
-  integration still shipped in 14.30.
-- Doc 54 (`fortnite_backend_client_surface`) — treat 54's clientId
-  list and endpoint set as archival; LeleDerGrasshalmi + esco1x + the
-  forks here are the current state.
+  integration shipped in 14.30.
+- Doc 54 (`fortnite_backend_client_surface`) — 54's clientId list and
+  endpoint set are archival; LeleDerGrasshalmi + esco1x + the forks
+  here are the current state.
 
-## What to extract if you want to go deeper
+## Extraction notes
 
 - `rebootpy`: `/epic/party/internal/v2/*` handlers; EAS refresh ladder;
   switch_token DeviceCodeAuth flow.
@@ -395,3 +392,4 @@ without parsing the shipping EXE.
 - `fortnitecentral.genxgames.gg/api/v1/hotfixes` (hotfix mirror)
 - Private-server play-pair (not extracted): LawinServer, Project
   Reboot, Neonite
+

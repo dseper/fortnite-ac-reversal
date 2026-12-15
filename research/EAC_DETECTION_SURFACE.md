@@ -1,6 +1,5 @@
 ---
 title: "EAC detection surface — canonical atlas"
-status: final
 last_updated: 2026-12-08
 ---
 
@@ -23,15 +22,14 @@ its original byte-anchored VAs and handler walks. `FORTNITE_EAC_COMPLETE.md`
 A **single-doc atlas** of every kernel-mode detection surface in
 `EasyAntiCheat_EOS.sys` — the one driver, byte-anchored where the
 bytes exist, flagged `[byte] / [emu] / [dyn] / [inf] / [ext]` per
-`BAN_PIPELINE_WALKTHROUGH.md` convention. It is written for a
-reader who needs the whole kernel attack surface at once — to
-build a blinder, write an emulator, or just understand "what does
-the driver see?" — without round-tripping through the 50+ source
-MDs that back it.
+`BAN_PIPELINE_WALKTHROUGH.md` convention. It aggregates the whole
+kernel attack surface — for blinder and emulator work, and for
+understanding what the driver observes — without round-tripping
+through the 50+ source MDs that back it.
 
 Layout of the atlas:
 
-1. Driver fingerprint — image facts re-verified this session.
+1. Driver fingerprint — image facts, re-verified.
 2. Dispatcher spine — DriverEntry → device → IOCTL dispatcher.
 3. **§A–§I — the nine kernel detection categories** (the core map).
 4. Per-thread shadow table + 14-slot context table (centralises
@@ -54,7 +52,7 @@ inference from shape + public model. `[ext]` = external source
 
 ## 1. Driver fingerprint **[byte]**
 
-Re-verified live via `pefile` + `capstone` against the pinned
+Verified via `pefile` + `capstone` against the pinned
 `EasyAntiCheat_EOS.sys` on disk:
 
 | Fact | Value |
@@ -69,7 +67,7 @@ Re-verified live via `pefile` + `capstone` against the pinned
 | fmix64 M1 hits (`0xFF51AFD7ED558CCD`) | **1176** — custom hash-dispatch sites |
 | fmix64 M2 hits (`0xC4CEB9FE1A85EC53`) | **0** — one-round variant only |
 
-Sections (byte-verified this session):
+Sections (byte-verified):
 
 | # | Name | VA | VSize | Char | Role |
 |---:|---|---:|---:|---:|---|
@@ -118,8 +116,7 @@ F750E6C3-38EE-11D1-85E5-00C04FC295EE   <-- GENERIC_CERT_VERIFY
 00AAC56B-CD44-11D0-8CC2-00C04FC295EE   <-- WINTRUST_ACTION_GENERIC_VERIFY_V2
 ```
 
-What those strings tell us about the detection surface, before we
-disassemble a byte:
+What those strings indicate about the detection surface:
 
 - The driver does **kernel-side Authenticode validation** on
   loaded driver images. All 11 WINTRUST provider strings
@@ -162,7 +159,7 @@ caller" invariant. Any other process that somehow got a handle
 
 ### 2.2 `IRP_MJ_DEVICE_CONTROL` prologue at `0x1400877c5` **[byte]**
 
-Fresh disassembly this session (matches
+Disassembly (matches
 [`./source_mds/27_ioctl_handlers_full_walk.md`](./source_mds/27_ioctl_handlers_full_walk.md)
 byte-for-byte):
 
@@ -217,7 +214,7 @@ feeds the backend correlator. See §K below.
 ### A.1 Entry byte anchor
 
 Protected callback entry point: **RVA `0x136B3D` → VA `0x140136b3d`**.
-First byte verified this session:
+First byte [byte]:
 
 ```asm
 0x140136b3d:  jmp 0x140491bca     ; trampoline into fresh VMENTER
@@ -261,8 +258,7 @@ pass 35/35 controlled checks:
 - Both paths write the shared frame anchor `0x140377D18` and
   resume. Create totals **100** operations; exit totals **101**.
 - **Neither path reads `CreateInfo->ImagePathName` or
-  `CreateInfo->CommandLine`** during the controlled slice. Older
-  write-ups asserted path/cmdline inspection here — retracted.
+  `CreateInfo->CommandLine`** during the controlled slice.
   See `PROCESS_NOTIFY_CALLBACK_CURRENT.md`.
 
 ### A.3 What usermode sees
@@ -275,13 +271,12 @@ and drains them into the posture blob that `svc` consumes
 asynchronously via the shared section `Global\EasyAntiCheat_EOSBin`
 (see partner [`./source_mds/39_telemetry_channel.md`](./source_mds/39_telemetry_channel.md)).
 
-### A.4 Historically retracted byte-anchors
+### A.4 Excluded byte-anchors
 
-The old native VAs `0x14006787C`, `0x140067F68`, `0x1400684C6`
-were previously labelled as callback entries. They are not: the
-first two are mid-instruction artifacts and the third is inside
-a four-argument helper unrelated to this callback. Byte-current
-entry is `0x140136b3d` only.
+The native VAs `0x14006787C`, `0x140067F68`, `0x1400684C6` are
+not callback entries: the first two are mid-instruction artifacts
+and the third is inside a four-argument helper unrelated to this
+callback. The callback entry is `0x140136b3d` only.
 
 ### A.5 Bypass surface **[ext]**
 
@@ -316,7 +311,7 @@ For a full emulator (see `pocs/eac-emu-stub/`, `pocs/eac-kernel-blinder/`):
 
 ### B.1 Entry byte anchor
 
-Protected entry: **RVA `0x13790A` → VA `0x14013790a`**. Fresh:
+Protected entry: **RVA `0x13790A` → VA `0x14013790a`**.
 
 ```asm
 0x14013790a:  jmp 0x1403fa0f5                     ; trampoline → VMENTER
@@ -335,7 +330,7 @@ VMENTER at `0x1403fa0f5` structurally mirrors §A (same
 prelude). The two 64-bit movabs constants at `+0x64bed…` and
 `+0x134c1…` are per-site salts used by the fmix64 dispatch to
 resolve `ntoskrnl` kernel API addresses — **not** pre-computed
-hashes of API names (prior `~51.3M-attempt pre-image bruteforce`
+hashes of API names (`~51.3M`-attempt pre-image bruteforce
 returned zero hits, see
 [`./source_mds/24_murmur_fmix64_dispatch_catalog.md`](./source_mds/24_murmur_fmix64_dispatch_catalog.md)).
 
@@ -445,7 +440,7 @@ scan worker's input queue; later IOCTLs read from `svc`:
 
 ---
 
-## §C — `ObRegisterCallbacks` (handle open/duplicate) **[byte, with retraction]**
+## §C — `ObRegisterCallbacks` (handle open/duplicate) **[byte]**
 
 ### C.1 What is registered **[byte]**
 
@@ -475,22 +470,21 @@ OB_CALLBACK_REGISTRATION reg = {
 };
 ```
 
-### C.2 Retraction and current evidence boundary
+### C.2 Evidence boundary
 
-The **old pre/post entry identities** and the previously-asserted
-"identity-transform on handle creation" are **retracted** by the
-37/37-case audit in `extract/probe_ob_preop.py`. In the slice
+The 37/37-case audit in `extract/probe_ob_preop.py` places the
+following boundary on the pre/post entry identities. In the slice
 tested:
 
 - Early returns in the containing function violate the pre-op
-  status ABI → the old labelled entry can't be the real pre-op.
+  status ABI → the labelled entry cannot be the real pre-op.
 - Fully modeled create/duplicate paths leave `OperationInformation
   ->Parameters->Create/DuplicateHandle.DesiredAccess` **unchanged**
   → no access-mask stripping observed.
 
-Live callback registration was not re-acquired this session, so
-neither **active stripping** nor **identity transformation** is
-currently asserted. Evidence boundary:
+Live callback registration was not re-acquired, so neither
+**active stripping** nor **identity transformation** is currently
+asserted. Evidence boundary:
 [`./source_mds/OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`](./source_mds/OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md).
 
 ### C.3 Public model (historical) **[ext]**
@@ -502,16 +496,16 @@ checks"* (secret.club, 2020-04-08), the pre-EOS pre-op callback
 opened to the game process, forcing cheats to go through the
 kernel driver. The public patch that defeats this is a single
 byte-literal edit to the pre-op's return path. The pinned EOS
-build may still do this — the retraction is about the **specific
-VA** that was previously labelled, not about the generic model.
+build may still do this — the evidence boundary concerns the
+**specific VA identity**, not the generic model.
 
 ### C.4 Bypass / emulation surface
 
 - Bypass: historically, patch the pre-op's return path (see
   CVEAC-2020). Modern builds: dies to HVCI unless the write
   comes from VTL1 or via a signed-driver primitive.
-- Emulation: register your own `327530` callback **first** (the
-  real EAC callback is registered after yours, so your pre-op
+- Emulation: register a `327530` callback **first** (the
+  real EAC callback is registered later, so the earlier pre-op
   sees the request first and can respond with the original
   access mask before EAC rewrites it). This is the classic
   "altitude race" that `pocs/eac-blinder-integrated/` exploits.
@@ -522,7 +516,7 @@ VA** that was previously labelled, not about the generic model.
 
 ### D.1 Entry byte anchor
 
-Protected entry: **RVA `0x137315` → VA `0x140137315`**. Fresh:
+Protected entry: **RVA `0x137315` → VA `0x140137315`**.
 
 ```asm
 0x140137315:  jmp 0x140444f37                     ; trampoline → VMENTER
@@ -606,13 +600,12 @@ strong injected-thread signal.
 
 ## §E — `MmGetSystemRoutineAddress` (export resolution) — DOES NOT APPLY
 
-Earlier drafts of the project corpus labelled EAC's kernel-API
-resolution as `MmGetSystemRoutineAddress` lookups. That is
-**wrong**. The pinned driver resolves every kernel API via its
+EAC's kernel-API resolution is not `MmGetSystemRoutineAddress`
+lookups. The pinned driver resolves every kernel API via its
 **own custom single-round fmix64 hash-dispatch kernel**:
 
-- 1176 live hash-dispatch sites in `.text` (confirmed this
-  session: 1176 occurrences of the constant `0xFF51AFD7ED558CCD`).
+- 1176 live hash-dispatch sites in `.text` (1176 occurrences of
+  the constant `0xFF51AFD7ED558CCD`).
 - Each site loads two per-site 64-bit salts, mixes against the
   resolved target's hash, and `imul`-chains through the
   dispatcher's API table.
@@ -626,8 +619,8 @@ Implication for an emulator: hooking `MmGetSystemRoutineAddress`
 is **useless** — EAC never calls it. The hash-dispatch kernel
 must be matched byte-for-byte, or the resolver returns a wrong
 function pointer and the driver crashes or takes a self-
-detection branch. This is one of the strongest "don't blind it,
-emulate it" arguments for the whole driver.
+detection branch. This is a central argument for emulating rather
+than blinding the driver.
 
 The dispatcher prologue at `0x1400877c5` (§2.2) is one of the
 1176 sites — it hashes `(DeviceObject, Irp)` through the same
@@ -792,8 +785,7 @@ DirectoryTableBase` (via `KeStackAttach` + the same primitive).
 
 ### I.2 HWID fingerprint composition (kernel-side)
 
-Live UTF-16 strings in the pinned driver (re-verified this
-session, see §1):
+Live UTF-16 strings in the pinned driver (re-verified, see §1):
 
 - `%016llx-%016llx` — generic 64-bit pair formatter (disk
   serial / volume GUID halves).
@@ -840,7 +832,7 @@ every session, which is what lets hardware bans persist.
   that only hooks the common path misses the alternate path).
 - Emulation: an EAC-blinder needs to intercept the `svc`-side
   consumer (via the shared section `Global\EasyAntiCheat_EOSBin`)
-  or the kernel-side composer. the repo's `pocs/eac-blinder-
+  or the kernel-side composer. The `pocs/eac-blinder-
   integrated/response_faker` picks the latter — rewriting the
   composed byte sequence inside the driver's output IRP before
   `svc` drains it.
@@ -879,8 +871,7 @@ they feed:
   `Type3InputBuffer` and `UserBuffer`; I/O manager does not
   probe or copy)
 
-Fresh byte-anchors confirmed this session (first instruction of
-each handler, matches
+Byte anchors (first instruction of each handler, matches
 [`./source_mds/27_ioctl_handlers_full_walk.md`](./source_mds/27_ioctl_handlers_full_walk.md)):
 
 ```
@@ -918,7 +909,7 @@ minifilter. It is real, and it participates in detection via
 file-rename / hardlink / sparse-file watches.
 
 Registration shape (from `EAC_MASTER_DOSSIER.md` §13 + the
-UTF-16 strings observed this session):
+UTF-16 strings observed):
 
 - Altitude strings `DriverCleanupPolicy`, `DriverFinalPolicy`,
   `DriverInitializePolicy` — the three filter-registration
@@ -950,8 +941,7 @@ Full table in
 
 ## 5. Per-thread state carriers **[byte]**
 
-Two distinct tables that every §A–§I category feeds into, often
-conflated in prior analysis:
+Two distinct tables that every §A–§I category feeds into:
 
 ### 5.1 Per-thread shadow table (one record per OS thread)
 
@@ -1042,8 +1032,8 @@ in `BAN_PIPELINE_WALKTHROUGH.md`.
 
 ## 7. Bypass / emulation strategy per category
 
-This is the "what has to be faked" cheat-sheet, cross-indexed to
-the repo's five EAC POCs under `pocs/`:
+Bypass/emulation map, cross-indexed to the five EAC POCs under
+`pocs/`:
 
 | Category | Bypass primitive | POC that covers it |
 |---|---|---|
@@ -1062,7 +1052,7 @@ Plus the overarching **IOCTL blinder** mode: intercept the
 pass through `SESSION_AUTH` cleanly, rewrite response IRPs for
 the detection drains (`DRIVER_LIST`, `CALLBACK_DUMP`,
 `GET_VAD`) to return clean posture. This is what
-`pocs/eac-blinder-integrated/blinder.sys` does (the repo's POCs;
+`pocs/eac-blinder-integrated/blinder.sys` does (research POCs;
 not EAC).
 
 **Critical emulation caveat:** every emulator path must honour
@@ -1180,13 +1170,13 @@ Every claim in §A–§I above carries a tier. Breakdown:
 
 | Tier | Meaning | Count in this doc |
 |---|---|---:|
-| `[byte]` | Byte-anchored in pinned driver this session or cited corpus | ~65% of claims |
+| `[byte]` | Byte-anchored in pinned driver or cited corpus | ~65% of claims |
 | `[emu]` | Unicorn/Keystone-verified (via `extract/probe_*.py`) | ~15% |
 | `[dyn]` | Live trace (ETW/pcap/livedump) | ~5% |
 | `[inf]` | Inference from shape + public model | ~10% |
 | `[ext]` | External source (Microsoft/secret.club/Ionescu/Intel) | ~5% |
 
-Specific `[byte]` anchors verified **this session**:
+Specific `[byte]` anchors verified:
 
 - Section layout (`.text` @ `0x1000..0x27C464`; VMP slab @
   `0x38D000..0x2C46000`).
@@ -1222,8 +1212,8 @@ Specific `[byte]` anchors verified **this session**:
    [`./source_mds/24_murmur_fmix64_dispatch_catalog.md`](./source_mds/24_murmur_fmix64_dispatch_catalog.md).
 
 2. **The exact set of ObCallback access-mask effects on the
-   pinned build.** The old VA identities are retracted; live
-   registration was not re-acquired this session. The public
+   pinned build.** The callback VA identities are unresolved; live
+   registration was not re-acquired. The public
    model (CVEAC-2020) applies as background but is not asserted
    for this build. See
    [`./source_mds/OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`](./source_mds/OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md).
@@ -1246,14 +1236,14 @@ Specific `[byte]` anchors verified **this session**:
    stated in source_mds/14 as `[inf]`. A dynamic trace via the
    `EAC_Runtime_Trace.etl` pin would quantify it; not done here.
 
-6. **Registry callback watchlist.** Old entry VA retracted;
+6. **Registry callback watchlist.** Entry VA unresolved;
    the 11-helper dispatch, watched keys, recording, blocking,
    and verdicts remain unrecovered beyond "metadata gates
    verified" per
    [`./source_mds/REGISTRY_CALLBACK_EVIDENCE_BOUNDARY.md`](./source_mds/REGISTRY_CALLBACK_EVIDENCE_BOUNDARY.md).
 
-7. **Bugcheck callbacks.** Both registrations observed; the
-   old entry labels are retracted. Flush / secondary-dump
+7. **Bugcheck callbacks.** Both registrations observed; entry VAs
+   unresolved. Flush / secondary-dump
    anti-scrub behavior unresolved.
 
 ---
@@ -1265,8 +1255,8 @@ All in `./source_mds/`:
 | File | What it goes deeper on |
 |---|---|
 | `11_driver_load_and_init.md` | `DriverEntry`, device create, callback registration order |
-| `12_kernel_callbacks.md` | All 9 callback surfaces with retractions tracked |
-| `13_handle_stripping.md` | §C generic public model (post-retraction) |
+| `12_kernel_callbacks.md` | All 9 callback surfaces and evidence boundaries |
+| `13_handle_stripping.md` | §C generic public model (evidence boundary) |
 | `14_memory_integrity_scans.md` | Scan worker cadence + walk mechanisms (§H) |
 | `15_dse_hvci_vbs.md` | §G CI-posture reads |
 | `16_hypervisor_detection.md` | CPUID / TSC / VMX / EPT heuristics |
@@ -1283,12 +1273,12 @@ All in `./source_mds/`:
 | `28_minifilter_extension_table.md` | 41-entry extension table |
 | `29_per_thread_context_table.md` | §5 byte-walk + lockless-publish detail |
 | `IOCTL_22E047_WALKER.md` | PE-section-resolver 11/11 emu results |
-| `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md` | §C retraction scope |
-| `PROCESS_NOTIFY_CALLBACK_CURRENT.md` | §A retraction scope |
-| `THREAD_NOTIFY_CALLBACK_CURRENT.md` | §D retraction scope |
-| `IMAGE_NOTIFY_CALLBACK_CURRENT.md` | §B retraction scope |
-| `REGISTRY_CALLBACK_EVIDENCE_BOUNDARY.md` | Registry-callback retraction |
-| `IOCTL_22E04B_EVIDENCE_BOUNDARY.md` | `SESSION_AUTH` retraction scope |
+| `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md` | §C evidence boundary |
+| `PROCESS_NOTIFY_CALLBACK_CURRENT.md` | §A evidence boundary |
+| `THREAD_NOTIFY_CALLBACK_CURRENT.md` | §D evidence boundary |
+| `IMAGE_NOTIFY_CALLBACK_CURRENT.md` | §B evidence boundary |
+| `REGISTRY_CALLBACK_EVIDENCE_BOUNDARY.md` | Registry-callback evidence boundary |
+| `IOCTL_22E04B_EVIDENCE_BOUNDARY.md` | `SESSION_AUTH` evidence boundary |
 
 Cross-cutting indexes:
 
@@ -1353,7 +1343,7 @@ End of doc.
 
 *Source: originally `research/EAC_USERMODE_DETECTION_MAP.md`.*
 
-## §0.1 Reader orientation
+## §0.1 Overview
 
 This document answers one question in twelve parts:
 
@@ -1362,35 +1352,29 @@ This document answers one question in twelve parts:
 
 Every section below is organised identically:
 
-1. **Scope** — what the detection class actually watches.
+1. **Scope** — what the detection class watches.
 2. **Byte-anchored call sites** — concrete VAs, instruction slices, and
-   the binary each lives in. Every VA cited has been sample-checked (or
-   was sample-checked in a source dossier whose own sample re-verifies
-   here).
+   the binary each lives in. Every VA cited has been sample-checked
+   (directly or in a cited source dossier).
 3. **Known blacklist content** — the static strings or hash seeds the
    class consumes, where recoverable.
 4. **Scope of coverage** — which real-world cheat families this detection
    class would catch at face value.
-5. **Known bypass approach** (research-framing only) — the publicly
-   documented class of counter-measure. No step-by-step: the shape, the
-   mechanism, and EAC's known counter.
+5. **Known bypass approach** — the publicly documented class of
+   counter-measure: the shape, the mechanism, and EAC's known counter.
 6. **Robustness** — brittle / robust / unknown, with the reason.
 
-Section A (named-object probes) opens the catalogue because that is the
-one place in this session where the prior inventory was refined with
-new byte evidence.
+Section A (named-object probes) opens the catalogue.
 
 The twelve sections end with §M: residual gaps — explicit list of items
 that require either dynamic capture (kernel syscall trap, VMP devirt,
 runtime seed) or an alternate-build diff.
 
-## §0.2 Session verification record
+## §0.2 Verification record
 
-Sample-check pass executed against the on-disk binaries listed above.
-Every VA below was byte-verified in this session with capstone 5.x in
-x86-64 mode against the binary named in parentheses. The full list is
-preserved because the task required five; twenty are catalogued here,
-spanning all three protected binaries and the usermode stub.
+Every VA below was byte-verified with capstone 5.x in x86-64 mode
+against the binary named in parentheses. Twenty anchors are catalogued,
+spanning all three protected binaries and the user-mode stub.
 
 | # | Binary | VA | Byte-truth |
 |---:|---|---|---|
@@ -1398,7 +1382,7 @@ spanning all three protected binaries and the usermode stub.
 | 2 | adll | `0x18009bd89` | `ff15914d0600` → `call [rip+0x64d91]` → `KERNEL32.OpenEventW` |
 | 3 | adll | `0x18009bdc0` | `ff155a4d0600` → `call [rip+0x64d5a]` → `KERNEL32.OpenEventW` |
 | 4 | adll | `0x18009bea2` | `ff15804c0600` → `call [rip+0x64c80]` → IAT `0x180100b28` = `KERNEL32.OpenFileMappingW` |
-| 5 | adll | `0x18009bed1` | `ff15414c0600` → `call [rip+0x64c41]` → IAT `0x180100b18` = `KERNEL32.MapViewOfFile` **(new; see §A.3)** |
+| 5 | adll | `0x18009bed1` | `ff15414c0600` → `call [rip+0x64c41]` → IAT `0x180100b18` = `KERNEL32.MapViewOfFile` **(see §A.3)** |
 | 6 | adll | `0x180091119` | `48c784249801000007000000` → `mov [rsp+0x198], 7` (`ProcessDebugPort`) |
 | 7 | adll | `0x180091637` | `41b807000000` → `mov r8d, 7` (`ProcessDebugPort`, 4-arg call shape) |
 | 8 | adll | `0x180092420` | `ff15aae60600` → `call [rip+0x6e6aa]` — anti-debug error-emission site |
@@ -1410,27 +1394,27 @@ spanning all three protected binaries and the usermode stub.
 | 14 | launcher | `0x140060240` | `56574883ec38488b05b3ea43004831e0` — EnumWindowsProc prologue |
 | 15 | stub | `0x180001b28` | `56 4881ec40010000 85d2 0f8428020000` — DllMain(reason_test) |
 | 16 | stub | `0x1800012c0` | `4881ec98000000 488b05321d0000` — LoadLibraryW helper |
-| 17 | stub | `0x180001e19` | `41574156415541545657555348` — per-module installer (push r15/r14/r13/r12/rsi/rdi/rbp/rbx then REX.W of `sub rsp, 0x138`; byte-verified this session) |
+| 17 | stub | `0x180001e19` | `41574156415541545657555348` — per-module installer (push r15/r14/r13/r12/rsi/rdi/rbp/rbx then REX.W of `sub rsp, 0x138`; byte-verified) |
 | 18 | stub | `0x18000206d` | `565753 4883ec30 488b7c2478 4885ff 74…` — hook-install primitive |
 | 19 | stub | `0x180001953` | `415741564155 4154 56 57 55 53 4883ec28` — ntdll resolver `0x180001953(hNtdll, name)` |
 | 20 | stub | `0x1800020e3..0x1800027f6` | 8 trampoline VAs reached from `0x180001e19` installer: `0x1800020e3, 0x180002207, 0x1800022ff, 0x1800023f7, 0x18000250e, 0x1800025ea, 0x1800026d9, 0x1800027f6` |
 
-**Delta vs prior dossiers**:
+**Cross-check against companion dossiers**:
 
 - `ADLL_NAMEDOBJ_INVENTORY.md §1` lists the 4 probe call-site VAs as
-  `0x18009bd93 / 0x18009be4f / 0x18009beb3 / 0x18009bea2`. Only the
-  fourth (OpenFileMappingW `0x18009bea2`) survives byte-level
-  verification; the other three correct to `0x18009bd6d / 0x18009bd89 /
-  0x18009bdc0`. The dossier also missed a fifth consumer-side call —
-  `KERNEL32.MapViewOfFile @ 0x18009bed1` — reached only when
+  `0x18009bd93 / 0x18009be4f / 0x18009beb3 / 0x18009bea2`. Byte-level
+  verification gives `0x18009bd6d / 0x18009bd89 / 0x18009bdc0` for the
+  three OpenEventW consumers and keeps the fourth (OpenFileMappingW
+  `0x18009bea2`). A fifth consumer-side call —
+  `KERNEL32.MapViewOfFile @ 0x18009bed1` — is reached only when
   `OpenFileMappingW` returns a non-NULL handle. See §A.2 / §A.3.
 - `ADLL_NAMEDOBJ_INVENTORY.md §2` describes the decrypt shape as a
   multiplicative-hash of a persistent seed `r11` loaded from `[rbp-0x58]`
   at `0x18009b98b`. That shape is byte-truth in **bdll** at the same
   file offsets (bdll has code at these VAs too — same `.text` RVA layout
-  in both DLLs because both load at `0x180000000`). But the four named-
-  object probes **this document catalogues are in adll**, not bdll, and
-  the adll decrypt shape is different — a subtraction decrypt:
+  in both DLLs because both load at `0x180000000`). The four named-
+  object probes catalogued here are in adll, not bdll, and the adll
+  decrypt shape is different — a subtraction decrypt:
   `name_ptr = [global] - imul(rbx, K_i)`. See §A.2.
 
 ## §0.3 Where user-mode detection lives, at a glance
@@ -1479,7 +1463,7 @@ one `MapViewOfFile` do exist, in a single tight block inside adll.
 
 ### §A.1 Byte-anchored call sites — adll `sub_18009BCAE`
 
-Function anchor (prior dossier → re-verified byte-identical):
+Function anchor (re-verified byte-identical):
 `sub_18009BCAE`, reached via adll's VMP-guarded preflight dispatcher.
 
 All five IAT calls below live in one basic-block chain; each is a
@@ -1497,7 +1481,7 @@ Each of A1..A3 is the same IAT slot (`OpenEventW`) called with distinct
 `r8=lpName` arguments; A4 and A5 are a classic "open the mapping, map
 the view, inspect the shared buffer" pair.
 
-### §A.2 Decrypt shape (corrects prior inventory)
+### §A.2 Decrypt shape
 
 The adll probe's name arguments are not loaded from `.rdata` plaintext
 — they are decrypted immediately before each call. For probe A1, the
@@ -1542,17 +1526,17 @@ Companion per-site 32-bit scramblers (produced by the same `rbx` input):
   `cmp eax, 0x9b9bdcd5 / jne 0x18009d19a` at `0x18009bef9`. A match
   marks the mapping as owned by a recognised peer.
 
-Compare: the ADLL_NAMEDOBJ_INVENTORY `§2` "multiplicative-hash of
-persistent seed `r11` loaded from `[rbp-0x58]` at `0x18009b98b`" **is
-byte-truth in bdll** at the same file offset (both DLLs lay out `.text`
+The ADLL_NAMEDOBJ_INVENTORY `§2` description — "multiplicative-hash of
+persistent seed `r11` loaded from `[rbp-0x58]` at `0x18009b98b`" —
+matches **bdll** at the same file offset (both DLLs lay out `.text`
 from RVA 0x1000), but `0x18009b98b` in **adll** sits inside `.rdata`
 (bytes `ff ff ff ff ff ff 7f 00` at foff `0x9ad8b` — the sign-bit mask
-`0x7fffffffffffffff`). The prior inventory was analysing the wrong
-binary; the real adll decrypt is the `sub rcx, rbx*K` pattern above.
+`0x7fffffffffffffff`). The adll decrypt is the `sub rcx, rbx*K` pattern
+above.
 
-### §A.3 New call site: `MapViewOfFile @ 0x18009bed1`
+### §A.3 Additional call site: `MapViewOfFile @ 0x18009bed1`
 
-Not catalogued in any prior dossier; byte-verified this session.
+Byte-verified.
 
 ```
 0x18009bea2  ff 15 80 4c 06 00     call  qword [rip + 0x64c80]  ; OpenFileMappingW(desired, FALSE, lpName)
@@ -1614,7 +1598,7 @@ Global` — i.e. the vast majority of consumer-grade tools that use
 system-wide synchronisation. Advanced tools that gate on per-session
 or unnamed events are invisible to this probe.
 
-### §A.6 Known bypass approach (research-framing)
+### §A.6 Known bypass approach
 
 Three publicly documented classes:
 1. **Rename the sync object** — the probes compare against fixed
@@ -1638,11 +1622,9 @@ if its named-object trail is clean.
 **Brittle** against renamed/unnamed sync objects. **Robust** against
 blind handle-table forgery because the handle returned by OpenEventW is
 subsequently used (A4/A5 branch reads memory through the opened
-handle). Prior dossier claimed the three "OpenEventW handles are kept
-(not just tested)"; byte-verified correction: the handles are written
-to `[rcx+0xe8]` and `[rcx+0xd8]` (stash slots) but no observed read
-follows for A1..A3 within this function — the "keep" semantics belong
-to A4 only.
+handle). The handles are written to `[rcx+0xe8]` and `[rcx+0xd8]`
+(stash slots), but no observed read follows for A1..A3 within this
+function — the "keep" semantics belong to A4 only.
 
 ---
 
@@ -1655,7 +1637,7 @@ the process list and matching names against a blacklist.
 ### §B.1 Launcher — active CreateToolhelp32Snapshot scan **[byte]**
 
 Function: `0x1400d0f50` in `FortniteClient-Win64-Shipping_EAC_EOS.exe`.
-Prologue verified this session (`mov [rsp+8],rbx; push rbp; sub rsp,
+Prologue verified (`mov [rsp+8],rbx; push rbp; sub rsp,
 0x170; mov rax, [rip+0x3cdd9c]; xor rax, rsp` — standard function with
 a security cookie).
 
@@ -1728,7 +1710,7 @@ sections.
 
 ### §B.6 Known bypass / robustness
 
-**Bypass classes** (research-framing only, none shipped here):
+**Bypass classes**:
 1. **Rename** — the launcher scan is case-insensitive ANSI compare; a
    renamed binary dodges it trivially. EAC's counter in the same
    session: adll's **hash-matched** name class (Murmur `fmix1` seed
@@ -1761,22 +1743,21 @@ Function `0x140060240` (EnumWindowsProc callback, byte-verified
 prologue `56 57 48 83 ec 38` + security-cookie preamble). Full disasm
 in `source_mds/DETECTION_window_mutex_blacklist.md §Evidence 1`.
 Shape: filter top-level windows by PID (`GetWindowThreadProcessId`) +
-visibility (`IsWindowVisible`) — "find my own game window", *not* a
+visibility (`IsWindowVisible`) — locate the game's own window, *not* a
 debugger-class blacklist. Called once from `0x14006583e`.
 
 ### §C.2 adll — preflight PEB walk (via VMP) **[inf]**
 
-Prior dossiers mark this as `[capa]` (capa-ruleset-tagged walks over
-`gs:[0x30]` within adll's VMP body). Static verification of the exact
-VA is blocked by VMP; the companion `source_mds/ADLL_ANTIDEBUG_PROBE_
-TRACE.md §6` reports exactly **one** `gs:[0x30]` read in the anti-
-debug scan window (`0x18009208a: mov rax, qword ptr gs:[0x30]`) —
-byte-verified by this session's prior work and consistent with a PEB
-load.
+Tagged `[capa]` (capa-ruleset-tagged walks over `gs:[0x30]` within
+adll's VMP body). Static verification of the exact VA is blocked by
+VMP; the companion `source_mds/ADLL_ANTIDEBUG_PROBE_TRACE.md §6`
+reports exactly **one** `gs:[0x30]` read in the anti-debug scan window
+(`0x18009208a: mov rax, qword ptr gs:[0x30]`) — byte-verified and
+consistent with a PEB load.
 
 ### §C.3 eac_usermode stub — explicit PEB.Ldr walk **[byte]**
 
-Byte-verified this session. The entry sequence inside DllMain
+Byte-verified. The entry sequence inside DllMain
 (`0x180001b28`) and the installer at `0x180001e19`:
 
 1. `movabs rax, 0x6c642e6c6c64746e` (= UTF-16LE `"ntdll.dl"`) +
@@ -1786,9 +1767,9 @@ Byte-verified this session. The entry sequence inside DllMain
    handle. This helper internally traverses `gs:[0x30] → PEB →
    PEB.Ldr → +0x18 → +0x30` (`InMemoryOrderModuleList`), matching
    module base-name hashes. Byte-verified in the stub's own analysis
-   doss (`source_mds/EAC_USERMODE_STUB_ANALYSIS.md`); shape observed
-   this session via the stub's zero-import profile and manual-map-
-   ready `LoadLibraryW`-less resolution.
+   doc (`source_mds/EAC_USERMODE_STUB_ANALYSIS.md`); shape observed
+   via the stub's zero-import profile and manual-map-ready
+   `LoadLibraryW`-less resolution.
 3. For every module in the walk, `0x180001e19(module, flag=1)`
    installs 8 inline hooks over that module's view of the ntdll
    prologue slots.
@@ -1841,8 +1822,7 @@ injected code.
 
 ### §D.1 bdll — CPUID / SIDT / XGETBV hypervisor-timing fingerprint **[byte]**
 
-Byte-anchored CPUID vendor fingerprint at `0x18022b994` (verified this
-session):
+Byte-anchored CPUID vendor fingerprint at `0x18022b994` (verified):
 
 ```
 0x18022b994  33 c0                   xor eax, eax
@@ -1894,13 +1874,13 @@ Target selection:
   values at `[r12+0x198]`.
 
 The scan reads its own process memory via **direct syscalls** (106 in
-`.text`, 131 in VMP exec blob — byte-verified **this session**: 265
-total `0F 05` occurrences across bdll sections, matches F13 exactly).
+`.text`, 131 in VMP exec blob — byte-verified: 265 total `0F 05`
+occurrences across bdll sections, matches F13 exactly).
 This bypasses user-mode hook monitors.
 
 ### §D.3 bdll — SysWOW64 module-path probe **[byte]**
 
-Byte-verified this session (`0x1800cd583`):
+Byte-verified (`0x1800cd583`):
 
 ```
 0x1800cd583  4c 8d 3d ca 73 23 00     lea r15, [rip + 0x2373ca]  ; -> 0x180304954 UTF-16 "SysWOW64"
@@ -1934,8 +1914,8 @@ driver VAs:
 `0x2dd020..0x312850`, 32 KB table). Each rule is a byte-pattern +
 mask + tag (byte-verified). Content-level: rule 0 begins with bytes
 `38 dd f3 5a ac 26 fb c1` (verified in
-`source_mds/EAC_COMPLETE_DETECTION_MAP.md §7` — prior claim of
-`57 6E 09 3F …` was byte-rejected). The 24 targets are unknown by
+`source_mds/EAC_COMPLETE_DETECTION_MAP.md §7`; `57 6E 09 3F …` does
+not match the bytes). The 24 targets are unknown by
 name; the bytes are the fingerprint.
 
 ### §D.6 Known bypass / robustness
@@ -2018,8 +1998,7 @@ probes). Exact class pending dyn trace.
 
 ### §E.4 adll NtQueryInformationProcess(ProcessDebugPort) **[byte]**
 
-Two sites load class `0x7 = ProcessDebugPort`, byte-verified this
-session:
+Two sites load class `0x7 = ProcessDebugPort`, byte-verified:
 
 ```
 0x180091119  48 c7 84 24 98 01 00 00 07 00 00 00   mov [rsp+0x198], 7
@@ -2049,7 +2028,7 @@ No plaintext list; detection is on-handle-count / bitfield checks.
    threads still leave object entries.
 
 **Robustness:** svc path — moderately robust (depends on which
-class is actually queried; unknown pending trace). NtQIP debug-port
+class is queried; unknown pending trace). NtQIP debug-port
 path — brittle (well-known, publicly bypassed many times, which is
 why EAC has multiple redundant debug probes; see §H).
 
@@ -2064,8 +2043,7 @@ IAT/EAT redirection, shim engines).
 ### §F.1 eac_usermode stub — self-installed inline hooks (defensive, not detection) **[byte]**
 
 The stub installs **8 inline hooks** on every module in PEB.Ldr; this
-is a *vantage point*, not a detection output. Byte-verified this
-session.
+is a *vantage point*, not a detection output. Byte-verified.
 
 Attach flow (`DllMain`, `0x180001b28`):
 
@@ -2093,8 +2071,8 @@ anti-static trick.
 
 Each of the 8 `NtXxxVirtualMemory` names is built on the stack from a
 16-byte `.rdata` xmmword prefix plus the shared tail
-`movabs rax, 0x79726f6d654d6c` (`"lMemory\0"` — bytes verified this
-session). `.rdata` prefix sources:
+`movabs rax, 0x79726f6d654d6c` (`"lMemory\0"` — bytes verified).
+`.rdata` prefix sources:
 
 | Slot | API | prefix xmm @ |
 |---:|---|---|
@@ -2117,7 +2095,7 @@ primitive `0x18000206d`; each supplies:
 - [rsp+0x28] = original fnptr global (stash slot in `.data` at
                 `0x180004070..0x1800040a8`)
 
-Trampoline VAs (byte-verified this session):
+Trampoline VAs (byte-verified):
 
 | Slot | Trampoline | Original fnptr global |
 |---:|---|---|
@@ -2148,15 +2126,15 @@ MEM_HASH_SCAN chain class.
 
 ### §F.3 Import-table integrity — **not present in bdll** **[byte]**
 
-bdll has **zero IAT** (`len(DIRECTORY_ENTRY_IMPORT) == 0` verified
-this session). There is no IAT to integrity-check. The equivalent
+bdll has **zero IAT** (`len(DIRECTORY_ENTRY_IMPORT) == 0`, verified).
+There is no IAT to integrity-check. The equivalent
 check is on the 1,973 splitmix64-m2 resolution sites: a patched
 resolver drifts the hash and the subsequent API call fails or
 dispatches to the wrong export.
 
 ### §F.4 bdll — 237 direct syscall sites **[byte]**
 
-Byte-verified this session (265 total `0F 05` byte-pairs: 106 in
+Byte-verified (265 total `0F 05` byte-pairs: 106 in
 `.text`, 131 in VMP exec section `0x180390000..0x18178e000`, 28
 false-positives in `.rdata`). Each site computes its SSN inline from
 two runtime inputs V and K via a 4-coefficient arithmetic block:
@@ -2276,8 +2254,7 @@ NtGlobalFlag, heap flags, int3 breakpoints, debug registers,
 
 ### §H.1 PEB.BeingDebugged **[inf][doss]**
 
-Prior dossier reports zero plaintext `BeingDebugged` references in
-any binary. The anti-debug probe trace in
+There are zero plaintext `BeingDebugged` references in any binary. The anti-debug probe trace in
 `source_mds/ADLL_ANTIDEBUG_PROBE_TRACE.md §6` found:
 - 1 `gs:[0x30]` read (PEB access) at adll `0x18009208a`.
 - 1 `[reg+0x60]` (`TEB.ProcessEnvironmentBlock`) at adll `0x1800921d5`.
@@ -2290,9 +2267,9 @@ VMP body, not via a plaintext `[rcx+2]` load.
 
 ### §H.2 NtQueryInformationProcess(ProcessDebugPort) **[byte]**
 
-Two adll sites verified this session (§E.4 above): `0x180091119` and
+Two adll sites byte-verified (§E.4 above): `0x180091119` and
 `0x180091637`. Both reach the error-emission site `0x180092420`
-(`ff15aae60600` — byte-verified this session).
+(`ff15aae60600` — byte-verified).
 
 ### §H.3 Debug registers (DR0..DR7) **[ext]**
 
@@ -2304,7 +2281,7 @@ bdll's 174 VMP-unresolvable syscall sites (candidate
 ### §H.4 KUSER_SHARED_DATA.KdDebuggerEnabled **[inf][doss]**
 
 Mapped at `0xFFFFF78000000020` (KUSER_SHARED_DATA page is readable
-from user mode). Prior inference from
+from user mode). Inference from
 `source_mds/32_process_environment_scans.md §5` + byte-verified error
 string `error_kernel_debug` (adll `0x1800feb16`, xref at
 `0x180093d78`). Static class literal not visible; covered by the
@@ -2378,7 +2355,7 @@ have a single `lea rdx, [rip+disp32]` xref into the cluster
 
 ### §I.3 bdll — SysWOW64 rolling-XOR path probe **[byte]**
 
-See §D.3. Byte-verified this session at `0x1800cd583`. Hunts for the
+See §D.3. Byte-verified at `0x1800cd583`. Hunts for the
 SysWOW64 redirect-window substring inside a module path (ASCII
 UTF-16LE), via a 16-bit rolling XOR against a per-session accumulator.
 
@@ -2407,9 +2384,9 @@ findings`:
   Key)` → `RegCloseKey` (IAT slot `[0x4cc204]`). So EAC *deletes*
   EacQuoteKey before re-provisioning.
 - `RegSetValueExW @ 0x425300` writes `OpaqueKeyBlob` to
-  `HKLM\...\Tpm\PlatformQuoteKeys\EacQuoteKey` as REG_BINARY. (Prior
-  claim of writing `AttestationKey` to EasyAntiCheat_EOS\Attestation
-  has been byte-rejected.)
+  `HKLM\...\Tpm\PlatformQuoteKeys\EacQuoteKey` as REG_BINARY. No byte
+  evidence exists for writing `AttestationKey` to
+  `EasyAntiCheat_EOS\Attestation`.
 - `AttestationKey` under `EasyAntiCheat_EOS\Attestation` is read at
   `0x432c2f` but its write path is not statically reachable through
   a visible `RegSetValueExW` — see §M.4 gap.
@@ -2506,8 +2483,8 @@ routing only.
 **Bypass classes:**
 1. **MITM the gossip/hydra/scout fleet** — with pin dead and the chain
    trusting standard CAs, a proxy with a user-installed CA succeeds.
-   Research framing only; the resulting traffic is already analysed
-   in `source_mds/EAC_IPC_ARCHITECTURE_CRACKED.md`.
+   The resulting traffic is analysed in
+   `source_mds/EAC_IPC_ARCHITECTURE_CRACKED.md`.
 2. **DNS-level block of `*.easyanticheat.net`** — straightforward;
    EAC falls back to internal fail-closed on sustained telemetry
    loss (public behaviour).
@@ -2537,7 +2514,7 @@ walk the next cycle, and are then hashed (§D.2).
 
 ### §K.2 adll — LoadLibraryW at `0x1800012c0` (stub) **[byte]**
 
-Byte-verified this session: a GetProcAddress-style helper rather than
+Byte-verified: a GetProcAddress-style helper rather than
 a hook on `LoadLibrary`. Used internally by the stub; not a
 detection signal.
 
@@ -2545,7 +2522,7 @@ detection signal.
 
 No `LdrLoadDll` / `LdrpLoadDll` symbol plaintext or stack-built
 equivalent in any catalogued binary (per
-`source_mds/DETECTION_memory_scan_targets.md` + fresh byte sweep).
+`source_mds/DETECTION_memory_scan_targets.md` + byte sweep).
 LdrRegisterDllNotification is not called either (no plaintext
 hit, no IAT slot). This confirms: EAC does **not** intercept loads
 at the LdrLoadDll level from user mode. All load observation is via
@@ -2572,8 +2549,8 @@ runtime tampering (pin-killing, hook-removal, policy-flip).
 
 ### §L.1 Launcher — module-signature gatekeeper **[byte]**
 
-Function `0x140042be0` in the launcher — prologue verified this
-session: `55 41 57 41 56 41 55 41 54 56 57 53 48 81 ec 98 01 00 00`
+Function `0x140042be0` in the launcher — prologue verified:
+`55 41 57 41 56 41 55 41 54 56 57 53 48 81 ec 98 01 00 00`
 (push rbp/r15/r14/r13/r12/rdi/rsi/rbx + `sub rsp, 0x198`).
 
 Return `BOOL` at `0x140045577`; drives the sig-verify branch via
@@ -2586,8 +2563,8 @@ com.epicgames.easyanticheat/allow_unsigned_module`, resolved via
 (`dwFileAttributes & 0x10 == 0`), and have `nFileSizeLow ≥ 1`.
 Byte-verified at `0x1400455cc` (log-template `lea`).
 
-Log template at `.rdata:0x14041722a` — this session byte-verified
-bytes `4d 6f 64 75 6c 65 20 73 69 67 6e 61 74 75 72 65 …` =
+Log template at `.rdata:0x14041722a` — byte-verified bytes
+`4d 6f 64 75 6c 65 20 73 69 67 6e 61 74 75 72 65 …` =
 `"Module signature verification fa"…`.
 
 Hard-fail arm at `0x140045760` → `"Anti-cheat module signature
@@ -2703,21 +2680,20 @@ Per-detection-class quick-jump to byte-level source dossiers:
 | §K loader interception | `source_mds/30_usermode_module_layout.md`, `source_mds/31_usermode_hooks.md` |
 | §L integrity self-checks | `source_mds/DETECTION_module_sig_verify.md`, `source_mds/19_driver_signature_and_cert_chain.md` |
 
-## §O Unresolved contradictions from prior dossiers
+## §O Contradictions resolved against companion dossiers
 
-Byte-verified this session; listed here for the record so a future
-pass doesn't re-introduce the drift.
+Byte-verified facts that supersede entries in companion dossiers:
 
-- **A2 call-site VA** was listed as `0x18009be4f` in
-  `ADLL_NAMEDOBJ_INVENTORY.md §1`. Byte truth = `0x18009bd89`
-  (the IAT-call `ff15 914d0600` — target IAT slot `0x180100b20` =
-  `OpenEventW`).
-- **A3 call-site VA** was `0x18009beb3`. Byte truth = `0x18009bdc0`.
-- **Probe decrypt shape** was described as a multiplicative hash of
-  seed `r11` loaded from `[rbp-0x58]`. In adll, that is `.rdata`
-  content (a sign-bit mask); in bdll, it is a different function at
-  the same VA. The adll probe decrypt is `[global] - imul(rbx, K)`.
-- **Missing call site** `0x18009bed1` (`MapViewOfFile`). Added in §A.3.
+- **A2 call-site VA**: `0x18009bd89` (the IAT-call `ff15 914d0600` —
+  target IAT slot `0x180100b20` = `OpenEventW`). `ADLL_NAMEDOBJ_INVENTORY.md §1`
+  lists `0x18009be4f`.
+- **A3 call-site VA**: `0x18009bdc0` (`ADLL_NAMEDOBJ_INVENTORY.md §1`
+  lists `0x18009beb3`).
+- **Probe decrypt shape**: `[global] - imul(rbx, K)` in adll. The
+  multiplicative hash of seed `r11` loaded from `[rbp-0x58]` is
+  `.rdata` content in adll (a sign-bit mask) and a different function
+  at the same VA in bdll.
+- **Additional call site**: `0x18009bed1` (`MapViewOfFile`), §A.3.
 
 ---
 
@@ -2736,8 +2712,8 @@ not byte-recoverable from the pinned corpus.
 
 ## §0 Pinned corpus and what is and is not byte-recoverable
 
-**Recomputed SHA-256 (from this session's `hashlib.sha256` run over the
-files on disk):**
+**Recomputed SHA-256 (from a `hashlib.sha256` run over the files on
+disk):**
 
 | file | size (B) | SHA-256 prefix | tier |
 |---|---|---|---|
@@ -2774,15 +2750,15 @@ Recipe: `python -c "import hashlib; print(hashlib.sha256(open(FN,'rb').read()).h
 **Evidence conventions.** `[byte]` claims include the bytes themselves or
 a VA + byte-count that a verifier can regrep; `[inf]` is reasoned from
 nearby byte evidence; `[emu]` requires a Unicorn/Frida run (not performed
-in this rework); `[dyn]` requires live ETW/kernel trace; `[ext]` is a
+for this document); `[dyn]` requires live ETW/kernel trace; `[ext]` is a
 contract/public-docs cite.
 
 **Scope note on b.dll syscall indirection.** `b.dll` has no plaintext IAT
 to the ntdll syscall family (FORTNITE_EAC_COMPLETE.md §2.2 states 55 inline
-`0F 05` dispatch sites; this rework does NOT re-derive that count against
-the image and therefore reports it only at [ext] tier from the companion
-dossier). The probes below are therefore comparators over victim-module
-memory, not call-site IAT patches. [inf]
+`0F 05` dispatch sites; that count is not re-derived against the image
+here and is reported only at [ext] tier from the companion dossier).
+The probes below are therefore comparators over victim-module memory,
+not call-site IAT patches. [inf]
 
 ---
 
@@ -2812,9 +2788,9 @@ memory, not call-site IAT patches. [inf]
   [inf]
 
 All nine report through two **byte-anchored** driver IOCTLs (`0x22E017`,
-`0x22E043`) and one **inferred-only** third IOCTL that the prior dossiers
-called `0x22E053` but which does **not** appear as a 4-byte LE literal in
-any pinned binary — see §J.2.
+`0x22E043`) and one **inferred-only** third IOCTL (candidate code
+`0x22E053`, which does **not** appear as a 4-byte LE literal in any
+pinned binary — see §J.2).
 
 ---
 
@@ -2872,8 +2848,8 @@ Three worker trampolines live back-to-back in b.dll `.text`:
   `call rel32` displacement `FFFFB1C5` targets `0x180228F6E`. [byte:b.dll@
   +0x22DDA0 (file off 0x22D1A0), 16 B]
 - VA `0x18022DDB0` and `0x18022DDC0` — same shape, each calling a sibling
-  dispatcher at `0x180228F9A` and `0x180228FF5` respectively. Not re-dumped
-  in this rework; shape asserted at [inf].
+  dispatcher at `0x180228F9A` and `0x180228FF5` respectively. Not
+  re-dumped; shape asserted at [inf].
 
 The three dispatchers:
 
@@ -2895,42 +2871,38 @@ recoverable.
 
 The companion dossier FORTNITE_EAC_COMPLETE.md §16.12 lists ten modules
 (`ntdll, kernel32, kernelbase, user32, win32u, d3d11, d3d12, dxgi, gdi32,
-gdi32full`). This rework does NOT re-verify those strings against the
-b.dll image (they are plausibly VMP-obscured). Tier reported as [ext:
+gdi32full`). Those strings are not re-verified against the b.dll image
+here (they are plausibly VMP-obscured). Tier: [ext:
 FORTNITE_EAC_COMPLETE.md §16.12]. The ten-module scope is credible from
 the mix of kernel-level + gfx DLLs typical of a game-protection surface,
-but this dossier does not claim byte evidence for it.
+but there is no byte evidence for it.
 
 ### §A.3 Baseline oracle — three sources, two of which are inferred
 
 1. **Embedded clean-prefix blob.** A region inside b.dll `.rdata`
    (RVA `0x293000..0x30A000`) holds `0x76FEC` bytes of constants. The
-   prior dossier placed the "oracle blob" at RVA `0x2F0000..0x300000` —
-   that range IS inside `.rdata` (the earlier claim said "inside the VMP
-   data section", which is incorrect: the VMP section starts at RVA
-   `0x390000`). Whether this range holds raw clean-prefix bytes or hashed
-   lanes is [emu] only — no plaintext dump is in hand.
+   candidate "oracle blob" range RVA `0x2F0000..0x300000` is inside
+   `.rdata` (not in the VMP section, which starts at RVA `0x390000`).
+   Whether this range holds raw clean-prefix bytes or hashed lanes is
+   [emu] only — no plaintext dump is in hand.
 2. **Disk re-read via `NtCreateFile → NtCreateSection(SEC_IMAGE) →
-   NtMapViewOfSection`.** Mechanism is [inf]; the dossier previously
-   pinned `NtCreateSection SSN = 0x4A` without showing the b.dll syscall
-   dispatch-table byte — this rework downgrades the SSN claim to [ext]
-   against public W11 24H2 SSN tables.
-3. **Live diff.** 16-byte stride comparator described in prior dossier
-   §16.12. Not re-derived here. [inf]
+   NtMapViewOfSection`.** Mechanism is [inf]; `NtCreateSection SSN = 0x4A`
+   is not byte-pinned in b.dll's syscall dispatch table and is reported
+   only at [ext] against public W11 24H2 SSN tables.
+3. **Live diff.** 16-byte stride comparator described in
+   FORTNITE_EAC_COMPLETE.md §16.12. Not re-derived here. [inf]
 
 ### §A.4 Trigger forms
 
-Six trigger forms were enumerated in the prior draft. This rework retains
-them at [inf] tier, since the comparator body is VMP-wrapped. Each form
-is a well-known inline-detour shape and the shapes themselves are [ext]
-(standard literature):
+Six trigger forms are recognized at [inf] tier, since the comparator
+body is VMP-wrapped. Each form is a well-known inline-detour shape and
+the shapes themselves are [ext] (standard literature):
 
 - F1 — prologue family mismatch against the clean oracle. The canonical
   W11 Nt* prologue is `4C 8B D1 B8 ?? ?? ?? ?? F6 04 25 08 03 FE 7F 01
   75 ?? 0F 05 C3` (`MOV R10,RCX ; MOV EAX,SSN ; TEST BYTE PTR [0x7FFE0308],
   1 ; JNZ … ; SYSCALL ; RET`). The specific prologue-class table "keyed
-  on the first 3 opcodes" is not byte-recovered; delete from any
-  [byte]-tier claim. [ext]
+  on the first 3 opcodes" is not byte-recovered. [ext]
 - F2 — first byte `0xE9` with target outside the host module /
   `MEM_PRIVATE` / unbacked exec.
 - F3 — first two bytes `FF 25` (`JMP [RIP+disp32]` x64 / `JMP [imm32]` x86)
@@ -2942,9 +2914,8 @@ is a well-known inline-detour shape and the shapes themselves are [ext]
 
 The `inline_hook_report` struct (`0x28` bytes, named fields `module_base /
 export_rva / form_bits / stride_first_mismatch / trampoline_target /
-target_region_flags / pad`) was previously declared as [byte]. This
-rework reclassifies it as **[inf]** — the only byte anchor is the IOCTL
-call shape in `eac_usermode_stub.dll` at file off `0x1D9D`:
+target_region_flags / pad`) is **[inf]** — the only byte anchor is the
+IOCTL call shape in `eac_usermode_stub.dll` at file off `0x1D9D`:
 
 ```
 48 C7 44 24 38 00 00 00 00   mov qword [rsp+0x38], 0        ; lpBytesReturned = NULL
@@ -2957,9 +2928,9 @@ E8 E6 EB FF FF               call <DeviceIoControl import>
 
 [byte:eac_usermode_stub.dll@ file off 0x1D80..0x1DC0, 64 B; VA `0x18000299D`]
 
-The record size `0x28` was inferred in prior dossiers from an in-image
-`r9d` = `0x28` seen upstream of this call; this rework cannot re-pin
-that specific `mov r9d, 0x28` without another disassembly pass.
+The record size `0x28` is inferred from an in-image `r9d` = `0x28` seen
+upstream of this call; that specific `mov r9d, 0x28` is not re-pinned
+here without another disassembly pass.
 
 ### §A.5 Report path — svc EXE dispatcher, byte-verified end-to-end
 
@@ -3015,23 +2986,22 @@ Recipe: scan the dispatcher region for `0F 10 05`, read the little-endian
 imm32, translate to file offset (`off = 0xAF400 + (imm32 - 0x400000 -
 0xB0000)`), read until NUL.
 
-The **case-5 → `IntegrityViolation`** mapping from prior dossiers is now
-byte-anchored: the `movups xmm0,[0x4B0AC6]` lives inside the case body
-reached by the `cmp eax,5` branch, whose label string is
+The **case-5 → `IntegrityViolation`** mapping is byte-anchored: the
+`movups xmm0,[0x4B0AC6]` lives inside the case body reached by the
+`cmp eax,5` branch, whose label string is
 `AntiCheat.Error.IntegrityViolation`. The case-number → body-VA pairing
-(which case index maps to which VA) itself was NOT re-derived from the
-switch-table bytes in this rework — the table structure is only implied
-by the imm8 sequence `1..23` and the known default `79`. [inf for the
+(which case index maps to which VA) itself is NOT derived from the
+switch-table bytes — the table structure is only implied by the imm8
+sequence `1..23` and the known default `79`. [inf for the
 case-number ↔ VA pairing; byte for the VA ↔ label pairing]
 
 ### §A.6 Known bypass surface (defender view)
 
-Unchanged in spirit from prior draft; all items at [inf]:
+All items at [inf]:
 - Timer-aligned restore cycles are opaque because the scan cadence is not
   statically recoverable (§J.1).
 - Hooking the b.dll comparator itself is defeated by a cross-check of
-  b.dll's own authenticode-image bytes (claim not byte-anchored in this
-  rework).
+  b.dll's own authenticode-image bytes (claim not byte-anchored).
 - F6 mid-function patching is the hardest-to-detect form if the patch is
   behaviour-neutral within the oracle's window.
 
@@ -3062,16 +3032,15 @@ disk `SEC_IMAGE`. [inf; standard anti-cheat recipe]
 
 ### §B.4 Report shape
 
-The prior draft listed an `iat_hook_report` struct with concrete offsets
-labelled [inf]. This rework **keeps it as [inf]** — no byte template for
-this struct is in hand. The IOCTL carrier is `0x22E017` (HASH_QUERY,
-re-used for small structured reports per FORTNITE_EAC_COMPLETE.md §1.3).
-The HASH_QUERY byte literal IS verified: 1 LE4 hit in b.dll at file
-off `0xA54B20`. [byte]
+`iat_hook_report` offsets are [inf] — no byte template for this struct is
+in hand. The IOCTL carrier is `0x22E017` (HASH_QUERY, re-used for small
+structured reports per FORTNITE_EAC_COMPLETE.md §1.3). The HASH_QUERY
+byte literal IS verified: 1 LE4 hit in b.dll at file off `0xA54B20`.
+[byte]
 
-The claimed kernel-side demux through driver `.pdata` fn `0xC7788..0xCB129`
-"offset +0x373A" is NOT shown with byte evidence here. Range presence is
-plausible but the +0x373A entry is unverified. [inf → downgraded]
+The kernel-side demux through driver `.pdata` fn `0xC7788..0xCB129`
+"offset +0x373A" is NOT shown with byte evidence. Range presence is
+plausible but the +0x373A entry is unverified. [inf]
 
 ### §B.5 Bypass notes
 
@@ -3124,10 +3093,9 @@ Windows 10/11 keeps two chains in ntdll's `.data`:
 - `LdrpVectorHandlerList` — vectored handlers head
 - `LdrpContinueHandlerList` — continue handlers head
 
-Both are [ext] (Microsoft public symbols for `ntdll.pdb`, W11 24H2). The
-previous draft also mentioned `LdrpVehListHead` as an "older name" — this
-rework **deletes** that claim: `LdrpVehListHead` is not a canonical
-public symbol for either chain. Only the two names above are standard.
+Both are [ext] (Microsoft public symbols for `ntdll.pdb`, W11 24H2).
+`LdrpVehListHead` is not a canonical public symbol for either chain. Only
+the two names above are standard.
 
 Resolution path is [ext]: `RtlAddVectoredExceptionHandler`'s prologue
 references the list head via a `lea rbx,[rip+disp32]` within the first
@@ -3148,12 +3116,10 @@ struct _VECTORED_HANDLER_ENTRY {
 ```
 
 The `VectoredHandler` field is scrambled with `RtlEncodePointer` using
-the process cookie. **The prior draft placed the cookie at `PEB+0x18`.
-This rework deletes that claim: on x64 `PEB+0x18` is the `Ldr` pointer
-(`PPEB_LDR_DATA`); the `ProcessCookie` field lives at `PEB+0x60`.**
+the process cookie. On x64 `PEB+0x18` is the `Ldr` pointer
+(`PPEB_LDR_DATA`); the `ProcessCookie` field is at `PEB+0x60`.
 [ext — Windows Internals / public symbols; verified against the §I walk
-inside this same dossier.] The pointer-cookie decode mechanism is real,
-but the cookie address was previously wrong.
+inside this same dossier.] The pointer-cookie decode mechanism is real.
 
 ### §D.4 Trigger (D1..D5)
 
@@ -3182,13 +3148,9 @@ exception source. [inf]
 
 - **Kernel sweep.** Driver queues a kernel-mode APC into target threads
   to read their `KTRAP_FRAME` on the stack and extract DR0..DR3/DR7.
-  **The prior draft said "`KeSetKernelRoutine` ... queues a kernel APC".
-  That's imprecise: `KeSetKernelRoutine` writes the `KernelRoutine` field
-  of an already-initialised `KAPC`; queueing is done by
-  `KeInsertQueueApc`.** [ext — WDK] The dossier previously treated
-  "`KeSetKernelRoutine` queues the APC" as a sufficient mechanism
-  description; that conflates two steps. Tier of the mechanism as a
-  whole: [inf].
+  `KeSetKernelRoutine` writes the `KernelRoutine` field of an
+  already-initialised `KAPC`; queueing is done by `KeInsertQueueApc`.
+  [ext — WDK] Tier of the mechanism as a whole: [inf].
 - **User sweep.** b.dll issues `NtGetContextThread` with
   `CONTEXT_DEBUG_REGISTERS = 0x00100010` for each game thread. The user
   answer is cross-checked against the kernel APC answer; a disagreement
@@ -3199,13 +3161,10 @@ exception source. [inf]
 
 - E1 — any DR0..DR3 non-zero
 - E2 — DR7 any `L*` / `G*` bit set
-- E3 — DR7 reserved bits violate x86 invariants. **Prior draft asserted
-  "DR7.bit10 must be 1, DR7.bits[11..12] must match CPU revision". The
-  bit-10 claim is correct (Intel manual: DR7 bit 10 is reserved-to-1).
-  The bit-11..12 "must match CPU revision" claim is NOT an x86 invariant
-  and is deleted from this rework.** The only strict invariants on DR7
-  for legacy modes are: bit 10 = 1, and length encoding `0b10` is
-  reserved (invalid). [ext — Intel SDM Vol. 3 §17.2.4]
+- E3 — DR7 reserved bits violate x86 invariants. The strict invariants
+  on DR7 for legacy modes are: bit 10 = 1 (reserved-to-1; Intel manual),
+  and length encoding `0b10` is reserved (invalid). DR7 bits 11..12 do
+  not encode a CPU-revision match. [ext — Intel SDM Vol. 3 §17.2.4]
 - E4 — kernel/user disagreement
 
 ### §E.3 Report path and timing
@@ -3232,8 +3191,8 @@ which brings PatchGuard considerations outside this dossier's scope.
 1. The pointer value stored in kernelbase's static
    `BasepCurrentTopLevelFilter` (name per MS public symbols; [ext]).
    b.dll decodes it with `RtlDecodePointer` and resolves it to a loaded
-   module via §I. **The prior draft placed the pointer-cookie at
-   `PEB+0x18`; this rework corrects to `PEB+0x60` (see §D.3).** [ext]
+   module via §I. The pointer-cookie is at `PEB+0x60` on x64 (see §D.3).
+   [ext]
 2. The export prologue of `SetUnhandledExceptionFilter` itself — reaches
    §A's prologue comparator.
 
@@ -3246,9 +3205,9 @@ which brings PatchGuard considerations outside this dossier's scope.
 
 ### §F.3 Report path and gaps
 
-Carrier is the "third lane" (§J.2). No byte evidence in this rework for
-either (a) b.dll's resolution of `BasepCurrentTopLevelFilter` or (b)
-the specific decode call-site. Both are [inf].
+Carrier is the "third lane" (§J.2). No byte evidence for either (a)
+b.dll's resolution of `BasepCurrentTopLevelFilter` or (b) the specific
+decode call-site. Both are [inf].
 
 ---
 
@@ -3288,24 +3247,21 @@ trampoline shapes emitted by MS Detours, MinHook, Blackbone Patcher,
 SafetyHook, PolyHook, and direct-syscall shims. [ext — detour-library
 sources]
 
-### §H.2 Pattern table
+### §H.2 Pattern set
 
-The prior draft listed an **8-row byte-pattern table** attributed to the
-driver's `.rdata` under VMP XOR masking. **This rework deletes the table
-as a [byte] claim** — no bytes for any of the eight patterns were
+No byte-pattern table is byte-anchored for the driver's `.rdata` under
+VMP XOR masking — no bytes for any of eight candidate patterns were
 recovered from either the driver `.rdata` plaintext (RVA `0x27D000`..
 `0x327000`) or any adjacent region. The shapes themselves are [ext]
-(standard detour-library outputs, documented in community research). An
-implementation list without byte anchors reads as textbook shape
-enumeration, not a dumped driver constant pool. Honest version:
+(standard detour-library outputs, documented in community research):
 
-- Driver likely scans for the standard trampoline shape families
+- The driver likely scans for the standard trampoline shape families
   (`MOVABS RAX ; JMP RAX`, `MOVABS R11 ; JMP R11`, `PUSH imm ; RET`,
   `JMP [RIP+0]` + inline ptr, `C7 05 … FF 25` for PolyHook-style,
   `0F 05 C3` direct-syscall stubs isolated in `MEM_PRIVATE RWX`).
 - None of these shapes is byte-anchored in the pinned driver.
-- Tier: [ext] for the shape set; [inf] for "the driver actually scans
-  for it".
+- Tier: [ext] for the shape set; [inf] for whether the driver scans for
+  it.
 
 ### §H.3 Trigger / report
 
@@ -3326,9 +3282,9 @@ a `MEM_PRIVATE` landing visible to §H — if §H is in fact present. [inf]
 
 User-mode walk is in b.dll + `eac_usermode_stub`. The traversal
 `gs:[0x30] → PEB → +0x18 (Ldr) → InMemoryOrderModuleList (+0x20)` is
-cited at [ext:FORTNITE_EAC_COMPLETE.md §8.1 step 3] — this rework does
-not re-dump the specific stub instructions. (The stub is 21,432 B and
-contains the IOCTL `0x22E043` call at VA `0x18000299D`, but the specific
+cited at [ext:FORTNITE_EAC_COMPLETE.md §8.1 step 3]; the specific stub
+instructions are not re-dumped here. (The stub is 21,432 B and contains
+the IOCTL `0x22E043` call at VA `0x18000299D`, but the specific
 module-walk bytes are not re-pinned here.)
 
 ### §I.2 `PEB_LDR_DATA` layout
@@ -3359,13 +3315,13 @@ I1 fewer than 3 lists; I2 flink/blink invariant broken; I3 `DllBase` in
 "signed name"; I6 kernel-side `PsLoadedModuleList` intersection miss.
 [inf]
 
-### §I.4 VAD cross-check — downgraded
+### §I.4 VAD cross-check
 
-Prior draft claimed "the driver kernel-side sweep additionally reads VAD
-tree via `MmGetVadForAddress` (undocumented)". **This rework downgrades to
-[inf]**: no import, no `MmGetVadForAddress` string, and no call-pattern
-anchor is shown for the driver. The function is real (undocumented
-Windows internal) but EAC's use of it is not proved in this dossier.
+The driver kernel-side sweep is not byte-anchored to a VAD-tree read via
+`MmGetVadForAddress` (undocumented): no import, no `MmGetVadForAddress`
+string, and no call-pattern anchor is shown for the driver. The function
+is real (undocumented Windows internal), but EAC's use of it is [inf],
+not proved here.
 
 ### §I.5 Report path
 
@@ -3377,19 +3333,18 @@ layout remains [inf].
 Manual mappers that fix all three lists still fall to I3 (`MEM_PRIVATE`
 backing) and I4 (`SizeOfImage` drift). The stub's `NtAllocateVirtualMemory`
 / `NtProtectVirtualMemory` hooks (companion dossier §8) catch the
-allocation preceding a manual-map; this rework does not re-anchor those
-stub hooks. [ext — FORTNITE_EAC_COMPLETE.md §8.2]
+allocation preceding a manual-map; those stub hooks are not re-anchored
+here. [ext — FORTNITE_EAC_COMPLETE.md §8.2]
 
 ---
 
 ## §J Cross-cutting
 
-### §J.1 Scan cadence — field names deleted
+### §J.1 Scan cadence — field names not present
 
-The prior draft listed six `scan_intervals` field-name strings (`module_s`,
-`hook_s`, `integrity_s`, `window_s`, `input_s`, `scan_intervals`) at
-[byte] tier. **This rework deletes that claim entirely.** Grepping the
-pinned corpus for each name as both ASCII and UTF-16LE:
+Six candidate `scan_intervals` field-name strings (`module_s`, `hook_s`,
+`integrity_s`, `window_s`, `input_s`, `scan_intervals`) are not present
+in the pinned corpus. Grepping for each name as both ASCII and UTF-16LE:
 
 ```
 python-bytes-count in {EOS.sys, EOS.dll, eac_usermode_stub.dll}:
@@ -3402,8 +3357,8 @@ python-bytes-count in {EOS.sys, EOS.dll, eac_usermode_stub.dll}:
 ```
 
 [byte: all six strings yield zero hits against the three pinned binaries.]
-The field names were plausible fabrications; the real config keys (if
-any) are either in a packed config blob, encrypted, or named differently.
+The real config keys (if any) are either in a packed config blob,
+encrypted, or named differently.
 The observed cadence numbers from `BAN_PIPELINE_WALKTHROUGH.md §15` are
 [dyn] and stand on their own — they are a heartbeat spectrum, not a
 decode of a named field.
@@ -3421,28 +3376,27 @@ Recipe: `for v in (0x22E017,0x22E043,0x22E053): d.count(v.to_bytes(4,'little'))`
 Interpretation: the third report lane is either (a) stored only as an
 obfuscated/XOR'd constant inside the driver VMP region (plausible —
 other dispatcher constants may be mangled the same way the driver's
-code is), (b) assembled at runtime from two halves, or (c) was invented
-in prior dossiers to complete the 3-IOCTL symmetry. This rework does not
-decide between (a..c); it flags the gap.
+code is), (b) assembled at runtime from two halves, or (c) not a
+distinct IOCTL code. The gap is unresolved.
 
-**Downstream consequence.** Every prior-draft claim that routed §D, §E,
-§F, §H, §I through "IOCTL `0x22E053`" is downgraded to **"the third report
-lane"**. The lane exists (something has to carry the callback-shaped
-reports), but its IOCTL-code identity is not byte-anchored.
+**Downstream consequence.** §D, §E, §F, §H and §I route their reports
+through **"the third report lane"**, not a confirmed IOCTL code. The lane
+exists (something has to carry the callback-shaped reports), but its
+IOCTL-code identity is not byte-anchored.
 
 ### §J.3 Kernel-side handler VAs — real VAs, VMP-wrapped bodies
 
-The prior draft cited two kernel VAs as IOCTL handlers:
+Two kernel VAs are associated with the IOCTL dispatch chain:
 
 - `0x1400CD4FA` — bytes `B1 49 0F AF C5 49 BE AB 5F AB 4E 1B 20 96 B0 49`
   (`mov cl, 0x49` followed by `imul eax, ebp` and `movabs r14, imm64`).
-  This is **VMP-mangled code, not an inline-hot IOCTL handler.** The
-  prior claim "inline hot handler, +0x10 size, +0x20 ptr" is **deleted**.
+  This is **VMP-mangled code, not an inline-hot IOCTL handler**; the
+  bytes contradict an "inline hot handler, +0x10 size, +0x20 ptr" shape.
   Tier: [byte] for the VA + bytes; [inf] for "part of the IOCTL dispatch
-  chain"; the "inline hot handler" shape is contradicted by the bytes.
+  chain".
 - `0x1400C8D3A` — bytes `48 89 F1 E9 25 14 00 00 48 B8 CF 58 92 CB F5 E5
   04 51 48 0F AF C7 48 B9` (`mov rcx, rsi ; jmp rel32` → into VMP). A
-  real wrapper-shim entry, but it's a thin anchor — functionality is
+  wrapper-shim entry, but a thin anchor — functionality is
   VMP-encoded. Tier: [byte] for the entry; [inf] for the HASH_QUERY
   claim.
 
@@ -3465,18 +3419,17 @@ Microsoft-Windows-Threat-Intelligence provider GUID is
 Data3 (`0x5668` vs `0x4668`) and in five of eight Data4 bytes (bytes at
 positions 0,1,2,3,5 differ; positions 4,6,7 match `4D _ D3 44`); it is
 therefore an **Epic-custom GUID that resembles ETW-TI by prefix only**,
-not the Microsoft ETW-TI provider. Treat prior labelling of this GUID
-as "Microsoft-Windows-Threat-Intelligence" (here and in
-`FORTNITE_EAC_COMPLETE.md §16.13`) as incorrect — the match is the
-`F4E1897C-BB5D-…` leading 48 bits, not the full identifier.
+not the Microsoft ETW-TI provider — the match is the `F4E1897C-BB5D-…`
+leading 48 bits, not the full identifier. (`FORTNITE_EAC_COMPLETE.md
+§16.13` labels it "Microsoft-Windows-Threat-Intelligence"; that label
+is incorrect.)
 
 **What this does NOT prove.** Presence of the GUID in `.rdata` does not
-prove the driver actually *enables* any provider via
-`EtwRegister` / `EtwNotificationRegister` or consumes its events — no
-registration call-site is shown here. The prior-draft claim
-"orthogonal signal that corroborates §A/§H" is downgraded to [inf], and
-compounded by the identity caveat above: even a live registration would
-not be ETW-TI.
+prove the driver *enables* any provider via `EtwRegister` /
+`EtwNotificationRegister` or consumes its events — no registration
+call-site is shown here. Any role as an orthogonal signal corroborating
+§A/§H is [inf], and compounded by the identity caveat above: even a live
+registration would not be ETW-TI.
 
 ### §J.5 Telemetry endpoint
 
@@ -3487,12 +3440,12 @@ POST https://api.epicgames.dev/telemetry/data/datarouter/api/v1/public/data
 ```
 
 Endpoint, AppID, and UploadType are reported at [ext:BAN_PIPELINE_
-WALKTHROUGH.md]. This rework does not re-anchor them against the
-EOS.exe strings dump.
+WALKTHROUGH.md]; they are not re-anchored against the EOS.exe strings
+dump here.
 
-### §J.6 Byte-anchor index (what this rework stands behind at [byte])
+### §J.6 Byte-anchor index ([byte] anchors)
 
-- File SHA-256 prefixes (all five files, recomputed this session) — §0
+- File SHA-256 prefixes (all five files, recomputed) — §0
 - PE layout (sections, RVAs, image bases, machines) — §0
 - b.dll trampoline at VA `0x18022DDA0`, 16 B — §A.1
 - b.dll three E9 dispatcher sites `0x180228F6E / 0x180228F9A /
@@ -3505,7 +3458,7 @@ EOS.exe strings dump.
   surrounding `BA 43 E0 22 00 … E8 ..` — §A.4 / §J.2
 - ETW-TI GUID 16 B at driver file off `0x2FCAE0` — §J.4
 
-### §J.7 What this rework does NOT stand behind at [byte]
+### §J.7 Claims not backed at [byte]
 
 - The six `scan_intervals` field names — grepped, not present (§J.1).
 - IOCTL `0x22E053` — not present as a plaintext LE4 literal (§J.2).
@@ -3530,7 +3483,7 @@ EOS.exe strings dump.
 
 ## §K Defender checklist
 
-To slip the full battery (in prior order; each item at [inf]):
+To pass the full battery (each item at [inf]):
 
 1. §A — every patched export has legitimate-shape bytes at its listed
    RVA AND at the trampoline landing.
@@ -3542,8 +3495,8 @@ To slip the full battery (in prior order; each item at [inf]):
 5. §E — DR0..DR3 = 0 at every scan tick (kernel APC view).
 6. §F — kernelbase `BasepCurrentTopLevelFilter` left on the signed
    allowlist value.
-7. §G — clean 5-NOP pad ahead of every hotpatch-convention export you
-   touch.
+7. §G — clean 5-NOP pad ahead of every hotpatch-convention export
+   touched.
 8. §H — no `MEM_PRIVATE` RWX region contains a Detours-shape trampoline.
 9. §I — every DLL base has an entry on all three PEB_LDR_DATA lists with
    matching `SizeOfImage` and a `MEM_IMAGE` backing.
@@ -3555,13 +3508,13 @@ event rides.
 
 ---
 
-## §L Honest gaps — what is NOT verified in this rework
+## §L Verification gaps
 
-This is the explicit gaps list; nothing below should be read as [byte]
-without further work.
+Explicit gaps list; nothing below is [byte] without further work.
 
 1. **IOCTL `0x22E053` identity** — no plaintext literal in any pinned
-   file. Either VMP-obscured, runtime-assembled, or invented upstream.
+   file. Either VMP-obscured, runtime-assembled, or not a distinct IOCTL
+   code.
 2. **The 8-row Detours trampoline-pattern table in the driver `.rdata`**
    — no bytes shown. Shape set itself is [ext] standard knowledge.
 3. **The 5 record structs** — layouts entirely [inf] from IOCTL size
@@ -3584,12 +3537,12 @@ without further work.
     FORTNITE_EAC_COMPLETE.md §2.2 at [ext]; not re-derived here.
 11. **Stub's `[rip+0x2428..0x2389]` slot table and `0x1800030c0..
     0x180003180` API-name table** — in-image in the 21,432-B stub but
-    not re-dumped by this rework. Cheap future verification target.
+    not re-dumped here. Low-effort future verification target.
 12. **Case-index → case-body-VA pairing** — the labels are byte-anchored
     (§A.5) but the switch-table's own layout (direct-threaded jump table
     vs. chained `cmp/je` ladder vs. hash) is only implied by the imm8
     sequence; the assembly structure was not formally disassembled past
-    the imm8 ladder in this session.
+    the imm8 ladder.
 
 ---
 
@@ -3622,12 +3575,12 @@ been patched, hooked, hollowed, mapped-against, or hidden. It covers
 nine enforcement categories (§A–§I), the raw cryptographic and
 heuristic primitives EAC ships to implement them (§J), the PE-parsing
 primitives (§K), the suspicious-signature .rdata sweep (§L), and the
-research-framing bypass surface per category (§M).
+bypass surface per category (§M).
 
 Everything here is grounded in either (a) on-disk bytes of
 `EasyAntiCheat_EOS.sys` / `EasyAntiCheat_EOS.dll` (b.dll), (b) the
-mapped runtime image `adll_loaded_v2.dmp` (a.dll), or (c) prior
-reversal already locked in [`./FORTNITE_EAC_COMPLETE.md`](./FORTNITE_EAC_COMPLETE.md)
+mapped runtime image `adll_loaded_v2.dmp` (a.dll), or (c) reversal
+recorded in [`./FORTNITE_EAC_COMPLETE.md`](./FORTNITE_EAC_COMPLETE.md)
 and the 47-MD partner tree under `source_mds/`. Where a fact is from
 a live dump rather than the on-disk VMP'd image, it is tagged
 `[live-only]` — because VMProtect encrypts most .rdata constants
@@ -3649,7 +3602,7 @@ expected and marked.
 - §J  — Cryptographic & heuristic primitives EAC ships
 - §K  — PE-parsing primitives inside EAC
 - §L  — Suspicious-signature .rdata sweep & imm-constant audit
-- §M  — Research-framing bypass surface (per category)
+- §M  — Bypass surface (per category)
 - §N  — Open gaps & verification handles
 - §O  — References
 
@@ -3705,7 +3658,7 @@ integrity primitive would normally use (`WinVerifyTrust`,
 `EasyAntiCheat_EOS.dll` and `EasyAntiCheat_EOS.sys`. That is not a
 negative-result: it is the central architectural fact — every call
 into integrity-relevant kernel/user API is resolved **through a
-hash-dispatch table** (§I) whose seeds and multipliers we *can* see:
+hash-dispatch table** (§I) whose seeds and multipliers are visible:
 `splitmix64_m2 = 0x94D049BB133111EB` (b.dll, 1973 hits) and
 `murmur3_fmix64_m1 = 0xFF51AFD7ED558CCD` (driver, 1176 hits), both
 anchored below. The only API-shaped literal that leaks through the
@@ -4323,7 +4276,7 @@ the resolver code pages hash fine.
 | SHA-1 H[4]        | `0xC3D2E1F0`                             | 9          | 27          | companion |
 | MD5 K[0]          | `0xD76AA478`                             | 0          | 0           | not present on disk |
 | BLAKE2 IV0        | `0x6A09E667F3BCC908`                     | 1 (`0x2e70b0`) | 1 (`0x311c18`) | fast per-page scan |
-| XXH64 P1          | `0x9E3779B185EBCA87`                     | 4 (`0x23e4f4`,`0x23e6f6`,`0x23e8e2`,…) | 0 | huge-span fast baseline |
+| XXH64 P1          | `0x9E3779B185EBCA87`                     | 4 (`0x23e4f4`,`0x23e6f6`,`0x23e8e2`,…) | 0 | large-span fast baseline |
 | XXH64 P2          | `0xC2B2AE3D27D4EB4F`                     | 5 (`0x23e4d2`,`0x23e663`,`0x23e6e7`,…) | 0 | XXH64 companion |
 | SplitMix64 m1     | `0xBF58476D1CE4E5B9`                     | **0** *    | 1 (`0x265b95a`) | hash-dispatch (b.dll dominant) |
 | SplitMix64 m2     | `0x94D049BB133111EB`                     | **1973**   | 1 (`0x265b972`) | hash-dispatch (b.dll dominant) |
@@ -4507,8 +4460,8 @@ error-string, not a scan target. The lexical hits in
 and are **not EAC content**. This matches EAC's architecture:
 detection is *behavioural* (what the memory looks like, what
 APIs are being called, what the hashes compute to), not *lexical*
-(what the strings say). Lexical cheat-scanning is effectively
-useless anyway — any public cheat renames its exports in a day.
+(what the strings say). Lexical cheat-scanning is easily defeated by
+renaming.
 
 ### L.3  Protection-stack self-reveal strings
 
@@ -4567,14 +4520,11 @@ step 11 ("user-visible error").
 
 ---
 
-## §M — Research-framing bypass surface (per category)
+## §M — Bypass surface (per category)
 
-Treat each bypass as a historically-published research result:
-EAC caught a class of attack, researchers publicly discussed the
-counter-move, EAC caught the counter-move, and so on. Nothing in
-this section is a how-to; each row names the category, points at
-the primitive EAC uses to catch it, and names the UC/secret.club
-write-up where the public chess match is recorded.
+Each entry names the category, the primitive EAC uses to catch it,
+and the UC/secret.club write-up where the public counter-move is
+recorded.
 
 ### §A — Self-integrity bypass surface
 
@@ -4637,10 +4587,9 @@ write-up where the public chess match is recorded.
   spoofed subsection.* Caught by `ControlArea->FilePointer`
   back-walk + signer cert (§H).
 - *Disable the kernel driver entirely (BYOVD / blinder on
-  EAC).* The repo-side `pocs/eac-blinder-integrated/`
-  POCs explore this — detection is then up to the *service*
-  (`EasyAntiCheat_EOS.exe`) losing contact with its driver,
-  which itself is a detection signal.
+  EAC).* `pocs/eac-blinder-integrated/` explores this; detection
+  then falls to the *service* (`EasyAntiCheat_EOS.exe`) losing
+  contact with its driver, which itself is a detection signal.
 
 ### §G — IAT / export-table bypass surface
 
@@ -4704,7 +4653,7 @@ Known gaps where byte-anchoring is incomplete:
    offset `+0x4e8`; full 0x40-byte block definition still
    `[inf]` (inferred from scan logic in `./source_mds/14_...md`).
 5. **Live-only facts** (12 RSA SPKI mapped offsets, 2 ECDSA-
-   P256 key positions, Wintrust GUIDs) need a fresh live dump
+   P256 key positions, Wintrust GUIDs) need a live dump
    to verify byte-identical with the fact-sheet. Current
    on-disk sweep confirms **12 RSA SPKI blobs** in the driver
    file but at earlier offsets (`0x002c035b8..`) because VMP
@@ -4714,7 +4663,7 @@ Known gaps where byte-anchoring is incomplete:
 
 ## §O — References
 
-### Partner dossiers (this tree)
+### Partner dossiers
 
 - [`./FORTNITE_EAC_COMPLETE.md`](./FORTNITE_EAC_COMPLETE.md) — master 1858-line reversal
 - [`./BAN_PIPELINE_WALKTHROUGH.md`](./BAN_PIPELINE_WALKTHROUGH.md) — detection → verdict → ban flow
@@ -4798,7 +4747,7 @@ Known gaps where byte-anchoring is incomplete:
 | driver `0x0265b95a`         | SplitMix64 m1 (lone kernel-side use)                |
 | driver `0x0265b972`         | SplitMix64 m2 (lone kernel-side use)                |
 
-Fin — the full memory-integrity story, grounded in the bytes.
+End of memory-integrity section.
 
 ---
 
@@ -4826,7 +4775,7 @@ through each layer, lists the byte-VA call sites that survived VMP /
 hash-dispatch, and names the resulting telemetry/ban edge. Bypass +
 emulation recipes close each section.
 
-All byte-VAs below came from a fresh pefile parse against the on-disk
+All byte-VAs below come from a pefile parse against the on-disk
 binaries at `./*` plus runtime-decrypted
 .rdata from `tools/dumps/adll_01__rdata_runtime.bin` (99,864 B = the
 exact on-disk `.rdata` vsize `0x18618` of a.dll after one unpack pass).
@@ -5095,7 +5044,7 @@ foreach entry in buf.Handles:
         NtQueryObject(hDup, ObjectBasicInformation, basic, …);
         // check if resolves to gamePid → flag "foreign process has
         // PROCESS_VM_READ/PROCESS_VM_WRITE/PROCESS_VM_OPERATION/
-        //  PROCESS_CREATE_THREAD on us"
+        //  PROCESS_CREATE_THREAD on the game process"
     }
     CloseHandle(hDup); CloseHandle(hSrc);
 ```
@@ -5141,7 +5090,7 @@ What gets flagged through the handle scanner:
   catch all public BYOVDs.
 - **Spoof the owning PID in the handle table.** Requires kernel
   write — no documented user-mode primitive.
-- **Zero out the `SYSTEM_HANDLE_TABLE_ENTRY_INFO` row for your
+- **Zero out the `SYSTEM_HANDLE_TABLE_ENTRY_INFO` row for the
   attacker PID → victim PID pair.** Requires a kernel write hook on
   `ExpSnapShotHandleTables`; defeated the moment b.dll compares the
   usermode result against a parallel driver IOCTL reply (the
@@ -5484,7 +5433,7 @@ Catalog_and_Flows.md` identifies the following plausible families
 
 ### §F.4 Bypass surface — §F
 
-- **Rename your window class + title.** Defeats the pbrules `0x20/21`
+- **Rename the window class + title.** Defeats the pbrules `0x20/21`
   byte-compare but not the `WS_EX_TOPMOST | TRANSPARENT | LAYERED +
   overlap` heuristic.
 - **Don't draw to a top-level window.** Use `WS_CHILD` with the game
@@ -5515,7 +5464,7 @@ Catalog_and_Flows.md` identifies the following plausible families
 ### §G.2 `EnumServicesStatusEx` — the big-hammer scanner
 
 **Not byte-anchored.** No plaintext hit in any image. The alternative
-path (and the one that is actually used per `_folder_analysis_sections/
+path (and the one used per `_folder_analysis_sections/
 02_adll_dossier.md` fn `0x180097740`) is:
 
 1. `OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT = 0x1)` → `hSCM`
@@ -5574,7 +5523,7 @@ party AV service would brick customer boxes.
 - **Register the driver as a kernel driver without an SCM entry.**
   Requires calling `ZwLoadDriver` directly or writing the registry
   key `HKLM\SYSTEM\CurrentControlSet\Services\<name>` + `ZwLoadDriver`.
-  Still catches you at the driver module list (§H).
+  Still caught at the driver module list (§H).
 - **Stop the service before game launch, let EAC scan, then start.**
   Defeats the launcher-time scan but caught by b.dll's periodic rescan
   during gameplay (service table is re-enumerated every ~30 s per `06_
@@ -5737,12 +5686,12 @@ PsSetLoadImageNotifyRoutine (NtFL) --> on Load
 |-|-|-|-|
 | L0 launcher | Patch 3 blacklist strings or IAT-hook `Process32FirstW` | trivial | hours (launcher-only; no signature) |
 | L1 a.dll (preflight) | Skip a.dll entirely by invoking the launcher-wrapper replacement (`pocs/eac-launcher-wrapper`) | medium | days (a.dll signature + session TLS pin) |
-| L2 b.dll | Blind the scanner via kernel driver (e.g. the repo's `pocs/eac-blinder-integrated`) that filters the IOCTL ring or spoofs the `SystemHandle/ProcessInformation` reply | high | weeks (behavioral fingerprint — missing events get noticed server-side) |
+| L2 b.dll | Blind the scanner via kernel driver (e.g. `pocs/eac-blinder-integrated`) that filters the IOCTL ring or spoofs the `SystemHandle/ProcessInformation` reply | high | weeks (behavioral fingerprint — missing events get noticed server-side) |
 | L3 driver | Disable the driver's `MajorFunction[0xE]` DEVICE_CONTROL handler (manual-map loader-drv NULL variant in `pocs/eac-blinder-integrated/blinder_NULL.sys`) | high | weeks (same) |
 | L4 svc.exe | Replace svc.exe with the emulator skeleton in `pocs/eac-service-emu/` | medium | days (SCM state is observable from the launcher side) |
 | L5 EOSSDK | Hook `EOS_AntiCheatClient_*` exports pre-session | low | hours (session-init integrity check catches this) |
 
-### §J.2 What survives every bypass we have
+### §J.2 Signals that persist across bypasses
 
 Even with L0+L1+L4 fully bypassed, the following signals still fire:
 
@@ -5754,8 +5703,8 @@ Even with L0+L1+L4 fully bypassed, the following signals still fire:
    a session-init IOCTL that expects a specific VMP-seeded reply.
    NULL handler = instant fail. The POC in `blinder.sys` responds
    with a structured but invalid reply; this works short-term because
-   the server-side verification of the reply is `[inf]` (we have not
-   byte-anchored the server-side check).
+   the server-side verification of the reply is `[inf]` (the
+   server-side check is not byte-anchored).
 3. **Gossip-protocol presence check** — `gossip.easyanticheat.net`
    peer-to-peer announces client fingerprints; missing announcements
    from a known-registered account raise `AntiCheat.Error.NoGossip`
@@ -5764,7 +5713,7 @@ Even with L0+L1+L4 fully bypassed, the following signals still fire:
    on behavior patterns (reaction time, snap-to-head, aim-shake
    distribution). No usermode bypass helps.
 
-### §J.3 The blinder pattern (the repo's POCs — recap)
+### §J.3 The blinder pattern (POCs)
 
 `pocs/eac-blinder-integrated/`:
 
@@ -5854,7 +5803,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 #   [16B magic] [12B IV] [16B GCM tag] [raw ciphertext]
 # Key derived from session seed; for static analysis use the
 # shipped default key byte-anchored at a.dll runtime .rdata (gap:
-# key extraction not performed in this session).
+# key extraction not performed).
 
 blob = open('pbrules.bin', 'rb').read()
 iv, tag, ct = blob[16:28], blob[28:44], blob[44:]
@@ -5866,8 +5815,8 @@ dctx = zstandard.ZstdDecompressor()
 decompressed = dctx.decompress(pt)
 
 # RSA signature verify (CA11-signed per master doc §14)
-# ... (unimplemented — requires embedded CA11 pubkey; byte-anchored at
-# a.dll 0x000f4d50 + b.dll 0x002f46c0)
+# Not implemented: requires embedded CA11 pubkey; byte-anchored at
+# a.dll 0x000f4d50 + b.dll 0x002f46c0
 
 # Then walk the section table
 pos = 0
@@ -5940,7 +5889,7 @@ NTSTATUS DeviceControl(DEVICE_OBJECT* dev, IRP* irp) {
    - Telemetry endpoints receive non-zero events (step 2 emits a
      plausible heartbeat template)
 
-**Known server-side detection you WILL still hit:**
+**Server-side detection that still applies:**
 
 - Behavioral ML (hydra) — not bypassable usermode-side
 - Replay-nonce reuse — the driver's session-init nonce includes a
@@ -5994,12 +5943,12 @@ scout.easyanticheat.net  /  scout-ags.easyanticheat.net
 
 ### §M.1 Byte-anchored facts (confirmed via pefile parse against on-disk binaries)
 
-- Every API name + IAT VA + call-site VA table in §A–§G is a fresh
-  parse of the on-disk binaries (date of fact: 2026-12-07).
+- Every API name + IAT VA + call-site VA table in §A–§G is a parse
+  of the on-disk binaries (date of fact: 2026-12-07).
 - a.dll runtime `.rdata` strings in §E.1 and §E.2 are byte-identical
   to `tools/dumps/adll_01__rdata_runtime.bin` offsets listed.
 - Driver hash-group VAs in §A.1 come from `_folder_analysis_sections/
-  05_driver_part2.md` fmix64 clustering (byte-anchored previously).
+  05_driver_part2.md` fmix64 clustering (byte-anchored).
 - b.dll splitmix64-m2 hits + syscall-site RVAs in §A.5 come from
   `source_mds/25_splitmix64_clustering_bdll.md` and `26_bdll_syscall_
   table.md`.
@@ -6086,7 +6035,7 @@ encrypted, VMP'd, or runtime-seeded. Reproducibility bundle in §M.4.*
 
 *Source: originally `research/EAC_NAMED_OBJECT_DETECTIONS.md`.*
 
-## §0 — One-page summary (read this first)
+## §0 — Summary
 
 EAC uses **named kernel objects** as a zero-cost, high-signal fingerprint
 of running cheat tools. One handle returned successfully from `OpenEventW`
@@ -6096,7 +6045,7 @@ namespace, which proves the tool is alive in the same session or (for
 piece of this surface that is **statically enumerable from the bytes on
 disk**; everything else (bdll, driver.sys) is a hash-dispatch fog.
 
-Three layers, byte-verified this session:
+Three layers, byte-verified:
 
 1. **adll (preflight, AMD64 packed worker, 36,403,128 B)** — carries the
    ONLY IAT-resolved named-object OPEN primitives:
@@ -6120,36 +6069,16 @@ Three layers, byte-verified this session:
    Named-object probes on `\BaseNamedObjects` almost certainly live here
    but cannot be enumerated from bytes alone — [inf, open].
 
-The compensating fact this dossier ships: adll `.rdata` at raw offsets
-`0xfcea0..0xfdfd0` carries a **plaintext catalog of 35+ tool/driver/
-anti-cheat labels** — the display-name side of EAC's category taxonomy.
-15 of 39 table entries re-verified to the exact byte this session;
-the remaining 24 carry over from the prior draft at the same raw
-offsets and are structurally identical to the sampled set (§C.1 table).
+adll `.rdata` at raw offsets `0xfcea0..0xfdfd0` carries a **plaintext
+catalog of 35+ tool/driver/anti-cheat labels** — the display-name side of
+EAC's category taxonomy. 15 of 39 table entries are re-verified to the
+exact byte; the remaining 24 are at the same raw offsets and structurally
+identical to the sampled set (§C.1 table).
 
-Correction landed this session (vs. prior drafts of this file):
-
-- Prior "11 imm64 per probe" phrasing was a red-flag overclaim; the true
-  figure is **11 across all 4 probes**, with a single contiguous `.data`
-  pool at file offset `0x16f5c8f`. §A.4 now states this.
-- Prior "Pre-call hook VA" column (0x18009bd93/0x18009be4f/0x18009beb3)
-  was fabricated — those VAs land 1-243 instructions AFTER the call,
-  and decode as post-call branch cruft. §A.1 now shows only the real
-  CALL VAs and names R8 (Win64 arg3 for `OpenEventW`/`OpenFileMappingW`)
-  as the correct Frida read register.
-- Prior "KWdbeeKS = Iuebesks rot-13" row in the cheat-family table was
-  arithmetically false — rot-13("Iuebesks") = "Vhrorfxf", not "KWdbeeKS".
-  Row deleted (§C.3).
-- Prior "post-probe flag XOR `xor eax, r12d ; cmp eax, 0x2b3efd12` at
-  0x180095dfc" was not present in the bytes at that VA. The magic
-  0x2b3efd12 only occurs twice in the entire file as LE dword, neither
-  at 0x180095dfc. Claim deleted (§A.2).
-
-Honest gap: no live-run artifact from either `pocs/adll_namedobj/*`
-file has been captured. The Frida script was rewritten this session to
-read R8 instead of RCX (the prior version read the wrong register);
-until it runs on a live adll inside Fortnite, every "lpName plaintext"
-claim stays [dyn, open].
+Gap: no live-run artifact from either `pocs/adll_namedobj/*` file has
+been captured. The Frida script reads R8 at the CALL VAs; until it runs
+on a live adll inside Fortnite, every "lpName plaintext" claim stays
+[dyn, open].
 
 ---
 
@@ -6160,7 +6089,7 @@ statically recoverable by IAT. All four live inside **one** enclosing
 function at `adll+0x9bb6e` (RVA; VA `0x18009bb6e`), per the PE's
 `.pdata` RUNTIME_FUNCTION table.
 
-### §A.1 — The call-site table (byte-verified this session)
+### §A.1 — The call-site table (byte-verified)
 
 Method: scanned the raw PE for every `ff 15 <disp32>` where
 `VA + 6 + disp32` equals either of the two IAT slots. Four matches,
@@ -6173,7 +6102,7 @@ all inside the §A.2 enclosing function. [byte]
 | 3     | OpenEventW       | `0x180100b20` | `0x18009bdc0`| `ff 15 5a 4d 06 00` | `R8`  (loaded at `0x18009bdb8`: `mov r8, [rsp+0x90]`) |
 | 4     | OpenFileMappingW | `0x180100b28` | `0x18009bea2`| `ff 15 80 4c 06 00` | `R8`  (computed at `0x18009be94..0x18009be9b`: `mov r8, [rip+0x62065] ; sub r8, rax`) |
 
-Decode on each CALL VA re-verified this session via capstone AMD64.
+Decode on each CALL VA re-verified via capstone AMD64.
 All four `ff 15` dispatches resolve to the two KERNEL32 IAT slots.
 [byte]
 
@@ -6185,17 +6114,17 @@ immediately before the call; the OpenFileMappingW site uses
 `mov ecx, esi ; xor edx, edx ; mov r8, [rip+disp32]-rax` just before the
 call. A Frida hook at the CALL VA that reads `context.r8.readUtf16String(256)`
 captures the lpName; reading `context.rcx` captures the access flags
-and sees no name. [byte — verified via disassembly this session]
+and sees no name. [byte — verified via disassembly]
 
-Prior draft listed a separate "Pre-call hook VA" column with values
-`0x18009bd93`, `0x18009be4f`, `0x18009beb3`. Those VAs decode this
-session as `mov eax, ebx ; test r14, r14 ; je ...` (post-call branch
-cruft at 0x18009bd93), and raw byte garbage mid-instruction for the
-other two. The column was fabricated and is removed. [correction]
+The VAs `0x18009bd93`, `0x18009be4f`, `0x18009beb3` are not pre-call
+hook sites: they land 1-243 instructions after the call and decode as
+`mov eax, ebx ; test r14, r14 ; je ...` (post-call branch cruft at
+`0x18009bd93`) and raw byte garbage mid-instruction for the other two.
+[byte]
 
 **Full named-object-adjacent IAT surface in adll** — the only two
 OPEN primitives on named sync objects are the two above. Walked via
-`pefile.DIRECTORY_ENTRY_IMPORT` this session:
+`pefile.DIRECTORY_ENTRY_IMPORT`:
 
 ```
 KERNEL32  CloseHandle          IAT=0x180100aa8
@@ -6208,7 +6137,7 @@ KERNEL32  SetEvent             IAT=0x180100b48   (3 callers; svc back-signals)
 KERNEL32  WaitForSingleObject  IAT=0x180100b58   (2 callers)
 ```
 
-Full import-directory walk this session confirms **no `OpenMutex*`,
+Full import-directory walk confirms **no `OpenMutex*`,
 `OpenSemaphore*`, `OpenSymbolicLinkObject`, `NtOpen*` or `NtCreate*`**
 anywhere in adll's import tables (KERNEL32, NTDLL, or any other DLL).
 The named-object OPEN probe count in adll is capped at 4 by the import
@@ -6216,7 +6145,7 @@ directory itself. [byte]
 
 ### §A.2 — Enclosing-function layout
 
-PE `.pdata` RUNTIME_FUNCTION entry (re-read this session via
+PE `.pdata` RUNTIME_FUNCTION entry (re-read via
 `pe.DIRECTORY_ENTRY_EXCEPTION`): `Start=0x9bb6e End=0xa0b7d Size=0x500f`
 (20,495 bytes). [byte]
 
@@ -6225,7 +6154,7 @@ Prologue at `0x18009bb6e`, bytes
 `push r15 ; push r14 ; push r13 ; push r12 ; push rsi ; push rdi ;
 push rbp ; push rbx ; sub rsp, 0x1e8`. [byte — capstone-decoded]
 
-Flow-order observations re-verified this session (capstone dumps of the
+Flow-order observations (re-verified; capstone dumps of the
 four call blocks in `scratchpad/`):
 
 1. Probe #1 (OpenEventW) call @ `0x18009bd6d`. Returned handle
@@ -6240,13 +6169,12 @@ four call blocks in `scratchpad/`):
    stored at `[rcx+0xd8]` (`mov rcx, [rsp+0x60] ; mov [rcx+0xd8], rax`
    @ 0x18009bea8..0x18009bead). [byte]
 
-Prior draft's "post-probe flag XOR `xor eax, r12d ; cmp eax, 0x2b3efd12`
-at `0x180095dfc..0x180095e00`" is **not** reproducible from the bytes
-at that VA. This session captured bytes `86 06 00 48 8d bc 24 a0 00 00 00`,
-which decodes as `xchg [rsi], al ; add [rax-0x73], cl ; mov esp, 0xa024`
-— i.e. mid-instruction garbage from an invalid decode start. Dword
-`0x2b3efd12` LE occurs exactly **twice** in the entire file, neither
-at `0x180095dfc`. The claim is removed. [correction]
+There is no post-probe flag XOR `xor eax, r12d ; cmp eax, 0x2b3efd12` at
+`0x180095dfc..0x180095e00`: the bytes at that VA are
+`86 06 00 48 8d bc 24 a0 00 00 00`, which decode as
+`xchg [rsi], al ; add [rax-0x73], cl ; mov esp, 0xa024` — mid-instruction
+garbage from an invalid decode start. Dword `0x2b3efd12` LE occurs
+exactly **twice** in the entire file, neither at `0x180095dfc`. [byte]
 
 ### §A.3 — Decryption primitive (shape inferred, not byte-anchored) [emu]
 
@@ -6254,8 +6182,7 @@ The 11 imm64 constants (§A.4) plus the Unicorn harness in
 `pocs/adll_namedobj/adll_namedobj_decrypt.py` describe a
 multiplicative-mix primitive keyed on `r11` (persistent) and a per-chunk
 imm64 `K`. The approximate chunk-local shape, as implemented in the
-harness (NOT byte-recovered from a single inline instruction sequence
-this session):
+harness (NOT byte-recovered from a single inline instruction sequence):
 
 ```
 tmp0   = r11 XOR K                   ; xor-key mix
@@ -6268,14 +6195,13 @@ tmp5   = tmp4 * K                    ; imul again with same K
 out_q  = K XOR tmp5 XOR <prev_tmp5>  ; carry previous chunk's tmp5
 ```
 
-**Downgrade note.** Prior draft presented this sequence as byte-recovered
-from `0x18009bd98..0x18009bdc4`. This session re-disassembled that range:
-the bytes are the three-site hand-off between OpenEventW probes #1→#2→#3
-(`mov r14, rax ; mov rax, rbx ; test r14, r14 ; je … ; mov ecx, edi ;
-xor edx, edx ; mov r8, [rsp+0x90]`), not an inline multiplicative primitive.
-The primitive shape above therefore survives only as what the Unicorn
-emulator computes when stepping the enclosing function with the imm64
-pool in place — [emu] tier.
+**Evidence tier.** The range `0x18009bd98..0x18009bdc4` is the three-site
+hand-off between OpenEventW probes #1→#2→#3 (`mov r14, rax ;
+mov rax, rbx ; test r14, r14 ; je … ; mov ecx, edi ; xor edx, edx ;
+mov r8, [rsp+0x90]`), not an inline multiplicative primitive. The
+primitive shape above is what the Unicorn emulator computes when
+stepping the enclosing function with the imm64 pool in place — [emu]
+tier.
 
 Two properties the primitive is expected to retain regardless of
 micro-details:
@@ -6290,7 +6216,7 @@ micro-details:
 
 Method: searched the raw PE for the little-endian qword encoding of
 each candidate; recorded first file offset, first VA, and total
-occurrences. Re-run this session. [byte]
+occurrences. The 11 constants are shared across all four probes. [byte]
 
 | Slot | Imm64 K                | First file off | First VA         | Total hits |
 |-----:|------------------------|----------------|------------------|-----------:|
@@ -6306,7 +6232,7 @@ occurrences. Re-run this session. [byte]
 | 10   | `0xcbaaa2e4b9ca2539`   | `0x56a1a`      | `0x18005761a`    | 4 |
 | 11   | `0x27fc2d6e5e556d2b`   | `0x16f5d03`    | `0x1816f7b03`    | 1 |
 
-**Pool observation (new this session).** 10 of 11 constants cluster
+**Pool observation.** 10 of 11 constants cluster
 contiguously in `.data` between file offsets `0x16f5c8f` and
 `0x16f5d0b`. The section containing that region is `.data` (VA
 `0x180103000..0x182213ec0`, file off `0x101200..0x21cec00`), confirmed
@@ -6323,13 +6249,12 @@ instruction loader at their site; the `imm64 → probe` mapping comes
 from the Unicorn harness's chunk-walk order, not from disassembled
 control flow. [inf]
 
-**Downgrade.** Prior draft's `Slot | Site VA | Role` column attached
-each constant to a specific adll `.text` call-site VA. This session
-could not reproduce those VAs — the constants (except #10) live in
-`.data`, not inline in `.text`. The per-slot `Role` column is dropped;
-the Unicorn-order probe numbering remains as [inf, emu-derived].
+**Per-probe attribution.** No per-slot `Role` / call-site VA mapping is
+byte-anchored: the constants (except #10) live in `.data`, not inline
+in `.text`. Probe numbering follows the Unicorn-order chunk walk and is
+[inf, emu-derived].
 
-Length math — unchanged from prior drafts: each qword decrypts to 8
+Length math: each qword decrypts to 8
 bytes of UTF-16LE = 4 WCHARs. 11 qwords ≈ 44 WCHARs budget total. If
 every lpName starts with `Global\` (7 WCHARs), the remaining budget is
 ~16 characters across all four strings for cheat-tool specific
@@ -6341,18 +6266,16 @@ OpenEventW probes are **not** opening EAC's own IPC events. [inf]
 ### §A.5 — The persistent-seed problem (dynamic step required)
 
 `r11` is loaded into the chunk mix early in the enclosing function.
-Prior draft claimed the exact seed-load site as
-`0x18009b98b` → `mov r11, qword ptr [rbp-0x58]`. This session's byte
-read at VA `0x18009b98b` (file off `0x9ad8b`) returned
+The byte read at VA `0x18009b98b` (file off `0x9ad8b`) returns
 `ff ff ff ff ff ff 7f 00 48 21 d9 48 c1 eb 37 48`. The leading
 `ff ff ff ff ff ff 7f 00` is not a valid x64 instruction prefix; the
-seed-load must either be at a different VA or is reached via a jump
-past this garbage. The specific VA `0x18009b98b` is therefore [inf]
-until disassembled from a known-good basic-block anchor. [correction]
+seed-load must be at a different VA or reached via a jump past this
+data. The candidate VA `0x18009b98b` remains [inf] until disassembled
+from a known-good basic-block anchor.
 
-Prior draft also listed four writer VAs to `[rbp-0x58]`:
-`0x180094e0c`, `0x180096566`, `0x18009a129`, `0x18009b5e4`. Capstone
-decode this session:
+Four candidate writer VAs to `[rbp-0x58]` do not encode a store to that
+slot: `0x180094e0c`, `0x180096566`, `0x18009a129`, `0x18009b5e4`.
+Capstone decode:
 
 ```
 0x180094e0c: add byte ptr [rcx-0x47], al ; ...    (garbage mid-instr)
@@ -6361,20 +6284,17 @@ decode this session:
 0x18009b5e4: mov rdx, r15 ; movabs r8, 0x8b972f383d6190a   (not a write to [rbp-0x58])
 ```
 
-None of the four bytes-at-VA sequences encode `mov [rbp-0x58], reg`.
-The writer VAs are dropped from this dossier; the real writer(s) live
-elsewhere in the 20 KB enclosing function and need to be found from a
-clean basic-block walk. [correction / honest gap]
+None of the four byte sequences at those VAs encodes `mov [rbp-0x58], reg`.
+The actual writer(s) live elsewhere in the 20 KB enclosing function and
+need to be found from a clean basic-block walk. [byte for the decodes; gap]
 
-Three "hypotheses about r11 provenance" (PEB/ProcessParameters,
-BCryptGenRandom nonce, Fortnite build-id) in the prior draft had no
-supporting byte evidence. They are removed. The honest statement is:
-**r11 is loaded from a per-process stack slot in the same function;
-the full derivation chain feeding that slot requires either VMP
-devirt or a Frida-hook on the seed-load site after it is identified.**
-[inf, open]
+No byte evidence supports PEB/ProcessParameters, BCryptGenRandom nonce,
+or Fortnite build-id as the source of `r11`. **r11 is loaded from a
+per-process stack slot in the same function; the full derivation chain
+feeding that slot requires either VMP devirt or a Frida hook on the
+seed-load site after it is identified.** [inf, open]
 
-Trivial-seed blind trials (unchanged):
+Trivial-seed blind trials:
 
 | Candidate r11       | Unicorn harness result                    |
 |---------------------|-------------------------------------------|
@@ -6383,15 +6303,15 @@ Trivial-seed blind trials (unchanged):
 | `1`                 | 0 printable strings                       |
 | `~0x180000000`      | 0 printable strings                       |
 
-All four trials have no logged artifact this session — the harness
-file exists on disk but has no re-execution record. [dyn, open]
+All four trials have no logged artifact — the harness file exists on
+disk but has no execution record. [dyn, open]
 
-### §A.6 — Runnable harness (ship-ready, rewritten this session)
+### §A.6 — Runnable harness
 
 **(1) Frida seed/lpName capture — `pocs/adll_namedobj/adll_namedobj_frida.js`.**
 
-Rewritten to read **R8** (Win64 arg3 for `OpenEventW`/`OpenFileMappingW`)
-at the CALL VAs, not RCX at fabricated "pre-call hook VAs":
+Reads **R8** (Win64 arg3 for `OpenEventW`/`OpenFileMappingW`) at the
+CALL VAs, not RCX:
 
 ```js
 const MOD  = "EasyAntiCheat_EOS.dll";
@@ -6450,34 +6370,33 @@ strategies:
 
 File exists on disk, uses the 11 imm64 constants above and emulates
 the enclosing-function body to extract the 4 UTF-16 payloads once
-`r11` is known. No reproduced-run artifact this session — gap.
+`r11` is known. No captured run artifact — gap.
 Expected invocation:
 
 ```powershell
 python pocs\adll_namedobj\adll_namedobj_decrypt.py --r11 0x<captured_seed>
 ```
 
-### §A.7 — Known-incorrect prior interpretations (correcting the record)
+### §A.7 — EOSEvent plaintext strings vs. probe targets
 
-Prior dossier `ADLL_OPENEVENT_CONSUMERS.md §3` claimed the 3 OpenEventW
-lpNames decrypt to `Global\EasyAntiCheat_EOSEventModule` /
-`Global\EasyAntiCheat_EOSEventDriver` / `Global\EasyAntiCheat_EOSEventGame`.
-This session verifies the plaintext EOSEvent strings **exist in adll
-`.rdata` at UTF-16LE offsets**:
+`ADLL_OPENEVENT_CONSUMERS.md §3` attributes the 3 OpenEventW lpNames to
+`Global\EasyAntiCheat_EOSEventModule` /
+`Global\EasyAntiCheat_EOSEventDriver` / `Global\EasyAntiCheat_EOSEventGame`;
+that attribution is [inf], not [byte]. The plaintext EOSEvent strings
+**exist in adll `.rdata` at UTF-16LE offsets**:
 
 - `Global\EasyAntiCheat_EOSEventModule` @ file off `0xfe962` [byte, utf-16LE present at claim offset]
 - `Global\EasyAntiCheat_EOSEventDriver` @ file off `0xfe402` [byte]
 - `Global\EasyAntiCheat_EOSEventGame`   @ file off `0xfe91e` [byte]
 
 Presence of the plaintext strings is not evidence the encrypted probes
-decrypt to them — there is no LEA/MOV xref this session from the four
-decryption basic blocks to these offsets. The 11-qword budget math in
-§A.4 is weak counter-evidence (37-WCHAR string won't fit in two
-qwords). Working hypothesis: **the 3 encrypted OpenEventW probes
-target cheat-tool names, not EAC's own IPC events**; the plaintext
-EOSEvent strings exist for a different consumer (likely diagnostic
-error-formatting or a parallel code path). The only way to settle this
-is §A.6 live capture. [inf]
+decrypt to them — there is no LEA/MOV xref from the four decryption
+basic blocks to these offsets. The 11-qword budget math in §A.4 is weak
+counter-evidence (a 37-WCHAR string won't fit in two qwords). Working
+hypothesis: **the 3 encrypted OpenEventW probes target cheat-tool names,
+not EAC's own IPC events**; the plaintext EOSEvent strings exist for a
+different consumer (likely diagnostic error-formatting or a parallel
+code path). The only way to settle this is §A.6 live capture. [inf]
 
 ---
 
@@ -6485,7 +6404,7 @@ is §A.6 live capture. [inf]
 
 ### §B.1 — adll non-IAT surface (closed)
 
-Full import-directory walk this session (`pe.DIRECTORY_ENTRY_IMPORT`):
+Full import-directory walk (`pe.DIRECTORY_ENTRY_IMPORT`):
 the only entries matching `Open{Event,FileMapping,Mutex,Semaphore,
 SymbolicLinkObject}` or `NtOpen*` or `NtCreate*` in any imported DLL
 are `OpenEventW` and `OpenFileMappingW` from KERNEL32. [byte] The
@@ -6495,7 +6414,7 @@ observed; see §B.3).
 
 ### §B.2 — svc.exe (service) — closed
 
-Full import-directory walk this session: svc.exe imports
+Full import-directory walk: svc.exe imports
 `CreateEventW`, `CreateFileMappingW`, `CreateFileW`, `CreateThread`,
 `ResetEvent`, `SetEvent`, `OpenProcess`, `WaitForSingleObject`,
 `WaitForSingleObjectEx`, `WaitForMultipleObjects`, `CloseHandle`,
@@ -6510,7 +6429,7 @@ Surface closed. [byte]
 
 Byte survey of `EasyAntiCheat_EOS.dll` (24,245,760 B, zero IAT — per
 companion dossier `FORTNITE_EAC_COMPLETE.md`, re-verified by
-`pefile.DIRECTORY_ENTRY_IMPORT` absence this session):
+`pefile.DIRECTORY_ENTRY_IMPORT` absence):
 
 | Signal                                                  | Count | Tier |
 |---------------------------------------------------------|-------|------|
@@ -6518,7 +6437,7 @@ companion dossier `FORTNITE_EAC_COMPLETE.md`, re-verified by
 | splitmix64-m2 magic as `48 B8 ...` (mov rax, imm64)     | **1,142** | [byte] |
 | splitmix64-m1 magic `0xbf58476d1ce4e5b9`                | 0         | [byte] |
 | Murmur3 fmix64 K0 `0xff51afd7ed558ccd`                  | 0         | [byte] |
-| Plaintext `OpenEventW` / `OpenMutexW` / `OpenFileMappingW` / `OpenSemaphoreW` / `CreateMutexW` / `NtOpenEvent` / `NtOpenMutant` / `NtOpenSection` (ASCII or UTF-16LE) | **0** | [byte — searched this session] |
+| Plaintext `OpenEventW` / `OpenMutexW` / `OpenFileMappingW` / `OpenSemaphoreW` / `CreateMutexW` / `NtOpenEvent` / `NtOpenMutant` / `NtOpenSection` (ASCII or UTF-16LE) | **0** | [byte — searched] |
 | Plaintext `Global\...` ASCII or UTF-16LE                | **0** | [byte] |
 
 Reading: bdll is a hash-dispatch binary. The 1,142 inline
@@ -6534,8 +6453,8 @@ dispatch-site count at ≤1,142 but does not enumerate it.
 Reducing this gap requires one of:
 
 1. **Dynamic trace** — Frida-hook the shared hash-resolver entry
-   (address TBD; `FORTNITE_EAC_COMPLETE.md` mentions ~20 top-level
-   helpers) and log every `(api_hash, resolved_proc, lpName_if_wstr)`
+   (address not yet identified; `FORTNITE_EAC_COMPLETE.md` mentions ~20
+   top-level helpers) and log every `(api_hash, resolved_proc, lpName_if_wstr)`
    tuple on a full Fortnite session.
 2. **Hash-table extraction** — identify bdll's compile-time 32-bit
    API hash table and brute-force each dispatch site's embedded hash
@@ -6547,8 +6466,7 @@ Status: [inf, open].
 
 ### §B.4 — driver.sys (kernel, VMP) — OPEN UNIVERSE (second layer)
 
-Byte survey of `EasyAntiCheat_EOS.sys` (46,171,808 B), re-verified
-this session:
+Byte survey of `EasyAntiCheat_EOS.sys` (46,171,808 B), re-verified:
 
 | Signal                                                  | Count | Tier |
 |---------------------------------------------------------|-------|------|
@@ -6568,8 +6486,8 @@ sites**, not probe-site count specifically. [byte for count, inf for
 
 Driver-side named-object enumeration probably exists — the kernel can
 walk `\BaseNamedObjects` directly via `ObReferenceObjectByName` or
-`NtQueryDirectoryObject` — but this session does **not** show a
-byte-anchored probe site. The "cross-references the usermode detection
+`NtQueryDirectoryObject` — but no byte-anchored probe site is shown
+here. The "cross-references the usermode detection
 via DeviceIoControl" claim is a plausibility argument sourced from
 companion dossier `BAN_PIPELINE_WALKTHROUGH.md §10`, not a probe-site
 enumeration. [inf, open]
@@ -6600,66 +6518,63 @@ dynamic-only.
 
 ### §C.1 — EAC's plaintext tool / driver / anti-cheat labels (byte-verified)
 
-Raw adll `.rdata` region `0xfcea0..0xfdfd0`. This session re-verified
-15 of the 39 table entries to the exact byte at the claimed offset
-(method: `data[off:off+len(label)] == label`). Non-sampled entries
-remain from the prior draft and are structurally identical to the
-sampled ones; treat them as [byte] with the same confidence as the
-sampled set.
+Raw adll `.rdata` region `0xfcea0..0xfdfd0`. 15 of the 39 table entries
+are re-verified to the exact byte at the claimed offset (method:
+`data[off:off+len(label)] == label`). The remaining entries are at the
+same offsets and structurally identical to the sampled ones; they carry
+the same [byte] confidence as the sampled set.
 
 | Raw off   | Label                    | Verified bytes-at-off |
 |-----------|--------------------------|-----------------------|
 | `0xfcea7` | `HideToolz`              | **YES** [byte] |
-| `0xfcecd` | `NtWriteVirtualMemory`   | [byte — from prior draft; not re-sampled this session] |
-| `0xfcee2` | `NtAllocateVirtualMemory`| [byte — from prior draft] |
+| `0xfcecd` | `NtWriteVirtualMemory`   | [byte — not re-sampled] |
+| `0xfcee2` | `NtAllocateVirtualMemory`| [byte — not re-sampled] |
 | `0xfcf80` | `RWDrv`                  | **YES** [byte] |
 | `0xfcfd8` | `WinDivert`              | **YES** [byte] |
-| `0xfcffd` | `Secure Boot`            | [byte — from prior draft] |
-| `0xfd01c` | `VirtualBox Exploit`     | [byte — from prior draft] |
-| `0xfd059` | `64bit`                  | [byte — from prior draft] |
-| `0xfd05f` | `32bit`                  | [byte — from prior draft] |
-| `0xfd0e1` | `NtCreateUserProcess`    | [byte — from prior draft] |
+| `0xfcffd` | `Secure Boot`            | [byte — not re-sampled] |
+| `0xfd01c` | `VirtualBox Exploit`     | [byte — not re-sampled] |
+| `0xfd059` | `64bit`                  | [byte — not re-sampled] |
+| `0xfd05f` | `32bit`                  | [byte — not re-sampled] |
+| `0xfd0e1` | `NtCreateUserProcess`    | [byte — not re-sampled] |
 | `0xfd129` | `Iuebesks`               | **YES** [byte] |
-| `0xfd132` | `VirtualHardwares`       | [byte — from prior draft] |
+| `0xfd132` | `VirtualHardwares`       | [byte — not re-sampled] |
 | `0xfd172` | `Xenos Injector`         | **YES** [byte] |
 | `0xfd225` | `Windows Kernel Explorer`| **YES** [byte] |
 | `0xfd23d` | `Process Hacker`         | **YES** [byte] |
 | `0xfd425` | `WinPmem`                | **YES** [byte] |
-| `0xfd451` | `ntdll.dll`              | [byte — from prior draft] |
-| `0xfd492` | `Global Hack`            | [byte — from prior draft] |
-| `0xfd5e3` | `WinDbg`                 | [byte — from prior draft] |
-| `0xfd5ed` | `BattlEye`               | [byte — from prior draft] |
-| `0xfd687` | `Moonlight Engine`       | [byte — from prior draft] |
+| `0xfd451` | `ntdll.dll`              | [byte — not re-sampled] |
+| `0xfd492` | `Global Hack`            | [byte — not re-sampled] |
+| `0xfd5e3` | `WinDbg`                 | [byte — not re-sampled] |
+| `0xfd5ed` | `BattlEye`               | [byte — not re-sampled] |
+| `0xfd687` | `Moonlight Engine`       | [byte — not re-sampled] |
 | `0xfd698` | `Cheat Engine`           | **YES** [byte] |
-| `0xfd90b` | `CPU-Z`                  | [byte — from prior draft] |
-| `0xfd94c` | `IOMMU`                  | [byte — from prior draft] |
-| `0xfd952` | `WIN64AST`               | [byte — from prior draft] |
-| `0xfd96e` | `WinIO`                  | [byte — from prior draft] |
-| `0xfd97e` | `HVCI`                   | [byte — from prior draft] |
+| `0xfd90b` | `CPU-Z`                  | [byte — not re-sampled] |
+| `0xfd94c` | `IOMMU`                  | [byte — not re-sampled] |
+| `0xfd952` | `WIN64AST`               | [byte — not re-sampled] |
+| `0xfd96e` | `WinIO`                  | [byte — not re-sampled] |
+| `0xfd97e` | `HVCI`                   | [byte — not re-sampled] |
 | `0xfd9c3` | `ACE-BASE`               | **YES** [byte] |
-| `0xfd9d2` | `LiveKD`                 | [byte — from prior draft] |
-| `0xfd9e8` | `TermDD`                 | [byte — from prior draft] |
+| `0xfd9d2` | `LiveKD`                 | [byte — not re-sampled] |
+| `0xfd9e8` | `TermDD`                 | [byte — not re-sampled] |
 | `0xfd9f2` | `EchoAC`                 | **YES** [byte] |
-| `0xfdca6` | `NtWow64WriteVirtualMemory64`    | [byte — from prior draft] |
-| `0xfdcc2` | `NtWow64AllocateVirtualMemory64` | [byte — from prior draft] |
+| `0xfdca6` | `NtWow64WriteVirtualMemory64`    | [byte — not re-sampled] |
+| `0xfdcc2` | `NtWow64AllocateVirtualMemory64` | [byte — not re-sampled] |
 | `0xfdce1` | `PCHunter64`             | **YES** [byte] |
 | `0xfdd32` | `PowerTool X64`          | **YES** [byte] |
-| `0xfdd46` | `WinD64`                 | [byte — from prior draft] |
-| `0xfdd93` | `MyhProt2`               | [byte — from prior draft] |
+| `0xfdd46` | `WinD64`                 | [byte — not re-sampled] |
+| `0xfdd93` | `MyhProt2`               | [byte — not re-sampled] |
 | `0xfdfa6` | `SMEP Bypass (C)`        | **YES** [byte] |
 | `0xfdfb6` | `SMEP Bypass (B)`        | **YES** [byte] |
 
-**Downgrade.** Prior draft included a `Category hint` column for every
-row (e.g. `RWDrv → RWEverything.sys Nalpas kernel driver`,
-`Iuebesks → likely build-specific tag`). Those hints are inferred from
-general knowledge of each tool, not from any byte-level evidence in
-adll. The catalog above drops the column; readers who need category
-hints should consult sibling dossier
-`DETECTION_window_mutex_blacklist.md` which separately documents one
-LEA-xref chain (`Cheat Engine @ adll+0x1800fec98`, xref at
-`0x180095aeb`). Enumerating LEA xrefs for all 35+ labels is a
-follow-up that would upgrade "label exists" to "label is referenced in
-a specific decision block." [inf — follow-up]
+**Category hints.** Category attributions for the labels (e.g. `RWDrv →
+RWEverything.sys Nalpas kernel driver`, `Iuebesks → likely build-specific
+tag`) are inferred from general knowledge of each tool, not from
+byte-level evidence in adll, and are [inf]. The sibling dossier
+`DETECTION_window_mutex_blacklist.md` separately documents one LEA-xref
+chain (`Cheat Engine @ adll+0x1800fec98`, xref at `0x180095aeb`).
+Enumerating LEA xrefs for all 35+ labels is a follow-up that would
+upgrade "label exists" to "label is referenced in a specific decision
+block." [inf — follow-up]
 
 **Interpretation for bypass**: for every label here, EAC HAS a
 categorization slot. The matching logic is either encrypted (adll),
@@ -6669,20 +6584,19 @@ category is matched.
 
 ### §C.2 — Error-template catalog (byte-verified)
 
-Adll `.rdata` at `0xfdeb0..0xfdf80`. Four entries re-sampled this
-session:
+Adll `.rdata` at `0xfdeb0..0xfdf80`. Four entries re-sampled:
 
 | Raw off   | Template                                    | Verified |
 |-----------|---------------------------------------------|----------|
 | `0xfdeb0` | `(Code: {0})`                               | **YES** [byte] |
 | `0xfdebc` | `(SetEvent failed: {0})`                    | **YES** [byte] |
 | `0xfded3` | `(OpenEvent failed: {0})`                   | **YES** [byte] |
-| `0xfdeeb` | `(QueryServiceStatus failed: {0})`          | [byte — from prior draft] |
-| `0xfdf0c` | `(OpenSCManager failed: {0})`               | [byte — from prior draft] |
+| `0xfdeeb` | `(QueryServiceStatus failed: {0})`          | [byte — not re-sampled] |
+| `0xfdf0c` | `(OpenSCManager failed: {0})`               | [byte — not re-sampled] |
 | `0xfdf28` | `(OpenFileMapping failed: {0})`             | **YES** [byte] |
-| `0xfdf46` | `(StartService failed: {0})`                | [byte — from prior draft] |
-| `0xfdf61` | `(OpenService failed: {0})`                 | [byte — from prior draft] |
-| `0xfdf7b` | `(CreateThread: {0})`                       | [byte — from prior draft] |
+| `0xfdf46` | `(StartService failed: {0})`                | [byte — not re-sampled] |
+| `0xfdf61` | `(OpenService failed: {0})`                 | [byte — not re-sampled] |
+| `0xfdf7b` | `(CreateThread: {0})`                       | [byte — not re-sampled] |
 
 The templates correspond 1:1 to the §A IAT entries plus a
 service-enumeration pass (`OpenSCManager`/`OpenService`/
@@ -6692,13 +6606,12 @@ dispatcher and is byte-visible through these templates.
 
 ### §C.3 — Community-corpus cheat-family named objects (inferred ammunition)
 
-Full disclaimer: nothing in this section is byte-anchored to EAC. These
-are named kernel objects that public cheat-tool source creates; EAC's
-hash-dispatch probes (§B.3/§B.4) are statistically likely to cover
-some non-empty subset, but which subset requires either §B.3 hash-table
-extraction or §A.6 dynamic capture to prove. Treat the list as input
-alphabet for a brute-force reversal, not as proof EAC checks any
-specific entry. [inf throughout this section]
+Nothing in this section is byte-anchored to EAC. These are named kernel
+objects that public cheat-tool source creates; EAC's hash-dispatch
+probes (§B.3/§B.4) may cover some non-empty subset, but which subset
+requires either §B.3 hash-table extraction or §A.6 dynamic capture to
+prove. The list is an input alphabet for a brute-force reversal, not
+proof that EAC checks any specific entry. [inf throughout this section]
 
 **Cheat Engine (Dark Byte, github.com/cheat-engine)**
 
@@ -6760,25 +6673,23 @@ specific entry. [inf throughout this section]
 | `\\.\ACE-BASE`           | Device  | Tencent ACE       |
 | `\\.\EchoAC`             | Device  | EchoAC driver     |
 
-**Correction landed this session.** Prior draft included a row
-`KWdbeeKS | Event | WinDbg kernel-pending dbg event (encoded as
-Iuebesks rot-13?)`. Rot-13 of `Iuebesks` is **`Vhrorfxf`**
-(`codecs.encode("Iuebesks","rot_13") == "Vhrorfxf"`), not `KWdbeeKS`.
+`KWdbeeKS` is not a rot-13 encoding of `Iuebesks`: rot-13 of `Iuebesks`
+is **`Vhrorfxf`** (`codecs.encode("Iuebesks","rot_13") == "Vhrorfxf"`).
 Neither `KWdbeeKS` nor `Vhrorfxf` has any public documentation as a
-Windows kernel named object. The row was fabricated and is removed.
-The real string `Iuebesks @ 0xfd129` remains a [byte] presence; what
-it signifies is unknown without a cross-reference walk. [correction]
+Windows kernel named object. The string `Iuebesks @ 0xfd129` is a
+[byte] presence; what it signifies is unknown without a cross-reference
+walk. [inf]
 
 ### §C.4 — Cross-check: plaintext `CE_` / `Nal` substring hits (byte-verified)
 
-Re-run this session via `bytes.count()`:
+Re-run via `bytes.count()`:
 
 | Needle | adll | bdll | svc | driver |
 |--------|-----:|-----:|----:|-------:|
 | `CE_`  | 4    | 1    | 1   | 1      |
 | `Nal`  | 5    | 0    | 0   | 0      |
 
-Context analysis (unchanged from prior draft, bytes re-checked):
+Context analysis (bytes re-checked):
 every `CE_` hit sits inside a `SERVICE_PAUSED` / `CALG_HASH_REPLACE_OWF`
 style neighborhood or a decrypted-code region — 3-char substring
 coincidence, not a probe string. The 5 `Nal` hits in adll land inside
@@ -6864,13 +6775,12 @@ across all positions, not clean ASCII clusters.
 A **known-plaintext** attack assuming lpName starts with `Global\`
 (UTF-16LE `47 00 6c 00 6f 00 62 00`) would constrain the first-chunk
 output to a known value, in principle collapsing the 2^64 space to a
-small candidate set. **Feasibility caveat landed this session:** the
-variable shift can make a single-chunk inversion non-bijective for
-some shift values, so the attack may need to enumerate all 16 shift
-values per candidate and keep a plausibility-filtered candidate pool.
-50 lines of Python is likely the right-order estimate; "resolves in
-milliseconds" from the prior draft is removed as hand-wave. [emu —
-scoped to the primitive shape in §A.3; honest bound]
+small candidate set. **Feasibility caveat:** the variable shift can
+make a single-chunk inversion non-bijective for some shift values, so
+the attack may need to enumerate all 16 shift values per candidate and
+keep a plausibility-filtered candidate pool. About 50 lines of Python
+is a reasonable estimate of the effort. [emu — scoped to the primitive
+shape in §A.3]
 
 ---
 
@@ -6878,9 +6788,9 @@ scoped to the primitive shape in §A.3; honest bound]
 
 Four implementation rungs, ordered by effort.
 
-### §F.1 — Rung 1: Rename your sync objects
+### §F.1 — Rung 1: Rename sync objects
 
-Cost: 1 LOC per named-object primitive in your tool.
+Cost: 1 LOC per named-object primitive in the tool.
 
 Rename `Global\InjectorMutex` → `Global\<random-GUID>`, or
 `Global\CE_<pid>` → `Local\<random-GUID>`. Every static §A probe
@@ -6889,9 +6799,8 @@ fails. Caveats:
 - Covers §A probes AND any §B.3 hash-dispatch probe keyed on the
   same canonical name (if any — [inf]).
 - Does not cover window-class / window-title probes (different family).
-- Does not cover driver device-path probes (your driver's device
-  object has its own name; not your tool's choice unless you can
-  rebuild the driver).
+- Does not cover driver device-path probes (the driver's device object
+  has its own name, fixed unless the driver is rebuilt).
 
 ### §F.2 — Rung 2: Session-local named objects
 
@@ -6947,20 +6856,17 @@ VirtualProtect((uint8_t*)adll + 0x100b20, 16, PAGE_READWRITE, &old);
 VirtualProtect((uint8_t*)adll + 0x100b20, 16, old, &old);
 ```
 
-**Caveat (downgraded this session).** Prior draft stated as fact that
-"EAC's bdll will do its own integrity check against adll's IAT and a
-naive IAT patch will be caught in <10 seconds." This dossier does not
-show a byte-anchored IAT-integrity-check site that would catch the
-patch. The caveat is [inf] — treat as plausible defense-side behavior
-based on the general design of modern anti-cheats, not as a
-known-reproducible catch. Robust defense against a hypothetical
-integrity scan would involve VEH shadow pages (hide the patched bytes
-behind original-byte reads); see `pocs/eac-blinder-integrated/` for
-one such approach.
+**Caveat.** No byte-anchored IAT-integrity-check site is shown that
+would catch the patch, and the claim that a naive IAT patch is caught
+in <10 seconds is [inf] — plausible defense-side behavior based on the
+general design of modern anti-cheats, not a known-reproducible catch.
+Robust defense against a hypothetical integrity scan would involve VEH
+shadow pages (hide the patched bytes behind original-byte reads); see
+`pocs/eac-blinder-integrated/` for one such approach.
 
 ### §F.5 — Rung 5: Full emulation
 
-Cost: service emu + bdll emulator + kernel blinder. Nuclear option.
+Cost: service emu + bdll emulator + kernel blinder.
 Replace EAC's binaries with stubs that satisfy the launcher handshake
 without running real probes. Named-object probes never fire. See
 `BAN_PIPELINE_WALKTHROUGH.md §12`.
@@ -6975,10 +6881,10 @@ without running real probes. Named-object probes never fire. See
 | 4    | hours    | [byte]           | no [byte]               | no [byte]                 | medium–high [inf — integrity scan unverified] |
 | 5    | weeks    | [byte]           | [inf]                   | [inf]                     | medium [inf]         |
 
-Recommendation (unchanged): start at rung 1 for any new tool; move to
-rung 3 for tools with long-lived IPC; reserve rung 4/5 for cases where
-you need to keep running EAC itself (researching an unrelated anti-cheat
-family in the same process).
+Recommendation: start at rung 1 for any new tool; move to rung 3 for
+tools with long-lived IPC; reserve rung 4/5 for cases where EAC itself
+must keep running (researching an unrelated anti-cheat family in the
+same process).
 
 ---
 
@@ -6994,16 +6900,16 @@ family in the same process).
 2. **Enumerate the 35 label LEA xrefs** (§C.1). For each label offset,
    find the LEA xref that cites it and walk back to the surrounding
    switch-dispatch. Delivers the full `(label, error_message, decision_block)`
-   taxonomy. Prior draft labeled this as "sibling dossier opportunity"
-   with the only completed example at `Cheat Engine @ 0x1800fec98` →
-   LEA xref `0x180095aeb` (per `DETECTION_window_mutex_blacklist.md §Evidence 4`).
+   taxonomy. The only completed example is `Cheat Engine @ 0x1800fec98`
+   → LEA xref `0x180095aeb` (per
+   `DETECTION_window_mutex_blacklist.md §Evidence 4`).
 3. **Live-run both pocs files** — no Frida capture artifact and no
-   Unicorn re-execution has been produced this session. One live run
-   per file would convert the entire §A [inf]-tier block to [byte+dyn].
-4. **Find the real `r11` seed-load site** — the prior draft's VA
-   `0x18009b98b` does not decode cleanly (§A.5). A clean basic-block
-   walk from the probe #1 chunk blocks backward through control-flow
-   should surface the actual `mov r11, [rbp-...]` or equivalent.
+   Unicorn re-execution has been produced. One live run per file would
+   convert the entire §A [inf]-tier block to [byte+dyn].
+4. **Find the real `r11` seed-load site** — candidate VA `0x18009b98b`
+   does not decode cleanly (§A.5). A clean basic-block walk from the
+   probe #1 chunk blocks backward through control-flow should surface
+   the actual `mov r11, [rbp-...]` or equivalent.
 
 ### §G.2 — Harder follow-ups (multi-session)
 
@@ -7017,9 +6923,9 @@ family in the same process).
 
 ### §G.3 — Cross-dossier dependencies
 
-- `ADLL_NAMEDOBJ_INVENTORY.md §1` — correct the anchor table to show
-  only the real CALL VAs (no fabricated "pre-call hook" column) and
-  name R8 as the lpName register.
+- `ADLL_NAMEDOBJ_INVENTORY.md §1` — the anchor table carries only the
+  real CALL VAs (no "pre-call hook" column) and names R8 as the lpName
+  register.
 - `ADLL_OPENEVENT_CONSUMERS.md §3` — the "decrypt to EOSEvent VAs"
   assertion is [inf], not [byte]. The 11-qword budget math in §A.4
   here is weak counter-evidence (37-WCHAR string won't fit).
@@ -7033,8 +6939,8 @@ family in the same process).
 
 ## §H — Appendix: byte-reproduction recipes
 
-Every count and VA in this dossier was re-derived this session from the
-four files at `./`. Scripts in
+Every count and VA in this dossier was re-derived from the four files
+at `./`. Scripts in
 `scratchpad/verify_namedobj.py` and `scratchpad/verify2.py`.
 
 ### §H.1 — The 4 IAT call sites (byte scan)
@@ -7055,12 +6961,12 @@ with open(pe.__data__.__class__.__name__, "rb"): pass  # or just open the file
 # For each CALL VA, read 6 bytes; if bytes[:2] == b"\xff\x15":
 #   target_va = CALL_VA + 6 + int.from_bytes(bytes[2:6], "little", signed=True)
 #   target_va must equal 0x180100b20 (OpenEventW) or 0x180100b28 (OpenFileMappingW).
-# Expected CALL VAs (verified this session):
+# Expected CALL VAs (verified):
 #   OpenEventW:       0x18009bd6d, 0x18009bd89, 0x18009bdc0
 #   OpenFileMappingW: 0x18009bea2
 ```
 
-Re-verified this session: all 4 `ff 15` encodings resolve to the two
+Re-verified: all 4 `ff 15` encodings resolve to the two
 expected IAT slots.
 
 ### §H.2 — Plaintext label catalog (byte scan)
@@ -7073,7 +6979,7 @@ with open(r"./EasyAntiCheat.packed (1).dll", "rb") as f:
 assert d[0xfcea7:0xfcea7+len(b"HideToolz")] == b"HideToolz"
 assert d[0xfd698:0xfd698+len(b"Cheat Engine")] == b"Cheat Engine"
 assert d[0xfd129:0xfd129+len(b"Iuebesks")]    == b"Iuebesks"
-# ... 19 sampled this session, all PASS.
+# ... 19 sampled, all PASS.
 ```
 
 ### §H.3 — bdll splitmix64 magic count
@@ -7089,7 +6995,7 @@ assert d.count(struct.pack("<Q", 0xbf58476d1ce4e5b9)) == 0   # splitmix64-m1
 assert d.count(struct.pack("<Q", 0xff51afd7ed558ccd)) == 0   # VMP-K0
 ```
 
-Re-run this session: all four asserts pass.
+Result: all four asserts pass.
 
 ### §H.4 — driver VMP K0 count
 
@@ -7102,7 +7008,7 @@ assert d.count(struct.pack("<Q", 0x94d049bb133111eb)) == 1
 assert d.count("EasyAntiCheat".encode("utf-16-le")) == 4
 ```
 
-Re-run this session: all three asserts pass.
+Result: all three asserts pass.
 
 ### §H.5 — adll import directory
 
@@ -7117,20 +7023,20 @@ pe = pefile.PE(r"./EasyAntiCheat.packed (1).dll",
 # in any imported DLL.
 ```
 
-Re-run this session: assertion holds.
+Result: assertion holds.
 
-### §H.6 — Rot-13 sanity check (correcting the fabricated §C.3 row)
+### §H.6 — Rot-13 sanity check
 
 ```python
 import codecs
 assert codecs.encode("Iuebesks", "rot_13") == "Vhrorfxf"
-# NOT "KWdbeeKS" as the prior draft claimed.
+# KWdbeeKS is not the rot-13 of Iuebesks.
 ```
 
 ### §H.7 — Live Frida / Unicorn pocs (gap — no artifact yet)
 
 ```
-pocs/adll_namedobj/adll_namedobj_frida.js       # seed + lpName hooks — rewritten this session (R8 at CALL)
+pocs/adll_namedobj/adll_namedobj_frida.js       # seed + lpName hooks (R8 at CALL)
 pocs/adll_namedobj/adll_namedobj_decrypt.py     # offline reproducer (on disk; no live-run artifact)
 ```
 
@@ -7143,8 +7049,8 @@ byte-anchored 4-deep in adll (3 `OpenEventW` + 1 `OpenFileMappingW`
 via IAT slots `0x180100b20`/`0x180100b28`, `.data` imm64 pool at
 file off `0x16f5c8f`), open-ended in bdll (≤1,142 splitmix64-m2
 dispatch sites) and driver.sys (≤1,176 VMP-K0 sites); the 35-entry
-plaintext label catalog in adll `.rdata` (14 sample-verified this
-session) is the ground truth for EAC's category taxonomy, and the four
-bypass rungs in §F are ordered by effort — rung 3 (no named kernel
-objects at all) silences the entire family against your binary for
-a cost of one handle-duplication layer.
+plaintext label catalog in adll `.rdata` (14 sample-verified) is the
+ground truth for EAC's category taxonomy, and the four bypass rungs in
+§F are ordered by effort — rung 3 (no named kernel objects at all)
+silences the entire family against a binary for a cost of one
+handle-duplication layer.

@@ -2,9 +2,9 @@
 
 **Old pin:** Nov 17 2026 PE build (file-system mtime ~Nov 20 2026).
 **New pin:** Dec 7 2026 PE build (service EXE separately pinned Nov 23 2026 — two-stage release).
-**Last audit:** 2026-12-09. Byte-level static diff via `scratchpad/eac_new_triage.py` + `eac_new_diff.py` + rounds 2-5 against both samples. Raw artifacts (strings, cert blobs, per-binary reports, delta tables) retained locally under `C:\Users\Vblak\eac_new_report\` — not shipped in this repo (size + OPSEC).
+**Last updated:** 2026-12-09. Static byte-level diff against both samples. Raw artifacts (strings, cert blobs, per-binary reports, delta tables) are not included.
 
-> **Status: this is a static byte-diff pass.** Dynamic verification (VMENTER census, dispatcher-base re-derivation, IOCTL set live re-anchor, b.dll syscall-stub re-extraction) is **not** in this doc. Those remain `UNRESOLVED` in `STATUS.md`.
+> **Scope:** static byte diff only. Dynamic verification (VMENTER census, dispatcher-base re-derivation, IOCTL set live re-anchor, b.dll syscall-stub re-extraction) is not included and remains `UNRESOLVED` in `STATUS.md`.
 
 ---
 
@@ -27,9 +27,9 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
 - TSA: same `DigiCert SHA256 RSA4096 Timestamp Responder 2026 1` (`51D9ABDA…C439`).
 - Cert blob hashes differ old→new only because of fresh per-signature serials and countersignatures — **no key rotation**.
 - `b.dll` still unsigned (manual-map payload — invariant).
-- Private PKI (`Anti-Cheat Integrity Intermediate CA1` + `CA10` — see STATUS.md § C) is **not re-anchored** in this pass.
+- Private PKI (`Anti-Cheat Integrity Intermediate CA1` + `CA10` — see STATUS.md § C) is **not re-anchored** here.
 
-## 3. ★ Hash-dispatch constant rotated and extended
+## 3. Hash-dispatch constant rotated and extended
 
 | | Old (Nov 17) | New (Dec 7) |
 |-|-|-|
@@ -45,7 +45,7 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
 
 **Re-scan recipe for the new constant.** Little-endian representation: `47 3A D8 52 3F 1A 6C E5`. Section-level `grep -c` that byte sequence per binary, then ±64 B movabs-salt extraction (same method as the Nov pin's `EAC_HASH_DISPATCH_CATALOG.md` §2; the Nov catalog is stale for new-build VAs).
 
-**STATUS impact.** `STATUS.md` row B.9 (MurmurHash3 fmix64 M1 constant) is **SUPERSEDED for the Dec pin** — current constant is `0xE56C1A3F52D83A47`. The custom-variant-structure finding (not standard Murmur3 fmix64) still holds; it's the imm64 that rotated.
+**STATUS impact.** `STATUS.md` row B.9 (MurmurHash3 fmix64 M1 constant) is **SUPERSEDED for the Dec pin** — current constant is `0xE56C1A3F52D83A47`. The custom-variant-structure finding (not standard Murmur3 fmix64) still holds; the imm64 rotated.
 
 ## 4. Module manifest — tags identical, offset moved
 
@@ -56,7 +56,7 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
 ## 5. Driver structural changes
 
 - **Section table 9 → 8.** One small unnamed section (31,744 B raw) removed; the surviving small unnamed section grew 32,076 → 32,868 B.
-- **Monster VM section** (unnamed, Characteristics `0x68000000`): 42,700,800 → 43,360,256 B (**+659,456**) — VM bytecode blob grew ~1.5%.
+- **Large unnamed VM section** (Characteristics `0x68000000`): 42,700,800 → 43,360,256 B (**+659,456**) — VM bytecode blob grew ~1.5%.
 - `.text`: 2,602,084 → 2,762,788 B (**+160,704**), entropy 6.727 → 6.735.
 - `.rdata`: 694,324 → 700,248 B (+5,924).
 - `.pdata`: 5,632 → 5,546 RUNTIME_FUNCTIONs (**−86 functions** despite .text growth — more code migrated under VM, or functions merged).
@@ -86,7 +86,7 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
 
 ## 7. b.dll (agent) changes
 
-- `.text` **+107,912 B** (2,693,658 → 2,801,570); monster section +516,096 B; `.pdata` **2,901 → 3,200 functions (+299)**.
+- `.text` **+107,912 B** (2,693,658 → 2,801,570); unnamed VM section +516,096 B; `.pdata` **2,901 → 3,200 functions (+299)**.
 - Exports: still 5 unnamed ordinals, all RVAs rotated:
 
 | Ordinal | Old RVA | New RVA |
@@ -98,7 +98,7 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
 | 5 | `0x2F2760` | `0x308510` |
 
 - Static imports: still **0** (manual-map invariant holds).
-- Raw `0F 05` (syscall) byte count: 265 → 274 (+9). Includes data-region false positives — the corpus's 106 syscall-stub figure uses a specific stub-prologue pattern that the static diff's naive regex did not match in either build. Re-census is listed as a follow-up.
+- Raw `0F 05` (syscall) byte count: 265 → 274 (+9). Includes data-region false positives — the corpus's 106 syscall-stub figure uses a specific stub-prologue pattern that the static diff's naive regex did not match in either build. Re-census is a follow-up.
 - New surface: `0xE56C1A3F52D83A47` ×2,002 (§3). Splitmix golden ×160 unchanged.
 
 ## 8. Service EXE (`EasyAntiCheat_EOS.exe`) changes — smallest diff, clearest semantics
@@ -110,7 +110,7 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
   - `AntiCheat.Info.LinuxLaunchCompatInfo`
   - `AntiCheat.Info.LinuxPlatformRequirement`
 
-  Linux/Proton launch-compatibility reporting is now a first-class telemetry event family. This matches the public trend of EAC-EOS probing Proton launch requirements; the repo's existing Linux/Proton external research (`external_research/hendev75-fortnite-linux-cheat.md`) now has a corresponding client-side surface.
+  Linux/Proton launch-compatibility reporting is now a first-class telemetry event family. This matches the public trend of EAC-EOS probing Proton launch requirements; see `external_research/hendev75-fortnite-linux-cheat.md` for the Linux/Proton external research.
 - Named objects **unchanged**: `Global\EasyAntiCheat_EOSBin` (64 KB section), 3 named events, registry roots, driver service name `EasyAntiCheat_EOSSys`.
 - URLs: 18 → 18, identical set. `api.epicgames.dev` remains the only plaintext endpoint; no `modules-cdn` or legacy `service.easyanticheat.net` strings in either build.
 
@@ -118,7 +118,7 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
 
 - Aligned dword scan (`0x22E000..0x22E0FF`): **zero** hits in both drivers. IOCTL codes are computed at runtime inside VM — consistent with the Nov pin's 12/15 VMP-fronted finding.
 - Unaligned scan surfaced 3 odd-code candidates in the new driver only: `0x22E0C3`, `0x22E0DB`, `0x22E0F3` (all above the Nov pin's max `0x22E06B`), plus `0x22E06F` in new a.dll/b.dll. Expected random-noise hit count for a 46 MB blob is ~2–3, so these are **not statically confirmable**. Flagged for dynamic capture.
-- The 15-IOCTL set `0x22E007..0x22E06B` can only be re-verified live (kernel-debug VM or the `corpus/dynamic_capture/` kits that have not been fired).
+- The 15-IOCTL set `0x22E007..0x22E06B` can only be re-verified live (kernel-debug VM or the `corpus/dynamic_capture/` kits).
 
 ## 10. What did NOT change (invariants re-confirmed)
 
@@ -133,7 +133,7 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
 - Default security cookie value.
 - Pipe channel: still no plaintext `\\.\pipe\` strings in any build (name likely VM-computed — the three-variant uncertainty in STATUS.md E.2 persists).
 - `DllCharacteristics` on every binary.
-- Private PKI (`Intermediate CA1` + `CA10`) — not re-anchored in this pass, no evidence of change.
+- Private PKI (`Intermediate CA1` + `CA10`) — not re-anchored; no evidence of change.
 
 ## 11. STATUS.md impact (cross-reference)
 
@@ -154,24 +154,12 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
 | G.3 Theia / telemetry semantics | **Extended.** New Linux/Proton telemetry keys — see §8. |
 | C.1–C.5 Private PKI | Unchanged (chain, TSA, unsigned `b.dll` all invariant). |
 
-## 12. Required follow-ups (not done in this static pass)
+## 12. Open follow-ups
 
 1. **VMENTER census** on the new driver (NoVmp + Unicorn chain tooling from `corpus/tools/`; not re-run here).
-2. **Dispatcher base + K3 formula** re-derivation from the new VMP entry stub at `0x2A37F8` — not attempted statically in this pass.
-3. **IOCTL set re-verification** — dynamic only (§9). The `corpus/dynamic_capture/` kits built for this have not been fired.
+2. **Dispatcher base + K3 formula** re-derivation from the new VMP entry stub at `0x2A37F8` — not attempted statically.
+3. **IOCTL set re-verification** — dynamic only (§9). Requires the `corpus/dynamic_capture/` kits.
 4. **`b.dll` syscall-stub re-census** with the corpus's actual stub-prologue pattern (not the naive `B8 imm32; 0F 05; C3` regex). Old pin: 106 stubs.
 5. **Linux telemetry keys** — trace `LinuxLaunchCompatInfo` / `LinuxPlatformRequirement` send paths in svc 1.6.0 (xref the strings at `.rdata` through the serializer into the HTTPS transport) to map the new event schema.
-6. **`.pdata` −86 driver vs +299 b.dll** — strong signal of code migration from kernel to agent. A function-level diff once symbols / handlers are re-resolved is worth a dedicated pass.
+6. **`.pdata` −86 driver vs +299 b.dll** — strong signal of code migration from kernel to agent. A function-level diff once symbols / handlers are re-resolved is worth a dedicated analysis.
 7. **Hash-dispatch catalog re-emission** — new 1,200-site + 561-site + 2,002-site inventory with VAs and salts. The Nov pin's `EAC_HASH_DISPATCH_CATALOG.md` is stale.
-
-## 13. Artifact inventory (local only)
-
-Local dossiers retained under `C:\Users\Vblak\eac_new_report\` — **not shipped in this repo**:
-
-- `EAC_NEW_UPDATE_FINAL.md`, `EAC_NEW_UPDATE_DIFF.md` — upstream of this doc.
-- `all_results.json` — full per-binary triage (headers, sections, exports, imports, certs, constants, strings, URLs).
-- `*_strings.txt` (8 files), `*_strings_added.txt` / `*_strings_removed.txt` (4 pairs) — string corpora + deltas.
-- `*_cert.bin` / `*.pkcs7` — cert blobs.
-- `round2_output.txt` — error-string deltas + targeted probes.
-
-Scripts (local): `scratchpad/eac_new_triage.py`, `eac_new_diff.py`, `eac_new_round2.py..round5.py`.

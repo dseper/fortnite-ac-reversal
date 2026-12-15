@@ -1,6 +1,5 @@
 ---
 title: "ADLL named-object probe surface"
-status: final
 last_updated: 2026-12-08
 ---
 
@@ -15,21 +14,17 @@ and open encrypted `\BaseNamedObjects\` paths at preflight time.
 
 ## A. Static inventory — the 4 encrypted probes at adll @ 0x18009bd6d..0x18009bea2
 
-*Source: originally `research/ADLL_NAMEDOBJ_INVENTORY.md`.*
-
-## §0 One-line thesis
+## §0 Summary
 
 The 4 named-object probes in adll live inside a function at ~`0x18009b4d9`
 that uses a **multiplicative-hash decryption** keyed off a persistent 64-bit
 seed `r11`. The seed is loaded once from stack slot `[rbp - 0x58]` at
 `0x18009b98b`, held across all 4 probe decryptions, and depends on
-caller state we cannot reproduce blind. **Static recovery of the 11
-imm64 constants + the decryption shape is complete; full plaintext
+caller state that cannot be reproduced statically. **Static recovery of the
+11 imm64 constants and the decryption shape is complete; full plaintext
 recovery requires one runtime read of r11 from a live adll under Frida.**
 
 ## §1 The 4 call sites (byte-anchored)
-
-Prior dossier anchor confirmed by this session:
 
 | # | Site RVA | Site VA | API |
 |---:|---|---|---|
@@ -40,10 +35,10 @@ Prior dossier anchor confirmed by this session:
 
 Note: API resolution is via adll's Murmur3-fmix64 hash-dispatch (the
 1,176-site hash-resolver documented in `CROSS_VENDOR_BASELINE_V2.md`),
-NOT the IAT. That's why `pefile.DIRECTORY_ENTRY_IMPORT` returns no match
-for these APIs and why the runtime harness hooks by site VA, not by IAT.
+NOT the IAT. `pefile.DIRECTORY_ENTRY_IMPORT` therefore returns no match
+for these APIs, and the runtime harness hooks by site VA, not by IAT.
 
-## §2 Decryption pattern (recovered this session)
+## §2 Decryption pattern
 
 Each 8-byte chunk of the UTF-16LE named-object string is decrypted
 inline as a function of a per-chunk imm64 `K` and the persistent seed
@@ -120,7 +115,7 @@ Writes to `[rbp - 0x58]` in the 32 KB window preceding target:
 Each of those writes depends on caller-supplied state (parameters,
 global reads, prior-computed values) that chain back indefinitely.
 
-**Three brute-forceable candidates tried** (all failed):
+Candidate seeds tried (all failed):
 
 | Candidate | Result |
 |---|---|
@@ -129,7 +124,7 @@ global reads, prior-computed values) that chain back indefinitely.
 | `r11 = 1` | 0 printable strings recovered |
 | `r11 = ~0x180000000` | 0 printable strings recovered |
 
-The seed is **not** a trivial constant. One of:
+The seed is **not** a trivial constant. Likely one of:
 
 1. Derived from `PEB->ProcessParameters` or similar runtime-only
    structure (would explain why module-base guess fails)
@@ -137,16 +132,16 @@ The seed is **not** a trivial constant. One of:
 3. Derived from the game's Fortnite build-id (ties the string
    obfuscation to the shipping build — ban mitigation measure)
 
-## §6 Harness artifacts shipped
+## §6 Harness artifacts
 
 | File | Purpose |
 |---|---|
-| `pocs/adll_namedobj/adll_namedobj_decrypt.py` | Unicorn emulator; runs the function from `~0x18009b4d9` to `0x18009bf22`, stack-sweeps for UTF-16LE strings afterward. Accepts `--r11 <hex>` to inject a captured seed. |
-| `pocs/adll_namedobj/adll_namedobj_frida.js` | Live-attach hook at `0x18009b98b` to read r11 from `[rbp-0x58]` on process startup; also hooks the 4 pre-call sites to capture rcx (lpName) at each API resolve. |
+| `pocs/adll_namedobj/adll_namedobj_decrypt.py` | Unicorn emulator; runs the function from `~0x18009b4d9` to `0x18009bf22`, stack-sweeps for UTF-16LE strings afterward. |
+| `pocs/adll_namedobj/adll_namedobj_frida.js` | Live-attach hooks at the 4 call sites capturing lpName from R8 at each API resolve. |
 
-Both are complete and runnable. The Unicorn script prints the raw
-state after emulation and writes `adll_namedobj_recovered.json`; the
-Frida script emits `{tag:"seed", r11:"..."}` messages per invocation.
+The Unicorn script prints the raw state after emulation and writes
+`adll_namedobj_recovered.json`. Neither script implements the r11 seed
+capture or a `--r11` option; see §B.
 
 ## §7 Recovery procedure (two-step)
 
@@ -156,16 +151,20 @@ Frida script emits `{tag:"seed", r11:"..."}` messages per invocation.
         frida -n FortniteClient-Win64-Shipping.exe \
               -l pocs/adll_namedobj/adll_namedobj_frida.js
 
-   Wait for the scan tick that hits `0x18009b98b`. Record the r11
-   value from the `seed` message.
+   Wait for the scan tick at the probe sites. Not implemented: the
+   `adll_namedobj_frida.js` script installs no hook at `0x18009b98b`
+   and does not emit a `seed` message; the actual r11 load site is
+   unverified (see §B §9).
 
 2. Re-run the Unicorn harness with the captured seed:
 
         python pocs/adll_namedobj/adll_namedobj_decrypt.py \
                --r11 0x<captured>
 
-   The stack-sweep should now produce the 4 decrypted named-object
-   names.
+   Not implemented: `adll_namedobj_decrypt.py` has no `--r11` option
+   and tries a hard-coded candidate list instead (see §B §4). The
+   stack-sweep would produce the 4 decrypted named-object names once a
+   valid seed is supplied.
 
 Expected format: `Global\…` strings whose values name specific public
 cheat tools that EAC fingerprints by sync-object presence. Candidates
@@ -174,8 +173,8 @@ KdMapper / Mapper namespaces, specific bypass-DLL sync primitives.
 Confirming any of these would:
 
 - Byte-anchor the public-cheat blacklist carried by adll
-- Give a 1:1 mapping of "if you run tool X, EAC will see
-  `Global\<X-name>` and flag"
+- Give a 1:1 mapping: running tool X -> EAC sees
+  `Global\<X-name>` and flags
 - Let defensive research catalogue which bypasses adll currently knows
 
 ## §8 Why this matters for `BAN_PIPELINE_WALKTHROUGH.md`
@@ -190,16 +189,16 @@ Each maps through the §3 telemetry rail into the §4 event dispatcher
 case table, likely producing distinct `errors.com.epicgames.*` names
 or distinct case-IDs in the 23-case event-emitter at `0x00413440`.
 
-The current dossier §10 gap item "adll named-object probe decrypt"
-closes to `[byte]` once step 2 of §7 succeeds. Until then it stays
-`[inf]` with the shape recovered.
+The §10 gap item "adll named-object probe decrypt" closes to `[byte]`
+once step 2 of §7 succeeds. Until then it stays `[inf]` with the shape
+recovered.
 
-## §9 Known limitations of this session's work
+## §9 Known limitations
 
 - Full decryption blocked on runtime seed
-- Three register seeds (`r10`, `r9`, `rsi`, `rdi`) also referenced in
+- Registers `r10`, `r9`, `rsi`, `rdi` also referenced in
   the pattern are initialized earlier in the function — the harness
-  initializes them to 0 which may be wrong
+  initializes them to 0, which may be incorrect
 - The function containing the probes may have multiple basic-block
   paths that alternate decryption variants; the current emulation
   runs a single linear path
@@ -210,41 +209,34 @@ closes to `[byte]` once step 2 of §7 succeeds. Until then it stays
 
 ## B. Frida runtime harness
 
-*Source: originally `research/ADLL_FRIDA_PLAYBOOK.md`.*
-
-Status: **partial** — the harness as it exists on disk today captures
-`lpName` directly at the 4 call sites via R8 (Win64 ABI arg3). The r11
-seed hook that the task's one-line thesis depends on is **not present
-in the script** and the dossier's claimed seed-load site (0x18009b98b)
-is explicitly refuted by the script's own header. Both the primary
-(live-hook) and fallback (Unicorn emulation) paths are documented below
-with the honest truth about what works and what doesn't.
+Status: **partial** — the harness captures `lpName` directly at the 4
+call sites via R8 (Win64 ABI arg3). The r11 seed hook is **not present
+in the script**, and the claimed seed-load site (0x18009b98b) is
+refuted by the script's own header. Both the primary (live-hook) and
+fallback (Unicorn emulation) paths are documented below.
 
 ---
 
-## §0 One-line thesis — REVISED
+## §0 Recovery path
 
-**Task-provided thesis:** "recovery requires one r11 seed capture +
-one re-run of the Unicorn harness."
+Recovery requires **one live run of the Frida script against Fortnite
+with EasyAntiCheat_EOS.dll loaded**. The 4 lpName values are read
+directly from R8 at the CALL instructions — no seed, no Unicorn, no
+decrypt step. The Unicorn harness is a fallback for the case where
+Frida cannot attach (kernel EAC armed, sandbox-only, or offline
+bytes-only analysis).
 
-**Verified-against-script thesis:** Recovery requires **one live run
-of the Frida script against Fortnite with EasyAntiCheat_EOS.dll
-loaded**. The 4 lpName values are read directly from R8 at the CALL
-instructions — no seed, no Unicorn, no decrypt step. The Unicorn
-harness is a fallback for the case where Frida cannot attach
-(kernel EAC armed, sandbox-only, or offline bytes-only analysis).
-
-The task's r11-seed-then-Unicorn path is not currently wired:
+The r11-seed-then-Unicorn path is not wired:
 - `adll_namedobj_frida.js` does **not** install a seed hook and does
   **not** emit `{tag:"seed", r11:"..."}`. The script's own comment
   (line 87-93) says the 0x18009b98b load site "did not reproduce from
-  the bytes at that VA this session; the actual load site is TBD."
+  the bytes at that VA; the actual load site is not yet identified."
 - `adll_namedobj_decrypt.py` does **not** accept a `--r11` argument.
   Seeds are a hard-coded candidate list (module_base, zero, one,
   imagebase_hi_xor) tried in order; see line 168-173.
 
-To make the thesis as stated actually recoverable, two source changes
-are required (listed in §9 as remediation).
+Implementing the two source changes listed in §9 as remediation would
+make the r11-seed-then-Unicorn path recoverable.
 
 ---
 
@@ -258,7 +250,7 @@ are required (listed in §9 as remediation).
   lines 26-31).
 
 ### Frida toolchain
-Pick one — both work, `pip` is simpler on Windows:
+Either option works; `pip` is simpler on Windows:
 ```powershell
 # Option A: Python-managed (recommended on Windows)
 pip install frida frida-tools
@@ -292,7 +284,7 @@ pip install pefile unicorn
 
 ## §2 Script locations
 
-Verified on disk this session (`ls -la` in `./pocs/adll_namedobj/`):
+On-disk files in `./pocs/adll_namedobj/`:
 
 | File | Absolute path | Size | Role |
 |---|---|---|---|
@@ -300,7 +292,7 @@ Verified on disk this session (`ls -la` in `./pocs/adll_namedobj/`):
 | Unicorn decrypt | `./pocs/adll_namedobj/adll_namedobj_decrypt.py` | 11683 B | Offline emulation fallback |
 
 Both files exist. **Harness status: present but incomplete** —
-no seed hook, no --r11 CLI flag.
+no seed hook, no `--r11` CLI flag.
 
 ---
 
@@ -335,9 +327,8 @@ On successful load the script emits:
 - `{tag:"info", msg:"adll base: 0x<base>"}`
 - `{tag:"info", msg:"all 4 hooks armed; waiting for probe fire"}`
 
-**Correction to task step:** The Frida script **does not emit a
-`{tag:"seed", r11:"..."}` message**. There is no r11 hook in the
-script. What fires on each probe tick is:
+The Frida script **does not emit a `{tag:"seed", r11:"..."}` message**;
+there is no r11 hook in the script. On each probe tick it emits:
 ```
 {tag:"named_object.arg", api:"OpenEventW"|"OpenFileMappingW",
  site:"0x9bd6d"|"0x9bd89"|"0x9bdc0"|"0x9bea2",
@@ -361,9 +352,9 @@ Then grep the log for `named_object.arg` lines.
 
 ### Step 5 — Trigger cadence
 The probe function runs as part of adll's periodic scan tick
-(cadence not independently confirmed this session — community
-reports put it at 30-60 s during active play; see
-`EAC_SESSION_LIFECYCLE.md` §4 for the dispatcher wiring). Enter a
+(cadence not independently confirmed; community reports put it at
+30-60 s during active play; see `EAC_SESSION_LIFECYCLE.md` §4 for
+the dispatcher wiring). Enter a
 match, play ~2 minutes, exit to lobby; the probe will fire during
 session setup and teardown.
 
@@ -388,11 +379,10 @@ extraction script.
 
 ### Fallback path (Frida attach refused — Unicorn harness)
 
-**Correction to task step:** `adll_namedobj_decrypt.py` **does not
-accept `--r11`**. The command the task proposes
-(`python ... --r11 0x<captured>`) will fail with argparse error
-(argparse is not even wired). The script runs with no arguments and
-tries its hard-coded seed candidate list:
+`adll_namedobj_decrypt.py` **does not accept `--r11`** (argparse is
+not wired); `python ... --r11 0x<captured>` fails with an argparse
+error. The script runs with no arguments and tries its hard-coded
+seed candidate list:
 
 ```python
 # adll_namedobj_decrypt.py:168-173
@@ -412,17 +402,15 @@ python pocs\adll_namedobj\adll_namedobj_decrypt.py
 
 Output lands at
 `pocs/adll_namedobj/adll_namedobj_recovered.json` (relative to the
-script, per line 272 — note: the task says the scratchpad dir;
-the script writes to its own dir).
+script, per line 272; the script writes to its own directory, not
+the scratchpad dir).
 
-If all 4 seed guesses produce garbage (which is the current state —
-see the script's own line 266 note), the Unicorn path is blocked
-until either:
+If all 4 seed guesses produce garbage (current state — see the
+script's own line 266 note), the Unicorn path is blocked until either:
 1. A live r11 capture is wired into the Frida script (see §9), or
 2. The `FN_ENTRY_HINT = 0x18009b4d9` entry point is confirmed to be
    the actual function prolog (the script scans backwards for
-   `push` prolog bytes on line 76-82; result not independently
-   verified this session).
+   `push` prolog bytes on lines 76-82; not independently verified).
 
 ---
 
@@ -489,7 +477,7 @@ cheat-tool catalog. Start with these source families:
   find_latest_offsets "fortnite cheat named object"
   ```
 
-Treat forum content as untrusted — cite thread URLs and dates,
+Forum content is untrusted: cite thread URLs and dates, and
 distinguish reports from verified facts.
 
 ---
@@ -497,7 +485,7 @@ distinguish reports from verified facts.
 ## §7 What to do after recovery
 
 Each recovered plaintext becomes a byte-anchored evidence row.
-Thread it through the dossier chain:
+Thread it through the analysis chain:
 
 1. **Byte-anchor in inventory** — add each plaintext to
    `./ADLL_NAMEDOBJ_INVENTORY.md` with:
@@ -543,13 +531,13 @@ Thread it through the dossier chain:
 
 ### r11 message never fires
 - **Expected** — the script does not install a seed hook. The
-  `{tag:"seed", r11:"..."}` message the task describes is not
-  emitted by the current script. See §0 and §9.
+  `{tag:"seed", r11:"..."}` message is not emitted by the current
+  script. See §0 and §9.
 
 ### Decrypt still produces garbage
 - All 4 hard-coded seed candidates produced empty-named output in
-  the dry-run this session (per script line 261-267 "no named-object
-  strings recovered").
+  the dry run (script lines 261-267: "no named-object strings
+  recovered").
 - **Root cause:** the function depends on caller-supplied state
   (globals, thread-local storage, prior call results) the Unicorn
   harness doesn't provide. Specifically:
@@ -558,22 +546,21 @@ Thread it through the dossier chain:
     the emulator can read (lazy-mapped to zeros, per line 205-213)
     but that reads zero instead of the real key.
 - **Fix:** capture r11 (and likely also r14 + a `this` pointer)
-  live via Frida and feed them in. The script was designed for this
-  — see line 266 "Next step: Frida-hook adll @ 0x18009b98b to read
-  r11 live, then re-run this script with --r11 <captured_hex>."
-  — but neither the Frida hook nor the --r11 CLI handler has been
-  written yet.
+  live via Frida and feed them in. The script's line 266 notes the
+  intended next step ("Frida-hook adll @ 0x18009b98b to read r11
+  live, then re-run this script with --r11 <captured_hex>"), but
+  neither the Frida hook nor the `--r11` CLI handler is implemented.
 - **Diagnostic check:** byte-decode the 16 bytes at `IMG_BASE +
   0x9b98b` in the dll with a hex viewer. The script's header
-  (line 90-93) reports those bytes "did not reproduce" the claimed
-  `mov r11, [rbp-0x58]` pattern — meaning the dossier's VA for
-  the seed load is wrong. Walk the basic blocks from the function
+  (lines 90-93) reports those bytes "did not reproduce" the claimed
+  `mov r11, [rbp-0x58]` pattern, so the claimed VA for the seed
+  load does not match. Walk the basic blocks from the function
   entry (`FN_ENTRY_HINT = 0x18009b4d9`) to the first CALL site
   (0x18009bd6d) in a disassembler and find the real r11 write.
 
 ---
 
-## §9 Verify the Frida script matches the dossier — byte check
+## §9 Hook-site and seed-site byte check
 
 ### Hook site table — grepped from the script itself
 Grep result in `adll_namedobj_frida.js` for the 4 RVAs:
@@ -591,14 +578,12 @@ decrypt.py line 43):
 - 0x18009bdc0 — OpenEventW CALL site (probe #3)
 - 0x18009bea2 — OpenFileMappingW CALL site (probe #4)
 
-The script's header (line 19-24) names the 4 CALL sites
+The script's header (lines 19-24) names the 4 CALL sites
 and the `mov r8, [rsp+...]` loads that precede each. Those
-match the hook table above. **Call-site hook geometry: consistent
-with dossier.**
+match the hook table above. **Call-site hook geometry: consistent.**
 
-### Seed-site mismatch — THE dossier's claimed VA does NOT verify
-The task asks: "Byte-check the script" against the claimed hook
-site 0x18009b98b (seed load from `[rbp-0x58]`).
+### Seed-site mismatch — claimed VA does not verify
+Claimed seed-load site: 0x18009b98b (`mov r11, [rbp-0x58]`).
 
 **The script does not hook 0x18009b98b.** Its header (lines 87-93)
 states:
@@ -607,13 +592,13 @@ states:
 > the enclosing function (adll+0x9bb6e..0xa0b7d). The prior claim
 > that the seed-load site is 0x18009b98b did not reproduce from
 > the bytes at that VA this session; the actual load site
-> is TBD pending a clean basic-block walk."
+> is not yet identified; pending a clean basic-block walk."
 
-**Conclusion:** the dossier's byte-anchor for the seed is refuted
-by its own harness source. Marking this dossier claim
-**UNVERIFIED** and recommending re-walk.
+**Conclusion:** the 0x18009b98b seed anchor is **UNVERIFIED** and
+refuted by the script's own header; re-walk the basic blocks to find
+the actual load site.
 
-### Remediation to make the task's §0 thesis actually true
+### Remediation: implement seed capture
 
 Two source edits required:
 
@@ -647,10 +632,10 @@ Two source edits required:
    `--rdi` if the garbage-output investigation (§8) shows those
    are context pointers.
 
-Once both edits land, the task's §0 thesis holds:
-one r11 capture + one Unicorn re-run = recovered plaintexts. Until
-then, the primary path is live R8 capture (§3), and the Unicorn
-fallback is blocked by context dependencies (§8).
+Once both edits land, one r11 capture + one Unicorn re-run yields
+the recovered plaintexts. Until then, the primary path is live R8
+capture (§3), and the Unicorn fallback is blocked by context
+dependencies (§8).
 
 ---
 

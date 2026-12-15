@@ -717,7 +717,7 @@ POC readme):
 
 ## §10 Gaps / provenance — what is NOT recovered
 
-Enumerated honestly. Each gap is a place where the chain depends on an
+Enumerated below. Each gap is a place where the chain depends on an
 inference, an external contract, or an open dynamic-trace piece of work.
 
 1. **`DeviceIoControl → svc receive`** — `39_telemetry_channel.md`:

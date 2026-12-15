@@ -1,21 +1,19 @@
 ---
 title: EAC Driver IOCTL Surface
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # EAC Driver IOCTL Surface
 
 ## Overview
 
-> **Build-specific authoritative surface (Fortnite EAC-EOS, Nov 2026
-> pinned build).** The byte-verified IOCTL surface for this build is
-> below under "Pinned-build surface." It differs materially from the
-> "generic / historical" IOCTL model that used to circulate for earlier
-> EAC titles (magic-plus-MAC header, session-key handshake, APC
-> signalling, three-strikes session poisoning). That generic model is
-> retained in this doc at the end as **labelled history only** — it is
-> *not* what `EasyAntiCheat_EOS.sys` does on this build. Sources:
+> **Build-specific surface (Fortnite EAC-EOS, Nov 2026 pinned build).**
+> The byte-verified IOCTL surface for this build is under "Pinned-build
+> surface." It differs materially from the "generic / historical" IOCTL
+> model that circulated for earlier EAC titles (magic-plus-MAC header,
+> session-key handshake, APC signalling, three-strikes session poisoning).
+> That generic model is retained at the end as **labelled history only**
+> and is *not* what `EasyAntiCheat_EOS.sys` does on this build. Sources:
 > `CORRECTIONS.md` §5, `ARCHITECTURAL_FACTS.md` §10/§11,
 > `EAC_FINAL_DOSSIER.md` §4.8, `EAC_MASTER_DOSSIER.md` §15.
 
@@ -46,9 +44,9 @@ different caller holding the same `FILE_OBJECT` handle is rejected.
 **Handler bank:** 15 protected labels in the `0x22E0xx` control-code range
 (`0x22E00F`..`0x22E06B`) are catalogued in `EAC_MASTER_DOSSIER.md` §15.
 Only the native `0x22E047` parser has high-confidence product semantics.
-Human-readable names for the other handlers are shape inferences unless a
-current probe says otherwise. In particular, `SESSION_AUTH` and `READ_MEM`
-are not byte-proven labels.
+Human-readable names for the other handlers are shape inferences unless
+verified by probe. In particular, `SESSION_AUTH` and `READ_MEM` are not
+byte-proven labels.
 
 | IOCTL code  | Handler RVA | Arg reg | Confidence | Inferred name                | Shape summary |
 |-------------|-------------|---------|------------|------------------------------|---------------|
@@ -70,13 +68,12 @@ are not byte-proven labels.
 
 All RVA + argument-register + offset values are **byte-verified** in
 `EAC_MASTER_DOSSIER.md` §15. The *names* in the "Inferred name"
-column follow the dossier's own confidence labelling; the two **high**
+column follow the dossier's own confidence labelling; the **high**
 entries are structurally unambiguous (opaque auth blob vs.
 triad-shape memory-copy), the **medium** entry is isolated by having
 a PID slot + address + output descriptor (the only handler with that
-shape), and the **low** entries carry the confidence tier as a
-reminder that only the per-row shape — not the human-readable name —
-is proven.
+shape), and the **low** entries mark rows where only the per-row shape,
+not the human-readable name, is proven.
 
 **IOCTL issue shape.** The service opens
 `\\.\EasyAntiCheat_EOS` and issues `DeviceIoControl`. The older detailed
@@ -91,8 +88,8 @@ challenge, pool tag, or `AuthorizedEprocess` transition. See
 **Codes are not plain immediates.** The 15 IOCTL codes are not
 present in the driver image as plain `0x22E0xx` constants; they are
 reconstructed by VM / decoded at use site (`ARCHITECTURAL_FACTS.md`
-§10). This is why reversers historically miscounted / mis-attributed
-the IOCTL set before the corpus was pinned.
+§10). This historically led reversers to miscount or mis-attribute
+the IOCTL set.
 
 **Flow (byte-level):**
 
@@ -103,7 +100,7 @@ the IOCTL set before the corpus was pinned.
 3. All subsequent IOCTLs from `svc` are authorised by the
    `PsGetCurrentProcess()` identity check in the prologue.
 4. Results are drained to user-mode by `svc`'s main loop (see
-   partner [`./39_telemetry_channel.md`](./39_telemetry_channel.md)
+   [`./39_telemetry_channel.md`](./39_telemetry_channel.md)
    for the onward path to the DataRouter endpoints).
 5. Game-process access to the driver goes **through `svc`** (via the
    named section `Global\EasyAntiCheat_EOSBin` and pipe/section
@@ -124,8 +121,8 @@ the IOCTL set before the corpus was pinned.
   the authenticated prologue; authorisation is a single `EPROCESS`
   identity check.
 
-Any of those claims (which appear in older write-ups and were in an
-earlier draft of this document) are **not accurate for this build**.
+Those claims, which appear in older write-ups, are **not accurate for
+this build**.
 
 ### Generic / historical model (labelled, for reference only) **[ext]**
 
@@ -147,20 +144,15 @@ struct eac_ioctl_hdr_GENERIC_ONLY {
 ...plus a session-key handshake, APC-based driver→game signalling,
 and session poisoning after repeated authentication failures.
 
-**This section is included solely because it was the state of public
-folklore for pre-EOS EAC and still appears in community write-ups.
-For the pinned Fortnite EAC-EOS Nov-2026 driver, the Pinned-build
-surface section above is what the bytes do.** If you are reading this
-doc to understand *this* driver, ignore the block above.
+This section reflects the public model for pre-EOS EAC and still appears
+in community write-ups. For the pinned Fortnite EAC-EOS Nov-2026 driver,
+the Pinned-build surface section above is what the bytes show.
 
-## Expansion (deep pass 2026-12-05) — full 15-handler walk
+## Full 15-handler walk
 
-This doc describes the IOCTL surface shape (stateless `IRP_MJ_CREATE`,
-per-EPROCESS auth at prologue, VM-protected `IRP_MJ_DEVICE_CONTROL`)
-and names two representative handlers in detail. The **full per-handler
-walk** — every one of the 15 handlers in `0x22E0xx` with VA, file
-offset, 16-byte prologue, and byte-grounded semantic classification —
-now lives in
+The **full per-handler walk** — every one of the 15 handlers in
+`0x22E0xx` with VA, file offset, 16-byte prologue, and byte-grounded
+semantic classification — is in
 [`./27_ioctl_handlers_full_walk.md`](./27_ioctl_handlers_full_walk.md).
 
 Summary table (handler → owning doc):
@@ -229,7 +221,5 @@ The dispatcher prologue itself runs the fmix64 hash kernel on
   [`./30_usermode_module_layout.md`](./30_usermode_module_layout.md),
   [`./39_telemetry_channel.md`](./39_telemetry_channel.md),
   [`./36_launcher_and_easy_services.md`](./36_launcher_and_easy_services.md).
-- UnknownCheats — EAC subforum IOCTL discussions (see partner
-  [`./45_references_and_sources.md`](./45_references_and_sources.md)
-  for the thread index; individual titles not cited here to avoid
-  unverifiable attribution).
+- UnknownCheats — EAC subforum IOCTL discussions (thread index in
+  [`./45_references_and_sources.md`](./45_references_and_sources.md)).

@@ -1,17 +1,17 @@
 # 57 — `pbrules.bin` (current) / `rules.bin` (historical)
 
-**Last audit:** 2026-12-05. Byte-verified against installed-Fortnite-on-reference-host corpus (cycles 1-3). The `pbrules.bin` / `rules.bin` file itself is still **not present** in the extracted artifact set (driver TDS `0x6AFBE7DD` = 2026-11-17 (PE TDS; file-system mtime ~2026-11-20), FortniteClient_EAC_EOS.exe latest signed 2026-11-26). Layout below is reconstructed from prior public RE + byte-level analysis of the crypto primitives present in the shipped PEs. Mark every unverified claim as such.
+**Last updated:** 2026-12-05. The `pbrules.bin` / `rules.bin` file itself is **not present** in the extracted artifact set (driver TDS `0x6AFBE7DD` = 2026-11-17 (PE TDS; file-system mtime ~2026-11-20), FortniteClient_EAC_EOS.exe latest signed 2026-11-26). The layout below is reconstructed from public RE and byte-level analysis of the crypto primitives present in the shipped PEs; unverified claims are marked.
 
-The one high-value asset you can extract in human-readable form. Most of what EAC "knows about" lives here.
+The rules blob holds most of the signatures, hashes, and lists EAC matches against.
 
-> **Not the same file as `base.bin` (2026-12-14).** `corpus/binaries/eac_config/base.bin`
+> **Not the same file as `base.bin`.** `corpus/binaries/eac_config/base.bin`
 > is the **integrity hash catalogue** (magic `EAC\0`, version 5.0,
 > 162-file manifest, readable with Epic's Anti-Cheat Integrity Tool
 > v3.0.1 from the EAC-site SDK package) — it is *not* the encrypted
 > `pbrules.bin` rules blob this doc describes. Vendor-confirmed
 > catalogue facts live in `docs/62_protocol_recreation.md` Part 14 and
-> `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11. This doc's
-> reconstructed `pbrules.bin` layout remains WAITING on a real capture.
+> `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11. The reconstructed
+> `pbrules.bin` layout below remains unverified pending a real capture.
 
 Loaded at agent init, decrypted, parsed into a series of sections indexed by rule type (modules by hash, processes by name, driver signer thumbprints, etc.). Every scanner looks at the relevant section when deciding whether to flag.
 
@@ -39,8 +39,8 @@ Loaded at agent init, decrypted, parsed into a series of sections indexed by rul
 struct eac_rules_hdr {
     uint32_t magic;          // 'EACR' — presence UNVERIFIED (byte-scan of the
                              //  extracted binaries found no 'EACR' literal;
-                             //  may only appear in a shipped pbrules.bin we
-                             //  don't yet have on disk)
+                             //  may only appear in a shipped pbrules.bin not
+                             //  yet present on disk)
     uint32_t version;
     uint8_t  iv[12];         // GCM nonce (ASSUMED — AES-GCM is used elsewhere
                              //  in agent, so GCM is plausible)
@@ -49,7 +49,7 @@ struct eac_rules_hdr {
     uint8_t  tag[16];        // GCM auth tag (if GCM)
     // -- HEADER_FIXED (40 bytes) ends here --
     uint8_t  sig[SIG_LEN];   // RSA-4096 signature (512 bytes). NOT Ed25519
-                             //  (see correction below). If a future capture
+                             //  (see Cryptography below). If a future capture
                              //  shows 256-byte sigs, redefine SIG_LEN = 256
                              //  (RSA-2048) — the rest of the layout is stable.
 };
@@ -57,19 +57,19 @@ struct eac_rules_hdr {
 
 Ciphertext follows immediately after the header, `plainSize` bytes.
 
-### Crypto correction (current build, audited 2026-12-05)
+### Cryptography (current build, 2026-12-05)
 
-Earlier revisions of this doc claimed Ed25519 signatures (64 bytes) for rules.bin. **Byte-scan across the 7 extracted Epic PEs (driver, agent DLL, service, launcher, EOSSDK, FortniteClient_EAC_EOS, usermode stub) found zero Ed25519 OID (`06 03 2B 65 70`) matches anywhere.** The signature algorithm is **RSA** (multiple RSA public-key OID matches in driver `.rdata`). Likely RSA-PSS with SHA256 or SHA384; concrete mode is still unverified against a real pbrules.bin.
+**Byte-scan across the 7 extracted Epic PEs (driver, agent DLL, service, launcher, EOSSDK, FortniteClient_EAC_EOS, usermode stub) found zero Ed25519 OID (`06 03 2B 65 70`) matches anywhere.** The signature algorithm is **RSA** (multiple RSA public-key OID matches in driver `.rdata`). Likely RSA-PSS with SHA256 or SHA384; concrete mode is still unverified against a real pbrules.bin.
 
-| | Historical (reconstructed) | Current (audited 2026-12-05) |
+| | Historical (reconstructed) | Current (2026-12-05) |
 |-|-|-|
 | Cipher | AES-128-CBC | AES-GCM (128 or 256) — AES-GCM strings present in agent DLL. AES primitive in `a.dll` is behind VMP (unpacker at `0x18221a000`), not statically attributable. |
 | IV / nonce | 16 bytes (CBC) | 12 bytes (GCM standard) |
-| Signature algorithm | RSA-PSS | **RSA** (unknown mode; probably PSS with SHA256 or SHA384). **Not Ed25519** — correction landed. |
+| Signature algorithm | RSA-PSS | **RSA** (unknown mode; probably PSS with SHA256 or SHA384). Not Ed25519. |
 | Signature size | ~256 bytes | Likely 256 (RSA-2048) or 512 (RSA-4096) |
 | Key derivation `info` string | `"EACRULES"` (unverified) | `"EACRULES2026"` (reconstruction — unverified against current build bytes) |
 
-The `rules.bin` / `pbrules.bin` file itself is **not present in the extracted artifact set** (only the driver, agent DLL, service binary, launcher, EOSSDK, FortniteClient_EAC_EOS, and the usermode stub). The format description above is reconstructed from prior public RE + bit-level analysis of what's possible given the crypto primitives present in the current binaries.
+The `rules.bin` / `pbrules.bin` file itself is **not present in the extracted artifact set** (only the driver, agent DLL, service binary, launcher, EOSSDK, FortniteClient_EAC_EOS, and the usermode stub). The format description above is reconstructed from public RE and bit-level analysis of what is possible given the crypto primitives present in the current binaries.
 
 ---
 
@@ -83,22 +83,22 @@ key     = HKDF-SHA256(rootKey, salt=iv, info="EACRULES2026", 32)   // info strin
 ### Locating `rootKey` in the agent
 
 1. Find the string `"pbrules.bin"` (or `"rules.bin"` on older) in the DLL.
-2. Xref it — it's used in a `CreateFile` call.
+2. Xref it — it is used in a `CreateFile` call.
 3. The result flows into a function that reads, parses the header, calls into crypto.
 4. The crypto function's first argument (via register on current MSVC) is a 32-byte constant.
 5. That constant is `rootKey`.
 
 Spot-check: the HKDF-SHA256 inside is recognizable from HMAC inner/outer pad constants (`0x36`, `0x5C`) and SHA256 state constants.
 
-### Locating the RSA / ECDSA pubkey (corrected)
+### Locating the RSA / ECDSA pubkey
 
-Previous revisions said "Locating the Ed25519 pubkey" — that was wrong. In the current build (driver TDS 2026-11-17 (PE TDS; file-system mtime ~2026-11-20)):
+In the current build (driver TDS 2026-11-17 (PE TDS; file-system mtime ~2026-11-20)):
 
-- Driver `.rdata` contains multiple RSA public-key OID (`06 09 2A 86 48 86 F7 0D 01 01 01`) matches. These are the Epic + Anti-Cheat Integrity CA pubkeys. (Exact in-file offsets historically reported — e.g. `0x2C035B6` — carry over from prior community notes and were not re-fingerprinted against the current driver image for this audit.)
-- Driver also carries an `secp256r1` OID (`06 08 2A 86 48 CE 3D 03 01 07`) — ECDSA support present. (Offset `0x303F8E` is a legacy community-note anchor, not re-verified in this audit.)
+- Driver `.rdata` contains multiple RSA public-key OID (`06 09 2A 86 48 86 F7 0D 01 01 01`) matches. These are the Epic + Anti-Cheat Integrity CA pubkeys. (Historically reported in-file offsets, e.g. `0x2C035B6`, come from community notes and were not re-fingerprinted against the current driver image.)
+- Driver also carries an `secp256r1` OID (`06 08 2A 86 48 CE 3D 03 01 07`) — ECDSA support present. (Offset `0x303F8E` is a legacy community-note anchor, not re-verified.)
 - No Ed25519 OID (`06 03 2B 65 70`) found anywhere across the 7 extracted Epic PEs.
 
-Note on nearby CA strings: a label of the form `CA11` has been observed in community notes; that is an **ASN.1 string-adjacency artifact** (the byte after a `CA1` CN is `0x31` = SET-OF tag, which renders as ASCII `'1'`). The real intermediate CN is **"Anti-Cheat Integrity Intermediate CA1"**.
+A label of the form `CA11` observed in community notes is an **ASN.1 string-adjacency artifact** (the byte after a `CA1` CN is `0x31` = SET-OF tag, which renders as ASCII `'1'`). The real intermediate CN is **"Anti-Cheat Integrity Intermediate CA1"**.
 
 To find the specific pubkey used for rules.bin verification: xref from the `"pbrules.bin"` string, trace into the verify path, identify which of the RSA pubkeys gets passed as a parameter to the RSA verify function.
 
@@ -122,7 +122,7 @@ Followed by `count * entrySize` bytes of entries.
 
 ## Section types (reconstructed — unverified against current blob)
 
-The table below and the per-type entry shapes that follow it **are reconstructed** from prior public RE and community notes. They have **not** been re-fingerprinted against a current `pbrules.bin` (no such file is present in the extracted artifact set as of this audit). "New in current" should be read as "new relative to the historical doc"; whether each is actually present in the Nov-26-2026-build blob is **unverified against current corpus — carried over from prior community notes**.
+The table below and the per-type entry shapes that follow it **are reconstructed** from public RE and community notes and have **not** been re-fingerprinted against a current `pbrules.bin` (no such file is present in the extracted artifact set). "New in current" means new relative to the historical doc; whether each is present in the Nov-26-2026-build blob is **unverified against current corpus**.
 
 | Type | Purpose | Notes |
 |-|-|-|
@@ -255,8 +255,8 @@ def decrypt_rules_bin(path, root_key, epic_pubkey):
     hdr  = parse_header(data[:HEADER_FIXED], data[HEADER_FIXED:HEADER_TOTAL])
     # fields: magic / version / iv / plainSize / sectionCount / tag / sig
 
-    # Magic presence is UNVERIFIED against a real pbrules.bin (we don't have
-    # one on disk — see "Crypto correction" above). Treat as a soft check:
+    # Magic presence is UNVERIFIED against a real pbrules.bin (none available
+    # on disk — see "Cryptography" above). Treat as a soft check:
     if hdr.magic != b"EACR":
         print(f"warn: magic {hdr.magic!r} != b'EACR' — "
               f"format assumption may be wrong")
@@ -296,9 +296,9 @@ Everything after step 1 is a straightforward byte-shuffle. Step 1 requires `epic
 
 ---
 
-## What you'll find in the plaintext
+## Expected plaintext contents
 
-Reality check for what's expected in the file (**unverified against current corpus — carried over from prior community notes**; no `pbrules.bin` was available to dump for this audit):
+Expected contents (**unverified against current corpus**; no `pbrules.bin` was available to dump):
 
 - Several hundred to several thousand module hashes in `0x01`. Most are hashes of known cheat DLLs seen in the wild.
 - Dozens of path suffixes in `0x02` — things like common cheat DLL names, Cheat Engine components, known-abused injectors.
@@ -309,7 +309,7 @@ Reality check for what's expected in the file (**unverified against current corp
 - SMBIOS anomaly list `0x70` lists common filler strings used by lazy spoofers (`"To be filled by O.E.M."`, `"Default string"`, `"System Manufacturer"`, specific leaked OEM strings known to be reused).
 - Mouse driver block list `0x80` includes hashes of drivers used by kmbox-style hardware + known aimbot mouse drivers.
 
-The list grows per `RULES_UPDATE`. Dump periodically and diff versions — seeing what EAC adds tells you what the community is actively using.
+The list grows per `RULES_UPDATE`. Periodic dumps diffed across versions show what EAC adds and what the community is actively using.
 
 ---
 

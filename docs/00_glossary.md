@@ -1,7 +1,6 @@
 ---
 title: EAC Glossary
 layer: meta
-status: final
 last_updated: 2026-12-05
 ---
 # EAC Glossary
@@ -78,7 +77,7 @@ bibliography see
   for the independent byte verification + caveat).
 - **Per-site salt (fmix64)** — 64-bit compile-time constant loaded two
   insns before the Murmur M1 immediate at every fmix64 dispatch site.
-  Historically mistaken for a hash output; actual role is
+  Historically mistaken for a hash output; its role is
   `table_index = salt × eac_hash(runtime_input)`. Exhaustive pre-image
   attacks fail by design. See
   [`./24_murmur_fmix64_dispatch_catalog.md`](./24_murmur_fmix64_dispatch_catalog.md).
@@ -103,29 +102,29 @@ bibliography see
   encryption-key constant AND the VM operation identifier (97.9%
   body-size uniformity within K3 groups). In the **driver's primary
   dispatcher**, the fixed re-extraction (`K3_EXTRACTION_FIXED.md`)
-  counts **5,007 unique K3 values** across **9,191** handlers,
-  superseding the prior-extraction count of **4,877** across 9,064
-  in `VMP_K3_OPCODE_FREQUENCY.md`. ~500 manually interpreted; the
-  rest behaviourally labelled. b.dll and a.dll K3 counts have not
-  been separately extracted (cross-binary extrapolation not claimed).
+  counts **5,007 unique K3 values** across **9,191** handlers; the
+  earlier extraction in `VMP_K3_OPCODE_FREQUENCY.md` counted **4,877**
+  across 9,064. ~500 manually interpreted; the rest behaviourally
+  labelled. b.dll and a.dll K3 counts have not been separately
+  extracted (cross-binary extrapolation not claimed).
   See [`./49_vmp_themida_coverage_map.md`](./49_vmp_themida_coverage_map.md).
 - **Murmur fmix64 dispatch** — the pinned-build driver resolves ~every
   ntoskrnl API at runtime via a custom hash-dispatch table keyed on Murmur
   fmix64 (constant `0xFF51AFD7ED558CCD`), with **1,176** call sites
   (`ARCHITECTURAL_FACTS.md` §1). The user-mode scanner `b.dll` uses a
   parallel splitmix64-m2 scheme (constant `0x94D049BB133111EB`),
-  **1,973 call sites**. The count is byte-settled this session by
-  scanning the pinned `binaries/… EasyAntiCheat_EOS.dll` for the
-  little-endian high-32 bits of the constant (`BB 49 D0 94`) — **1,973
-  occurrences** across the whole file. The full little-endian 8-byte
+  **1,973 call sites**. A byte-scan of the pinned
+  `binaries/… EasyAntiCheat_EOS.dll` for the little-endian high-32 bits
+  of the constant (`BB 49 D0 94`) finds **1,973 occurrences** across the
+  whole file. The full little-endian 8-byte
   pattern `EB 11 31 33 BB 49 D0 94` does not appear anywhere in the file
   (0 occurrences), because the constant is **split-loaded /
   const-folded** across two half-register loads at each dispatch site —
   consistent with the corpus dossier `BDLL_SSN_CONSTFOLD_RESOLVED.md`.
-  Matches `EAC_FINAL_DOSSIER.md` / partner's `./30_usermode_module_layout.md`
-  usage of **1,973** sites. (`ARCHITECTURAL_FACTS.md §2` states 1,390 —
-  the lower number counts a narrower subset; the byte-scan disagrees
-  and `1,973` wins.) **[byte, settled 2026-12-05]**
+  This matches `EAC_FINAL_DOSSIER.md` and
+  `./30_usermode_module_layout.md` usage of **1,973** sites.
+  (`ARCHITECTURAL_FACTS.md §2` states 1,390 — the lower number counts a
+  narrower subset; the byte-scan finds 1,973.) **[byte]**
 - **`Global\EasyAntiCheat_EOSBin`** — the 96 MiB named section used to
   deliver the driver image from user-mode to the kernel loader at startup.
   Driver bytes sit at offset `+0x1C`; magic check
@@ -142,7 +141,7 @@ bibliography see
   "CA11" refer to the CA root; see `docs/19_driver_signature_and_cert_chain.md`
   for the full ASN.1-adjacency explanation.
 
-### User-mode-layer terms (defined here so partner docs can reference)
+### User-mode-layer terms
 
 - **EasyAntiCheat_x64.dll** — the historical name for the user-mode module
   loaded into the game's address space. On the pinned Nov 2026 Fortnite
@@ -153,11 +152,11 @@ bibliography see
   the bootstrap launcher (x64, 5,210,040 bytes). It performs an integrity
   handshake with the service before transferring control to
   `FortniteClient-Win64-Shipping.exe` (the UE5 game process).
-- **a.dll** — colloquial shorthand used throughout partner docs for
+- **a.dll** — shorthand used throughout the documentation set for
   `EasyAntiCheat.packed (1).dll` (x64, 36,403,128 bytes). Loaded into the
   game process by the launcher; VMProtect-guarded; runs pre-flight checks
   and manual-maps `b.dll`.
-- **b.dll** — colloquial shorthand for `EasyAntiCheat_EOS.dll` (x64,
+- **b.dll** — shorthand for `EasyAntiCheat_EOS.dll` (x64,
   24,245,760 bytes). Manual-mapped by `a.dll` into the game process; **no
   IAT**, **no TLS directory**; uses PEB-walk hash resolution
   (splitmix64-m2 seed `0x94D049BB133111EB`, ~1,973 call sites) and
@@ -168,8 +167,8 @@ bibliography see
   content does not). Loaded into the game process; on
   `DLL_PROCESS_ATTACH` inline-hooks 8 `Nt*VirtualMemory` APIs across
   every module in the PEB loader list. See
-  [`./31_usermode_hooks.md`](./31_usermode_hooks.md) (partner).
-- **svc** — colloquial shorthand for `EasyAntiCheat_EOS.exe` (**i386**,
+  [`./31_usermode_hooks.md`](./31_usermode_hooks.md).
+- **svc** — shorthand for `EasyAntiCheat_EOS.exe` (**i386**,
   1,041,336 bytes). The LocalSystem service broker; sits outside the
   game process, brokers kernel ↔ user traffic (named section
   `Global\EasyAntiCheat_EOSBin` with driver image at offset `0x1C` and
@@ -186,11 +185,11 @@ bibliography see
   family emitted by the launcher when a pre-flight environment check
   refuses to launch (debugger, kernel modified, DSE off, blacklisted
   driver, conflicting AC, etc.). **A launch refusal is not a ban** —
-  see [`./41_ban_taxonomy.md`](./41_ban_taxonomy.md) (partner).
+  see [`./41_ban_taxonomy.md`](./41_ban_taxonomy.md).
 - **DataRouter** — Epic's telemetry ingest endpoint family; the
   user-agent string `Service/1.5.9` and libcurl+Schannel TLS pinning
   are byte-verified in the service binary. See
-  [`./39_telemetry_channel.md`](./39_telemetry_channel.md) (partner).
+  [`./39_telemetry_channel.md`](./39_telemetry_channel.md).
 
 ### EOS Anti-Cheat enum terms
 
@@ -209,14 +208,13 @@ bibliography see
 - **Verdict pipeline** — Epic-side ingestion that consolidates client reports
   into a ban / shadow / allow decision.
 - **HWID ban** — Hardware-ID based ban using the client fingerprint set
-  described in `./42_hwid_fingerprinting.md` (partner).
+  described in `./42_hwid_fingerprinting.md`.
 - **Shadow ban** — matchmaking segmentation that silently pools flagged
   accounts.
 
-### Evidence tiers (shared with partner docs)
+### Evidence tiers
 
-Used throughout the 30-45 set and referenced here so it applies to the whole
-00-45 corpus:
+Applies across the 00-45 corpus:
 
 - **`[byte]`** — claim is verified against the pinned sample bytes in this
   folder (see `BINARIES_PIN_MANIFEST.md`).
@@ -227,26 +225,25 @@ Used throughout the 30-45 set and referenced here so it applies to the whole
 - **`[ext]`** — external / public-research claim; not verified against the
   pinned sample.
 - **`[verify]`** — flag appended when a claim was deliberately not
-  re-checked this session (deep URLs, enum names, etc.).
+  re-checked (deep URLs, enum names, etc.).
 
 ### Terms deliberately not used
 
-- "Rootkit." Historical write-ups use it for EAC itself; it's a load pattern,
+- "Rootkit." Historical write-ups use it for EAC itself; it is a load pattern,
   not the right descriptor. Use "kernel driver" or "kernel module."
 - "Cheat engine" to mean any memory-editor. Reserve for the specific tool;
   use "memory editor" generically.
 
 ## Detection Vectors
 
-This file is not itself a detection; however, names here appear in every
-detection-vector section downstream. If a term is added to a doc without being
-in this file, add it here first so cross-document references stay resolvable.
+Glossary terms appear in every downstream detection-vector section; terms added
+to other docs should be defined here so cross-document references stay
+resolvable.
 
 ## Known Bypass Surface (historical/public)
 
 See [`./23_historical_bypass_surface_kernel.md`](./23_historical_bypass_surface_kernel.md)
-and the partner-authored
-`./44_historical_bypass_surface_usermode.md`. This glossary only hosts the
+and `./44_historical_bypass_surface_usermode.md`. This glossary only hosts the
 labels those docs cite.
 
 ## References

@@ -19,23 +19,23 @@ confidence: high for host existence + auth posture; moderate for functional
 
 Epic operates a dedicated `*.ai.epicgames.com` zone with **18 public
 hostnames**, all terminated on AWS ELB, and all returning HTTP 403 for
-anonymous GET on root. The auth posture does NOT use Okta or Cloudflare
+anonymous GET on root. The auth posture does not use Okta or Cloudflare
 Access — the 403 is from ELB directly, with no redirect. This is a
 **third identity plane**, distinct from the two documented in
 `EPIC_IDENTITY_PLANES.md`, and it gates Epic's internal LLM / ML
 platform.
 
-The headline findings:
+Key findings:
 
 1. **Epic runs Claude Code** on `claude-code.live.ai.epicgames.com` and
    `claude-code.staging.ai.epicgames.com`.
 2. **Epic uses Portkey** (an open-source LLM gateway/router) on three
    tenants: live, gamedev-dev, and staging.
 3. **ArtOps has a dedicated AI tier** separate from the non-AI
-   `api.artops.epicgames.com` surface documented in pass 5.
+   `api.artops.epicgames.com` surface.
 4. **gRPC endpoints exist** on the same zone (`grpc.staging.ai`,
-   `grpc.usw2.public.staging.ai`), returning HTTP 464 which is the AWS
-   ELB "no routing rule matched" code.
+   `grpc.usw2.public.staging.ai`), returning HTTP 464, the AWS ELB
+   "no routing rule matched" code.
 
 ## §1 Host inventory (18 FQDNs)
 
@@ -66,7 +66,7 @@ Note: three of the 18 technically sit on `.on.epicgames.com` rather than
 them. They are included here because functionally they are AI
 infrastructure.
 
-## §2 Headline: `claude-code.*.ai.epicgames.com`
+## §2 `claude-code.*.ai.epicgames.com`
 
 Two hosts register Claude Code as a deployed service inside Epic's
 infrastructure:
@@ -74,18 +74,18 @@ infrastructure:
 - `claude-code.live.ai.epicgames.com`
 - `claude-code.staging.ai.epicgames.com`
 
-Both return HTTP 403 on anonymous root GET from AWS ELB. What this means
-in plain terms: **Epic operates an internal Claude Code deployment** —
-likely a hosted version of Anthropic's agentic coding CLI, available to
-Epic employees via some internal front-end. The live/staging split
-indicates this is a production-tier deployment, not a one-off experiment.
+Both return HTTP 403 on anonymous root GET from AWS ELB. This indicates
+that **Epic operates an internal Claude Code deployment**, likely a hosted
+version of Anthropic's agentic coding CLI available to Epic employees via
+an internal front-end. The live/staging split indicates a production-tier
+deployment rather than a one-off experiment.
 
-What this leak does and does not tell us:
+What the hostnames show and do not show:
 
-- Does tell: Epic uses Claude Code; has both a live and staging ring;
-  deployed it on the `.ai` identity plane (not workforce Okta)
-- Does not tell: who at Epic has access, what internal tools it's wired
-  to, which Claude model version is backing it, or whether the deployment
+- Show: Epic uses Claude Code; has both a live and staging ring; deployed
+  it on the `.ai` identity plane (not workforce Okta)
+- Do not show: who at Epic has access, what internal tools it connects
+  to, which Claude model version backs it, or whether the deployment
   exposes a browser UI, a CLI gateway, or both
 
 The service likely coexists with the `agentic` app documented in
@@ -105,8 +105,8 @@ multiple LLM providers. Three Portkey instances exist in Epic's infra:
 Portkey proxies call to OpenAI, Anthropic, Google, Azure, AWS Bedrock,
 etc. Its presence indicates Epic routes multiple-provider LLM traffic
 through a single gateway rather than calling providers directly from
-application code. Standard operational pattern for a large org; useful
-to know because:
+application code. Standard operational pattern for a large organization;
+relevant because:
 
 1. Any internal Epic LLM-powered feature (crash-report triage, moderation,
    creator-portal AI, UEFN AI tools, MetaHuman content) likely transits
@@ -124,11 +124,11 @@ Three hosts form the ArtOps AI tier:
 - `artops.live.ai.epicgames.com`
 - `artops.staging.ai.epicgames.com`
 
-Distinct from the non-AI ArtOps surface mapped in pass 5
-(`api.artops.epicgames.com`, `api.artpipe.epicgames.com`). The AI-tier
-split suggests Epic has a dedicated AI-augmented art pipeline (e.g.
-generative texture tooling, upscalers, content moderation on uploaded
-assets) running separately from the plain asset-management ArtOps API.
+Distinct from the non-AI ArtOps surface (`api.artops.epicgames.com`,
+`api.artpipe.epicgames.com`). The AI-tier split suggests Epic has a
+dedicated AI-augmented art pipeline (e.g. generative texture tooling,
+upscalers, content moderation on uploaded assets) running separately from
+the plain asset-management ArtOps API.
 
 Likely tied to the `genmedia` and `metahuman-cloud-services` Argo apps
 in `ARGO_SERVICE_TAXONOMY.md`.
@@ -165,8 +165,8 @@ Epic's known naming patterns:
 - Epic Compute Accelerator — generic internal compute tier
 - Edge Content Agent — content-delivery agent
 
-All three are speculation. Further resolution requires either a mitm
-capture of a logged-in Epic internal tool, or a leaked UI mention.
+All three are speculative `[inf]`. Further resolution requires either a
+mitm capture of a logged-in Epic internal tool, or a leaked UI mention.
 
 ## §7 Auth posture
 

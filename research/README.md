@@ -1,9 +1,8 @@
-# research/ — flat notebook
+# research/ — Research notes
 
-Flat research notes by surface. Each file is a self-contained dossier,
-cited into from `docs/`, cited into from `FORTNITE_EAC_COMPLETE.md`, and
-cited from `pocs/` where relevant. The numbered `docs/` tree is the
-reading-order view of this evidence; `research/` is the bench notebook.
+Research notes by surface. Each file is a self-contained reference,
+cited from `docs/`, `FORTNITE_EAC_COMPLETE.md`, and `pocs/` where relevant.
+The numbered `docs/` tree is the reading-order view of this evidence.
 
 Files are grouped by subject below. Every file is byte-anchored against
 the Nov 20 2026 driver pin + Feb 2026 `b.dll` pin + Nov 20 2026 `a.dll`
@@ -31,14 +30,14 @@ pin unless the YAML front-matter says otherwise.
 | [`BAN_PIPELINE_WALKTHROUGH.md`](BAN_PIPELINE_WALKTHROUGH.md) | Vertical trace — one detection, kernel scan → agent report → service pipe → backend verdict → banner |
 | [`EAC_BAN_TRIGGERS_CATALOG.md`](EAC_BAN_TRIGGERS_CATALOG.md) | The signal catalog `BAN_PIPELINE_WALKTHROUGH` iterates against. Scoring model + signal weights per master §16.4/§16.5 |
 | [`EAC_SESSION_LIFECYCLE.md`](EAC_SESSION_LIFECYCLE.md) | Horizontal counterpart — one session, cold start → handshake → steady-state → teardown |
-| [`EAC_SERVER_PROTOCOL.md`](EAC_SERVER_PROTOCOL.md) | Wire-level dossier for the service ↔ backend protocol |
-| [`EAC_BYPASS_SURFACE_ANALYSIS.md`](EAC_BYPASS_SURFACE_ANALYSIS.md) | Statically-observable brittle points, fresh-reversal (2026-12-07 pass). Distinct from `docs/23_`/`docs/44_` historical surface |
+| [`EAC_SERVER_PROTOCOL.md`](EAC_SERVER_PROTOCOL.md) | Wire-level reference for the service ↔ backend protocol |
+| [`EAC_BYPASS_SURFACE_ANALYSIS.md`](EAC_BYPASS_SURFACE_ANALYSIS.md) | Statically-observable brittle points; distinct from `docs/23_`/`docs/44_` historical surface |
 
 ## EAC — binaries, crypto, emulation
 
 | File | What |
 |-|-|
-| [`EAC_SOURCE_BINARIES_MANIFEST.md`](EAC_SOURCE_BINARIES_MANIFEST.md) | The authoritative file manifest every other dossier derives VA + timestamp + size claims from |
+| [`EAC_SOURCE_BINARIES_MANIFEST.md`](EAC_SOURCE_BINARIES_MANIFEST.md) | The authoritative file manifest all other files derive VA + timestamp + size claims from |
 | [`EAC_BINARY_ARCHITECTURE.md`](EAC_BINARY_ARCHITECTURE.md) | PE forensics for every shipped image |
 | [`EAC_CRYPTO_PRIMITIVES.md`](EAC_CRYPTO_PRIMITIVES.md) | Primitive scan across all four binaries (SHA sites, AES, RSA, TPM, TLS, Zstd) |
 | [`EAC_EMULATION_SPEC.md`](EAC_EMULATION_SPEC.md) | Faithful emulator spec — what a stand-in service + launcher + agent must minimally answer for the stack to boot |
@@ -61,19 +60,17 @@ pin unless the YAML front-matter says otherwise.
 | [`EPIC_SRE_CATALOG.md`](EPIC_SRE_CATALOG.md) | Statuspage decode — 594 lines of self-contained Statuspage correlation; cross-cited from `EPIC_EXTERNAL_SURFACE.md` §C |
 | [`EPIC_AI_SURFACE.md`](EPIC_AI_SURFACE.md) | Epic's internal AI platform — Claude Code deployment, Portkey LLM gateway, art-ops tier, canary / live / staging split |
 | [`EPIC_FAB_CREDENTIAL_SURFACE.md`](EPIC_FAB_CREDENTIAL_SURFACE.md) | §A FAB plane (DNS state, live-12 auth, WebSocket + CORS); §B Accredible credential vendor (Spotlight, Credential Viewer, favicon pivot) |
-| [`DRMP_DOSSIER.md`](DRMP_DOSSIER.md) | Small self-contained probe dossier for one unclassified Epic subdomain (status: `UNKNOWN`, every claim cited) |
+| [`DRMP_DOSSIER.md`](DRMP_DOSSIER.md) | Small self-contained probe reference for one unclassified Epic subdomain (status: `UNKNOWN`, every claim cited) |
 
 ---
 
 ## Relation to `docs/`
 
-`docs/` is the reading-order split of the master dossier
-(`FORTNITE_EAC_COMPLETE.md`). `research/` is where each surface was
-first written up before being folded into the numbered set. A doc in
-`docs/` that cites a file here is citing the primary source; a research
-file that overlaps a `docs/` file is the extended version, usually with
-more raw traces and less narration.
+`docs/` is the reading-order split of the master reference
+(`FORTNITE_EAC_COMPLETE.md`). A doc in `docs/` that cites a file here is
+citing the primary source; a research file that overlaps a `docs/` file
+is the extended version, usually with more raw traces and less narration.
 
 If a claim conflicts between a `docs/` file and a `research/` file, the
 shipped-binary bytes are ground truth; cite the one that includes the
-VA, not the one that doesn't.
+VA, not one without it.

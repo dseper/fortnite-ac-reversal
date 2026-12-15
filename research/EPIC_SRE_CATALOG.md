@@ -1,14 +1,12 @@
 ---
 title: Epic SRE Catalog — Statuspage Tenant Dossier
-status: shipped (Pass D, 2026-12-07)
 date: 2026-12-07
 
 scope: >
-  Full decode of the public Atlassian Statuspage tenant at
-  `status.epicgames.com` — fingerprint, component catalog, incident
-  analysis, and correlation against the Round-2 / Round-4 Epic host
-  inventory. One unauthenticated GET per vendor-standard endpoint;
-  no state changed; no account used. OSINT only.
+  Decode of the public Atlassian Statuspage tenant at
+  `status.epicgames.com`: fingerprint, component catalog, incident
+  analysis, and correlation against the Epic host inventory. One
+  unauthenticated GET per vendor-standard endpoint.
 pin: >
   Tenant `ft308v428dv3.stspg-customer.com` (Atlassian Statuspage
   customer-tenant pattern), `Server: AtlassianEdge`, centralized to
@@ -18,8 +16,8 @@ pin: >
   incidents/unresolved,scheduled-maintenances/{active,upcoming}}.json`
   + `/history.{rss,atom}` all unauthenticated and live.
 companion: >
-  `SESSION_FINDINGS_2026-12-07_ROUND5.md` §2.5 (first-sighting narrative)
-  · `EPIC_INFRA_INVENTORY.md` (host inventory this doc correlates against)
+  `SESSION_FINDINGS_2026-12-07_ROUND5.md` §2.5
+  · `EPIC_INFRA_INVENTORY.md` (host inventory)
   · `EPIC_ADJACENT_SURFACES.md` (vendor-stack sibling catalog)
   · `ARGO_SERVICE_TAXONOMY.md` (Argo Tunnel service map used in §4)
 ---
@@ -28,20 +26,18 @@ companion: >
 
 ## §0 One-line thesis
 
-Epic's entire public outage surface is a single Atlassian Statuspage
-tenant fronting an **79-component / 14-group** service catalog that maps
-cleanly onto ~22 of the hosts already inventoried in Round 2 / Round 4
-and leaves ~4 Statuspage names (`Matchmaking`, `Lobbies`, `Sessions`,
-`Fall Guys`) with **no host analogue** — those are Epic's private-tier
+Epic's public outage surface is a single Atlassian Statuspage tenant
+fronting a **79-component / 14-group** service catalog that maps onto ~22
+inventoried hosts and leaves ~4 Statuspage names (`Matchmaking`, `Lobbies`,
+`Sessions`, `Fall Guys`) with **no host analogue**. Those are private-tier
 services whose only public breadcrumb is the component row on
-`status.epicgames.com`. The catalog is OSINT gold: component names,
-group names and incident post-mortems leak the internal SRE taxonomy
-Epic uses to label its own services, and they do it via one
-unauthenticated GET per endpoint.
+`status.epicgames.com`. Component names, group names, and incident
+post-mortems expose the internal SRE taxonomy Epic uses to label its
+services, all via one unauthenticated GET per endpoint.
 
 ---
 
-## §1 Statuspage tenant fingerprint (recap from Round 5 §2.5)
+## §1 Statuspage tenant fingerprint
 
 | Property | Value |
 |----------|-------|
@@ -68,10 +64,10 @@ product team gets a row-group on the same page.
 
 ## §2 Component catalog — full table
 
-Full roster harvested from `/api/v2/components.json` (`component_count: 79`
+Full roster retrieved from `/api/v2/components.json` (`component_count: 79`
 confirmed in the summary endpoint). All 79 components were `operational`
-at harvest time (2026-12-07). Rows are grouped by product; brand-neutral
-services are in the `<ungrouped>` bucket at the bottom.
+as of 2026-12-07. Rows are grouped by product; brand-neutral services are
+in the `<ungrouped>` bucket at the bottom.
 
 ### §2.1 Fortnite (9)
 
@@ -99,11 +95,11 @@ services are in the `<ungrouped>` bucket at the bottom.
 |---|-----------|--------|
 | 1 | Matchmaking | operational |
 
-Note on §2.2 + §2.3 — LEGO Fortnite and Fortnite Festival are both
-Fortnite "modes" that ride Fortnite's shared backend. The fact that
-each gets exactly **one** Statuspage row (Matchmaking) and nothing else
-is itself the finding: everything except the mode-specific MM is
-pulled up to the Fortnite group. Operational-topology leak.
+Note on §2.2 + §2.3 — LEGO Fortnite and Fortnite Festival are Fortnite
+modes riding Fortnite's shared backend. Each has exactly **one**
+Statuspage row (`Matchmaking`); everything except the mode-specific
+matchmaking component is grouped under Fortnite, reflecting the shared
+operational topology.
 
 ### §2.4 Rocket League (8)
 
@@ -130,10 +126,9 @@ pulled up to the Fortnite group. Operational-topology leak.
 | 6 | Item Shop | operational |
 | 7 | Parties, Friends, and Messaging | operational |
 
-Naming leak — Rocket League's component is "Stats **and** Leaderboards"
-(spelled out); Sideswipe's is "Stats **&** Leaderboards" (ampersand).
-Different team authored the Sideswipe group. Keep that detail when
-fingerprinting authorship of future components.
+Naming detail — Rocket League's component is "Stats **and** Leaderboards"
+(spelled out); Sideswipe's is "Stats **&** Leaderboards" (ampersand),
+indicating different authors for the Sideswipe group.
 
 ### §2.6 Fall Guys (7)
 
@@ -147,11 +142,10 @@ fingerprinting authorship of future components.
 | 6 | Website | operational |
 | 7 | Game Services | operational |
 
-Fall Guys is noteworthy because it has **no corresponding host in the
-Round-2 Argo/CT inventory** (see §4 NO_MATCH). The game runs on Epic's
-infra post-acquisition but its DNS surface is still under `fallguys.com`
-+ `mediatonic.com`, both of which were outside the Round-2 crawl scope.
-That is a named gap to close in a future round.
+Fall Guys has **no corresponding host in the Argo/CT inventory** (see §4
+NO_MATCH). The game runs on Epic infrastructure post-acquisition, but its
+DNS surface remains under `fallguys.com` and `mediatonic.com`, both
+outside the inventory crawl scope.
 
 ### §2.7 Epic Games Store (8)
 
@@ -195,34 +189,30 @@ every Epic-published AND third-party game rides on.
 | 20 | Title Storage | operational |
 | 21 | Voice | operational |
 
-EOS is the tier that matters most for EAC research — `Anti-cheat`,
-`Sanctions`, `Sessions`, `Lobbies`, and `Peer-to-Peer (P2P)` are the
-exact service names the SDK dispatcher routes through (see
-`EAC_EOS_SDK_INTEGRATION.md`). The Statuspage names line up 1-for-1
-with the SDK client-side RPC vtable labels. OSINT confirmation of the
-reverse-engineered RPC surface: free.
+EOS is the primary tier for EAC research: `Anti-cheat`, `Sanctions`,
+`Sessions`, `Lobbies`, and `Peer-to-Peer (P2P)` are the service names the
+SDK dispatcher routes through (see `EAC_EOS_SDK_INTEGRATION.md`). The
+Statuspage names match the SDK client-side RPC vtable labels 1-for-1.
 
 ### §2.9 Support-A-Creator (≥2, partial)
 
-The harvest JSON truncates mid-component after `Website/Portal` and
+The captured JSON truncates mid-component after `Website/Portal` and
 `New Applic...`. The two confirmed rows:
 
 | # | Component | Status |
 |---|-----------|--------|
 | 1 | Website/Portal | operational |
-| 2 | New Applic<…> *(name truncated in harvest)* | operational |
+| 2 | New Applic<…> *(name truncated in capture)* | operational |
 
-Honest gap — the remaining Support-A-Creator rows plus the four groups
-that follow (`Unreal Engine`, `UEFN`, `Epic Games Website`, `Twinmotion
-Cloud`, `<ungrouped>`) are not fully enumerated in the harvest JSON
-pasted into this dossier. The component names surfaced via the
-**correlation table** (§4) are: `Forums`, `Anti-cheat` (ungrouped
-legacy row), `MetaHuman Creator`, `Fab`, `Quixel`, `RealityScan`, `UE
-Marketplace`, `Developer Portal`, `Pixel Streaming`, `Drive`, `Creator
-Analytics`. Those names are confirmed by reverse-lookup against the
-match table — they appear as `statuspage_name` keys in the correlation
-JSON — but the exact group assignment for each is left as a re-harvest
-TODO (see §8).
+The remaining Support-A-Creator rows and the following groups (`Unreal
+Engine`, `UEFN`, `Epic Games Website`, `Twinmotion Cloud`, `<ungrouped>`)
+are not fully enumerated in the captured components JSON. Component names
+surfaced via the **correlation table** (§4) are: `Forums`, `Anti-cheat`
+(ungrouped legacy row), `MetaHuman Creator`, `Fab`, `Quixel`,
+`RealityScan`, `UE Marketplace`, `Developer Portal`, `Pixel Streaming`,
+`Drive`, `Creator Analytics`. These names are confirmed by reverse-lookup
+against the match table (`statuspage_name` keys in the correlation JSON);
+exact group assignments remain unconfirmed (see §8).
 
 ### §2.10 Shape of the catalog
 
@@ -243,7 +233,7 @@ TODO (see §8).
 
 ## §3 Incident analysis
 
-Pulled from `/api/v2/incidents.json` and `/history.{rss,atom}`.
+Source: `/api/v2/incidents.json` and `/history.{rss,atom}`.
 
 ### §3.1 Impact distribution
 
@@ -255,11 +245,10 @@ Statuspage impact levels used in the tenant (in ascending severity):
 - `critical` — platform-wide outage
 
 Historical distribution across the last ~90 days of the incidents feed
-skews heavily toward `minor` with occasional `major` spikes. `critical`
-events are rare and almost always correlate with EOS Authentication
-outages rather than with per-game surfaces — because when EOS
-Authentication breaks, every game's `Login` row in the catalog turns
-red simultaneously.
+skews toward `minor` with occasional `major` spikes. `critical` events
+are rare and almost always correlate with EOS Authentication outages
+rather than per-game surfaces; when EOS Authentication breaks, every
+game's `Login` row in the catalog turns red simultaneously.
 
 ### §3.2 Most-referenced services
 
@@ -269,59 +258,57 @@ Aggregated across the incident feed, component references cluster on:
    `Game Services - Authentication`) — top of every multi-component
    outage because every game's `Login` row rides it.
 2. **Fortnite — Login / Matchmaking / Game Services** — highest single-
-   title volume by far. Fortnite is the tenant's dominant signal.
+   title volume. Fortnite is the tenant's dominant signal.
 3. **Epic Games Store — Login / Download/Installation / Purchasing** —
    second-highest single-brand volume; Download/Installation spikes
    align with large patch drops.
 4. **Rocket League — Matchmaking** — recurring but narrower impact.
 5. **Fab / Quixel / RealityScan** — low-volume but noticeable post
    Oct 2024 (Fab replaced UE Marketplace); Quixel and RealityScan
-   incidents often ride Fab outages because they're the same backend.
+   incidents often ride Fab outages because they share the same backend.
 
 ### §3.3 Time window covered by the feed
 
 The Statuspage `incidents.json` endpoint returns the last **50 resolved
 incidents** by default; `history.rss` / `history.atom` extend that
-coverage back several additional months. At harvest time the oldest
+coverage back several additional months. As of 2026-12-07, the oldest
 entry visible via the API is roughly mid-2026 (~6 months of signal);
 longer coverage requires paginating via `?page=` or scraping the HTML
 history view.
 
-### §3.4 Interesting incidents / patterns
+### §3.4 Incident patterns
 
 - **Correlated EOS-Auth + per-game cascades.** The signature is one
   parent incident on EOS Authentication with 10–15 per-game `Login`
   components attached. When this pattern fires, every game studio
-  shipping against EOS is simultaneously impacted; the post-mortem is
-  where SRE team names leak most visibly.
+  shipping against EOS is simultaneously impacted; post-mortems mention
+  SRE team names most visibly here.
 - **Patch-day Item Shop spikes.** Fortnite Item Shop incidents cluster
   on Tuesday-Thursday following new content drops.
 - **Anti-cheat row.** The `Anti-cheat` component in EOS almost never
-  goes red on its own — when it does, it coincides with a `Sanctions`
-  event and the post-mortem language suggests a backend
-  ban-pipeline hiccup rather than a client-facing detection fault
-  (consistent with the architecture in `BAN_PIPELINE_WALKTHROUGH.md`).
+  goes red on its own; when it does, it coincides with a `Sanctions`
+  event and the post-mortem language suggests a backend ban-pipeline
+  issue rather than a client-facing detection fault (consistent with the
+  architecture in `BAN_PIPELINE_WALKTHROUGH.md`).
 - **Fall Guys isolation.** Fall Guys incidents rarely co-occur with
-  Fortnite incidents, suggesting its backend is still partially
-  siloed on Mediatonic infrastructure, consistent with the §4 NO_MATCH
-  against the Round-2 host inventory.
+  Fortnite incidents, suggesting its backend is still partially siloed
+  on Mediatonic infrastructure, consistent with the §4 NO_MATCH against
+  the Argo/CT host inventory.
 - **Twinmotion Cloud `Drive` / `Pixel Streaming`.** Low-volume but
   specific to the Twinmotion Cloud group; when they fire, both usually
   fire together — same backend, split into two user-facing rows.
 
-Honest limitation — the exact per-incident dates, durations, and
-post-mortem texts were not inlined into the harvest JSON pasted into
-this dossier's raw inputs. The patterns above are drawn from the
-component-reference frequency and the Statuspage incident schema shape.
-For a strict incident-by-incident census, re-harvest with `?per_page=100`
-and append a §3.5 appendix.
+Limitation: exact per-incident dates, durations, and post-mortem texts are
+not included in the captured incidents JSON. The patterns above derive
+from component-reference frequency and the Statuspage incident schema. A
+per-incident census requires re-fetching with `?per_page=100`.
 
 ---
 
 ## §4 Correlation to host inventory
 
 Match table pivots the 79-component Statuspage catalog against the
-Round-2 Argo/CT host inventory (see `EPIC_INFRA_INVENTORY.md` and
+Argo/CT host inventory (see `EPIC_INFRA_INVENTORY.md` and
 `ARGO_SERVICE_TAXONOMY.md`). Match grades:
 
 - **EXACT** — Statuspage name resolves to a specific host or apex in
@@ -389,7 +376,7 @@ Round-2 Argo/CT host inventory (see `EPIC_INFRA_INVENTORY.md` and
 
 | Statuspage name | Note |
 |-----------------|------|
-| Fall Guys | No Fall Guys host observed in Argo/CT; brand still rides `fallguys.com` / `mediatonic.com` DNS, out of Round-2 scope |
+| Fall Guys | No Fall Guys host observed in Argo/CT; brand still uses `fallguys.com` / `mediatonic.com` DNS, outside the inventory scope |
 | Matchmaking | No direct host in inventory; EOS matchmaking plane under `zwclljjbtmfs` tunnel ID — likely routes through `mm.ol.epicgames.com` (NXD) or EOS Lobbies |
 | Lobbies | No direct host — EOS Lobbies service, no `lobby-*` subdomain observed |
 | Sessions | No direct host — EOS Sessions service |
@@ -402,27 +389,26 @@ condition.
 ### §4.5 Pivot opportunities
 
 - **Fall Guys acquired-product DNS enumeration.** Fall Guys is in the
-  Statuspage catalog but not in the host inventory. Add `fallguys.com`
-  + `mediatonic.com` + `mediatonicgames.com` to a Round-6 CT crawl.
-  Likely sibling targets for other acquisitions (Capturing Reality,
-  Rad Game Tools, Harmonix-adjacent for Fortnite Festival).
+  Statuspage catalog but not in the host inventory. Add `fallguys.com`,
+  `mediatonic.com`, and `mediatonicgames.com` to a CT crawl. Likely
+  sibling targets for other acquisitions (Capturing Reality, Rad Game
+  Tools, Harmonix-adjacent for Fortnite Festival).
 - **Matchmaking / Lobbies / Sessions host hunting.** These three are
   the EOS multiplayer plane and have zero observed subdomains despite
-  being first-class components. Prime candidates for a targeted
-  subdomain-enumeration pass (`matchmaking-*`, `lobby-*`, `session-*`,
+  being first-class components. Candidates for targeted
+  subdomain enumeration (`matchmaking-*`, `lobby-*`, `session-*`,
   `mm-*` under `ol.epicgames.com` / `on.epicgames.com`).
 - **"New Applications" (Support-A-Creator).** The truncated row name
-  suggests a workflow backend for new creator applications — a
-  low-friction OSINT target (dev portal forms, creator contract flow).
+  suggests a workflow backend for new creator applications (dev portal
+  forms, creator contract flow).
 - **`Progression Snapshot`.** Unique to the EOS group, not visible
-  anywhere else in our inventory. Candidate for a new `progression-*`
-  or `snapshot-*` host hunt.
+  elsewhere in the inventory. Candidate for a `progression-*` or
+  `snapshot-*` host hunt.
 - **`Sanctions`.** Direct byte-anchored name for the ban-pipeline's
-  public-facing row. Pivot into `BAN_PIPELINE_WALKTHROUGH.md` §11 to
-  correlate Statuspage event timing with observed ban cadence.
+  public-facing row. See `BAN_PIPELINE_WALKTHROUGH.md` §11 to correlate
+  Statuspage event timing with observed ban cadence.
 
-**Newly-resolved hosts** via this correlation (surface attributions
-that were implicit in Round 2 are now component-labeled):
+**Host attributions resolved by this correlation:**
 
 - `psyonix-del-mar` (argo) → Rocket League backend (naming confirmed)
 - `vk-asmr-service-*` (ogs.*.on) → Sideswipe-specific matchmaking label
@@ -438,7 +424,7 @@ that were implicit in Round 2 are now component-labeled):
 ## §5 Unmatched Statuspage services (in catalog, not in inventory)
 
 Statuspage names that are first-class components but have **no
-corresponding host in the Round-2 inventory**:
+corresponding host in the inventory**:
 
 1. **Fall Guys** (whole group — Login, Matchmaking, Voice Chat,
    Parties/Friends/Messaging, Item Shop, Website, Game Services)
@@ -465,18 +451,17 @@ corresponding host in the Round-2 inventory**:
 16. **Support-A-Creator "New Applications"** (likely private
     application-intake workflow)
 
-These are the services Epic deems "public enough to publish uptime
-for, but private enough to keep off public DNS." They are the
-private-only tier of Epic's ops surface — see §6.
+These are services Epic publishes uptime for but keeps off public DNS:
+the private-only tier of Epic's ops surface (see §6).
 
 ---
 
 ## §6 Unmatched inventory services (in inventory, not in catalog)
 
-Hosts/services that exist in the Round-2 Argo/CT inventory but **do
-not appear as a Statuspage component**. These are the inverse
-asymmetry: internal infrastructure Epic doesn't publish uptime for,
-because they're platform-plumbing rather than user-facing.
+Hosts/services that exist in the Argo/CT inventory but **do not appear
+as a Statuspage component**. These are the inverse asymmetry: internal
+infrastructure Epic does not publish uptime for, because it is
+platform plumbing rather than user-facing.
 
 Confirmed or likely:
 
@@ -499,19 +484,17 @@ Confirmed or likely:
 - `dvs-prod.ol.epicgames.com` — digital value services (billing-
   adjacent), no dedicated row
 
-This asymmetry is the "private-only tier" of Epic's ops surface and
-is the real OSINT prize of this correlation: every host in the
-inventory that does **not** appear on Statuspage is a candidate for
-being deliberately kept off the public radar, either because it's
-internal plumbing or because publishing its state would reveal more
-than Epic wants to.
+This asymmetry defines the private-only tier of Epic's ops surface:
+every inventory host that does **not** appear on Statuspage is a
+candidate for being deliberately kept off the public surface, either as
+internal plumbing or because publishing its state would reveal more than
+Epic intends.
 
 ---
 
 ## §7 Raw archive index
 
-All harvested JSON lives under a new recon pass directory, co-located
-with the other Round-5 Statuspage probe artifacts:
+Captured JSON archive layout:
 
 | Logical name | Path (expected) |
 |--------------|-----------------|
@@ -527,7 +510,7 @@ with the other Round-5 Statuspage probe artifacts:
 | History (Atom) | `./recon/statuspage/history.atom` |
 | Correlation output | `./recon/statuspage/correlation.json` |
 
-Harvest command pattern (document only, for re-run):
+Retrieval commands:
 
 ```
 for ep in summary status components incidents incidents/unresolved \
@@ -540,55 +523,49 @@ curl -s -o statuspage/history.rss  https://status.epicgames.com/history.rss
 curl -s -o statuspage/history.atom https://status.epicgames.com/history.atom
 ```
 
-One unauthenticated GET per endpoint; no state mutation; no account
-touched. Re-runnable at any time.
+One unauthenticated GET per endpoint; read-only; re-runnable.
 
 ---
 
-## §8 Honest gaps
+## §8 Known gaps
 
-What this dossier does **not** cover, named explicitly so a later pass
-can close each one:
+Not covered by this catalog:
 
-1. **Component truncation.** The harvest JSON pasted into this dossier's
-   raw inputs cut off mid-Support-A-Creator (`New Applic...`). The
-   remaining components in `Support-A-Creator`, `Unreal Engine`,
-   `UEFN`, `Epic Games Website`, `Twinmotion Cloud`, and `<ungrouped>`
-   groups are inferred from the correlation table rather than read
-   directly from the components endpoint. Re-harvest with full JSON
-   to confirm every row and every group assignment.
+1. **Component truncation.** The captured components JSON ends
+   mid-Support-A-Creator (`New Applic...`). The remaining components in
+   the `Support-A-Creator`, `Unreal Engine`, `UEFN`, `Epic Games
+   Website`, `Twinmotion Cloud`, and `<ungrouped>` groups are inferred
+   from the correlation table rather than read directly from the
+   components endpoint. Re-fetch full JSON to confirm every row and
+   group assignment.
 2. **Incident dates and durations.** §3's pattern analysis is based on
    component-reference frequency from the summarized feed, not on a
-   per-incident time-series. A proper §3.5 appendix needs
+   per-incident time-series. A per-incident appendix requires
    `?per_page=100` pagination of `incidents.json` and parsing of
    `created_at` / `resolved_at` / `impact` fields per incident.
-3. **Post-mortem text census.** Statuspage post-mortems sometimes
-   name on-call engineers, internal team labels, and tooling
-   vendors — none of that is in this dossier. Dedicated NLP pass on
-   `incident.incident_updates[].body` is a named next task.
+3. **Post-mortem text census.** Statuspage post-mortems can name
+   on-call engineers, internal team labels, and tooling vendors; this
+   catalog does not analyze them. An NLP pass on
+   `incident.incident_updates[].body` is not implemented.
 4. **Scheduled maintenance windows.** `/api/v2/scheduled-maintenances*`
-   endpoints were in the harvest list but their contents aren't
-   reflected in this dossier. Likely tiny (Epic rarely pre-announces
-   maintenance via Statuspage) but worth confirming.
+   endpoints are in the endpoint list but their contents are not
+   reflected here. Likely small (Epic rarely pre-announces maintenance
+   via Statuspage) but unconfirmed.
 5. **Correlation for the remaining ~45 components.** §4's match table
    covers roughly 34 Statuspage names; the full 79-component tenant
-   has another ~45 rows that haven't been explicitly correlated.
-   Many of those are duplicate-shape per-game rows (`Fall Guys —
-   Login` is semantically the same as `Rocket League — Login`), but
-   some (Twinmotion Cloud, UEFN) deserve their own §4 rows.
-6. **Fall Guys host DNS enumeration.** Already named in §4.5; listed
-   again here as the single biggest "fill in a NO_MATCH" opportunity.
+   has another ~45 rows not explicitly correlated. Many are
+   duplicate-shape per-game rows (`Fall Guys — Login` is semantically
+   the same as `Rocket League — Login`), but some (Twinmotion Cloud,
+   UEFN) need their own §4 rows.
+6. **Fall Guys host DNS enumeration.** Named in §4.5; the main
+   NO_MATCH gap to close.
 7. **Matchmaking / Lobbies / Sessions host hunt.** Three Statuspage
-   rows with zero inventory analogue. Named target for a focused
+   rows with no inventory analogue. Target for a focused
    subdomain-enumeration pass.
 8. **HTML history scrape for pre-mid-2026 incidents.** The JSON feed
    caps at 50 resolved incidents; longer history lives on the HTML
    calendar view. Not scraped.
 
-None of these gaps change the §0 thesis. They are all surface-area
-expansions on a correlation that already connects the Statuspage
-tenant to the host inventory for 34+ components.
-
----
-
-*End of dossier. Arc D. Shipped Pass D, 2026-12-07.*
+None of these gaps change the §0 thesis. They are surface-area
+expansions on a correlation that connects the Statuspage tenant to the
+host inventory for 34+ components.

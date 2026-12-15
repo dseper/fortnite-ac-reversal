@@ -36,18 +36,14 @@
  *   PATH 2 : Inline hook of EAC agent's integrity-violation dispatcher
  *            -- short-circuits before the game callback fires.
  *   PATH 3 : User-mode patch of EOS_AntiCheatClient_PollStatus inside
- *            Fortnite. **Previously documented as "via kernel-queued
- *            APC" — that description is inaccurate for what this file
- *            implements.** The PoC skips the full `KeInitializeApc` +
- *            `KeInsertQueueApc` plumbing (which would be the correct,
- *            thread-targeted way to do a user-mode patch) and instead
- *            does `KeStackAttachProcess` → `ProbeAndWrite` → detach
- *            from the kernel thread running the process-create notify.
- *            That is **structurally different** — the stack-attach
- *            approach is simpler but riskier (no thread-local
- *            serialisation; relies on Fortnite not being mid-syscall
- *            on the same page). Treat this as a shortcut the author
- *            would like to replace with the real APC approach.
+ *            Fortnite via `KeStackAttachProcess` -> ProbeAndWrite ->
+ *            detach from the kernel thread running the process-create
+ *            notify. This is not a kernel-queued APC: it skips the
+ *            `KeInitializeApc` + `KeInsertQueueApc` plumbing (the
+ *            thread-targeted way to do a user-mode patch). The
+ *            stack-attach path is simpler but riskier: no thread-local
+ *            serialisation, and it relies on Fortnite not being
+ *            mid-syscall on the same page.
  *   PATH 4 : NtSetValueKey filter on EAC's ErrRpt_* / QuoteKeyStatus.
  *   PATH 5 (unimplemented): TPM quote request suppression (effect 5
  *            above). Stub only — the plan is a `tbs.dll!Tbsip_Submit_Command`
@@ -56,25 +52,23 @@
  *
  * Idempotent; LIFO uninstall; owns ctx->active bit 6 (0x40).
  *
- * Process-object lifetime — review round 5 note (reviewer finding 59):
+ * Process-object lifetime (known limitation):
  * `g_rf.fortnite_eproc_ptr` is a cached pointer into the Fortnite
  * `EPROCESS` without an explicit reference taken. The process-create
  * notify that populated it holds its own transient reference for the
  * duration of the notify callback; once the notify returns, the pointer
  * can become stale under PsTerminateSystemThread + process teardown
- * races. The correct fix is `ObReferenceObject` at store time and
- * `ObDereferenceObject` at teardown. **This is a kernel-memory-safety
- * TODO; do not treat the current code as production-safe.**
+ * races. The fix is `ObReferenceObject` at store time and
+ * `ObDereferenceObject` at teardown. Kernel-memory safety is not
+ * implemented yet.
  *
- * In-process shim — review round 5 note (reviewer finding 60):
+ * In-process shim (known limitation):
  * The user-mode patch of `EOS_AntiCheatClient_PollStatus` is written
  * into Fortnite's address space. The uninstall path does **not**
  * restore the overwritten prologue — the patch stays in the process
- * until the process exits. Full reversibility requires either (a)
- * saving the original 14-byte prologue at install and re-attaching to
- * ProbeAndWrite the original back on uninstall, or (b) accepting that
- * the shim is a one-way change until Fortnite exits. (a) is the
- * correct behaviour; this file implements neither.
+ * until the process exits. Full reversibility requires saving the
+ * original prologue at install and writing it back on uninstall; this
+ * file does not do that.
  */
 
 #include "blinder.h"

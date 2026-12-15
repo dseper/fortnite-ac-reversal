@@ -13,10 +13,10 @@ Fortnite's UE5 shipping binary is not merely "a process EAC scans" — the
 engine is built against the EOS Anti-Cheat interfaces, and anti-tamper
 behavior is woven into startup, pak/asset trust, and session management.
 This document covers the **integration surface**: where UE5 meets EAC.
-Honest tiering matters here: the corpus pins the *EAC-side* and
-*EOS-SDK-side* bytes, but `FortniteClient-Win64-Shipping.exe` itself is
-not in the pinned sample set — engine-internal call sites are therefore
-**[inf]/[ext]** from the public EOS integration contract, and are marked.
+The corpus pins the *EAC-side* and *EOS-SDK-side* bytes, but
+`FortniteClient-Win64-Shipping.exe` itself is not in the pinned sample
+set; engine-internal call sites are therefore **[inf]/[ext]** from the
+public EOS integration contract, and are marked.
 
 ## Internals
 
@@ -67,20 +67,20 @@ not in the pinned sample set — engine-internal call sites are therefore
 - **Anti-cheat bootstrap ordering**: AC session start precedes online
   session join; joining without a live AC session fails server-side
   (EOS_AntiCheatServer expects registered clients). This ordering is the
-  core of "can't just not load it".
+  core reason the AC module cannot simply be omitted.
 
 ### What the corpus does NOT pin
 
 `FortniteClient-Win64-Shipping.exe` internals: no per-function disasm of
 the game binary exists in the corpus; every engine-side claim above is
 anchored to the SDK bytes that *must* be called, not to the engine's call
-sites. **[gap — stated per `_AUDIT_REPORT.md` discipline]**
+sites. **[gap]** (`_AUDIT_REPORT.md`)
 
-## Expansion (deep pass 2026-12-05) — protection-tier byte evidence
+## Protection-tier byte evidence
 
 The game-side bytes are not statically dissected, but the AC-side
 protection posture that interacts with UE5 is byte-anchored in two
-companion deep docs:
+companion docs:
 
 - **VMProtect coverage** of the three protected binaries that UE5
   interacts with (driver, b.dll, a.dll) — 18,844 VMENTER sites,
@@ -91,8 +91,8 @@ companion deep docs:
   [`./47_eossdk_full_export_walk.md`](./47_eossdk_full_export_walk.md).
 
 The UE5-side gap remains: closing it would require per-function
-disasm of `FortniteClient-Win64-Shipping.exe`, which is NOT in the
-pinned binary set and is explicitly out of scope.
+disasm of `FortniteClient-Win64-Shipping.exe`, which is not in the
+pinned binary set.
 
 ## Detection Vectors
 
@@ -141,11 +141,11 @@ Conceptual only:
 
 **Separate from EAC.** The Fortnite shipping exe has anti-cheat logic that runs **independent** of EAC's DLL. Mostly wiring into UE5's anti-cheat module feature system, plus server-authoritative game logic, plus Fortnite-specific additions (replay, UEFN sandbox, FNCS tournament controls, cross-play trust, mobile).
 
-Reversing this layer is worth it because:
+This layer matters because:
 - Many Fortnite bans are delivered via Fortnite's own server checks, not EAC's scans.
-- Understanding the client-server trust boundary tells you which cheats are visible vs invisible to EAC specifically.
-- The [13 EAC emulation PoC](13-eac-emulation.md) needs to interact with this layer correctly.
-- Private-server implementers need to replicate this layer, not just defeat EAC.
+- The client-server trust boundary determines which cheats are visible vs invisible to EAC specifically.
+- The [13 EAC emulation PoC](13-eac-emulation.md) must interact with this layer correctly.
+- Private-server implementations must replicate this layer, not just defeat EAC.
 
 ---
 
@@ -165,15 +165,15 @@ SendNetworkMessage(FUniqueNetIdRef, const uint8*, int32)
 ReceiveNetworkMessage(FUniqueNetIdRef, const uint8*, int32)
 ```
 
-on this interface. Which means **EAC's reports tunnel through Fortnite's own game netcode to reach Epic**. You can't block EAC telemetry at the network layer without also breaking matchmaking.
+on this interface. **EAC's reports tunnel through Fortnite's own game netcode to reach Epic**; blocking EAC telemetry at the network layer also breaks matchmaking.
 
-Clever design: EAC's reports reach Epic's infrastructure through a channel that already has to work for the game to function.
+EAC's reports reach Epic's infrastructure through a channel the game already requires.
 
 ---
 
 ## Part 2 — Export-ordinal map (EAC_x64 ↔ Shipping)
 
-The game calls `EasyAntiCheat_x64.dll` **by ordinal, not by name**. Ordinals rotate per EAC build. [unverified against current corpus — carried over from prior community notes; current EOS-flavoured build routes most client↔AC traffic through `EasyAntiCheat_EOS.dll` / the `a.dll` payload (see doc 04 and doc 08). This ordinal map predates the EAC→EAC-EOS transition and is retained for historical reference.]
+The game calls `EasyAntiCheat_x64.dll` **by ordinal, not by name**. Ordinals rotate per EAC build. [unverified against current corpus — the current EOS build routes most client↔AC traffic through `EasyAntiCheat_EOS.dll` / the `a.dll` payload (see doc 04 and doc 08); this ordinal map predates the EAC→EAC-EOS transition and is retained for historical reference.]
 
 Rough shape (names match the EOS SDK public headers; ordinals are per-build):
 
@@ -195,10 +195,10 @@ Plus a bunch more for session events, message signing, trust-state queries.
 
 ### Recovering the map
 
-1. Dump `EAC_x64.dll` exports in CFF Explorer. Exports are by ordinal only; you get numbers.
+1. Dump `EAC_x64.dll` exports in CFF Explorer; exports are by ordinal only.
 2. Walk the game's IAT for its `EAC_x64.dll` imports.
 3. The correspondence is **positional** — the game's Nth import is EAC's Nth export.
-4. Name candidates come from UE5's public anti-cheat module source (in the engine) + the EOS SDK sample for anti-cheat integration (public).
+4. Name candidates come from UE5's public anti-cheat module source (in the engine) and the public EOS SDK anti-cheat integration sample.
 
 ---
 
@@ -236,9 +236,9 @@ The server:
 - **Launch-pad spam**: player receives more launch-pad boosts than the server-authoritative count.
 - **Zip-line abuse**: player gains velocity while not on a zip-line.
 
-### Why this can't be client-cheated
+### Why this cannot be client-cheated
 
-These are server-side. The cheat client can lie to itself about position, but every network tick the server corrects. Observable "teleport cheats" visible to other players are actually desync artifacts of the server's rejection of the cheater's claimed position.
+These are server-side. The cheat client can lie to itself about position, but every network tick the server corrects. Observable "teleport cheats" visible to other players are desync artifacts of the server's rejection of the cheater's claimed position.
 
 Reverse via `ACharacter` / `APlayerCharacter` replication + the net-correction logic (`ServerMove` RPCs).
 
@@ -259,7 +259,7 @@ Each weapon has:
 - `BaseSpread` (accuracy cone at rest).
 - `SpreadModifier` based on movement / recoil / aim state.
 
-Server computes **authoritative** spread. Client-side rendered shots may differ from where projectiles actually go. "No-spread cheats" that reduce the client's display of spread don't change the server's bullet trajectory.
+Server computes **authoritative** spread. Client-side rendered shots may differ from where projectiles go. "No-spread cheats" that reduce the client's display of spread do not change the server's bullet trajectory.
 
 ### Headshot vs body hit determination
 
@@ -270,12 +270,12 @@ Server computes **authoritative** spread. Client-side rendered shots may differ 
 ### Fortnite-specific weapon mechanics
 
 - **Weapon rarity caps** — damage bonuses by rarity are server-enforced.
-- **Mythic weapon limits** — can't duplicate mythics via inventory manipulation.
+- **Mythic weapon limits** — cannot duplicate mythics via inventory manipulation.
 - **Reload-timing** — server-enforced reload duration.
 
 ### Shot spoofing
 
-Client-side cheats that "replay" perfect shot moments don't work because:
+Client-side cheats that "replay" perfect shot moments do not work because:
 - Each shot is a UFUNCTION RPC to the server.
 - Server rate-limits + sequence-numbers these.
 - Replay attempts produce duplicate or out-of-order RPCs → rejected.
@@ -317,7 +317,7 @@ Fortnite's edit system has strict timing. Cheats that pre-emptively edit before 
 ### Item use
 
 - Every item use is a server-authoritative action.
-- Client can't manifest items that aren't in the server's inventory.
+- Client cannot manifest items that are not in the server's inventory.
 - Picking up an item that's already been picked up by another player → client sees pickup, server rejects, item disappears for the cheater.
 
 ### Dupe prevention
@@ -353,45 +353,45 @@ Fortnite's enforcement tiers, from lightest to heaviest:
 |-|-|-|
 | **Kick** | Session-only. No account consequence. | Typically client-side by EAC when the detection is immediate and unambiguous (overlay opened, kernel debugger attached). |
 | **Soft ban** | Cooldown after match loss (minutes to hours). | Server heuristics. |
-| **Shadow ban** | Matchmaking into a queue of flagged accounts. **No notification.** | Server correlation. **Epic's cleverest mechanism** — took the cheat community a long time to figure out it existed. |
+| **Shadow ban** | Matchmaking into a queue of flagged accounts. **No notification.** | Server correlation. |
 | **Hard ban (account)** | Account termination. | Server correlation across multiple sessions. |
 | **Hard ban (platform)** | Login fails across ALL Epic services. | Severe or repeat offenders. |
 | **HWID ban** | Hard ban plus hardware fingerprint block. | Repeat offender appears with a fresh account on same hardware. |
 | **IP ban** (rare) | Specific IP range blocked. | Egregious cases. |
 | **Payment ban** | Account can log in, cannot purchase/receive items. | Chargeback / fraud. |
 
-This 8-tier taxonomy matches [doc 10 Part 7's ban-type summary table](10-cleaner-ban-traces.md). The following are non-anti-cheat sub-categories of Payment / Soft bans that Fortnite ops uses in parallel — listed here for completeness, but they are not separate enforcement tiers in the reverse-engineered backend protocol:
+This 8-tier taxonomy matches [doc 10 Part 7's ban-type summary table](10-cleaner-ban-traces.md). The following are non-anti-cheat sub-categories of Payment / Soft bans used by Fortnite ops in parallel; they are not separate enforcement tiers in the reverse-engineered backend protocol:
 
 - **V-Bucks hold** — sub-flag under Payment ban. V-Bucks frozen pending review (anti-fraud).
-- **Competitive ban** — sub-flag under Soft ban. Can play unranked, can't enter arena / FNCS. Competitive-specific violations.
+- **Competitive ban** — sub-flag under Soft ban. Can play unranked, cannot enter arena / FNCS. Competitive-specific violations.
 - **Chat ban** — sub-flag under Soft ban. Can play, chat disabled. Behavior violations.
-- **Transaction ban** — sub-flag under Payment ban. Can play, can't buy items. Fraud / chargeback.
+- **Transaction ban** — sub-flag under Payment ban. Can play, cannot buy items. Fraud / chargeback.
 
-### Shadow ban mechanics (specifically interesting)
+### Shadow ban mechanics
 
-Specifically interesting because it's invisible. A shadow-banned account:
+A shadow-banned account:
 
 - Can still queue for matches.
 - Only matches with other shadow-banned accounts (or sometimes bots).
-- Doesn't earn competitive progress.
-- Doesn't realize anything's wrong unless they play with a non-banned friend.
+- Does not earn competitive progress.
+- Does not notice anything wrong unless playing with a non-banned friend.
 
 Server-side only. Nothing on the client distinguishes a shadow-matched session from a normal one.
 
 ### Signals that correlate to shadow ban
 
-Players often suspect shadow ban but can't confirm. Specific signals:
+Publicly reported signals:
 - **Lobby skill distribution is unusually low** (bots or similarly-flagged accounts).
 - **Match search time increases by 2-5x** average.
-- **Queue populates with accounts with similar "newness" patterns** (same creation window as yours).
-- **Fewer human reactions** — opponents who move but don't "look like" they're reacting to your actions.
+- **Queue populates with accounts with similar "newness" patterns** (same creation window as the player).
+- **Fewer human reactions** — opponents who move but do not react to the player's actions.
 - **Reduced cosmetic diversity** — flagged-account lobbies have fewer rare items on display.
 
 None are definitive. Combined across 10+ matches, strong correlation.
 
 ### HWID ban binding
 
-Covered in depth in [10 cleaner & ban traces](10-cleaner-ban-traces.md), but the short version: the backend stores a hash over some combination of HWID fields (SMBIOS UUID, motherboard serial, disk serial, TPM EK hash, MAC prefix, machine GUID, …). On session start, agent collects, hashes, sends. Backend matches against ban list. Note that `anticheatlauncher.log` itself is HWID/PII-free in the current build (cycle 1 G025 + cycle 3 live byte-verified: contains no `MachineGuid`, no CPU/disk serial, no MAC, no `EpicAccountId`); the HWID collection path is elsewhere in the EAC stack — the log is not the HWID channel.
+Covered in depth in [10 cleaner & ban traces](10-cleaner-ban-traces.md). The backend stores a hash over some combination of HWID fields (SMBIOS UUID, motherboard serial, disk serial, TPM EK hash, MAC prefix, machine GUID, …). On session start, the agent collects, hashes, and sends it; the backend matches against the ban list. `anticheatlauncher.log` itself is HWID/PII-free in the current build (G025; live byte-verified: contains no `MachineGuid`, no CPU/disk serial, no MAC, no `EpicAccountId`); the HWID collection path is elsewhere in the EAC stack — the log is not the HWID channel.
 
 **Cleaning disk artifacts does not undo HWID bans.** HWID bans are hardware-rooted; the mitigation is spoofing (per [11 HWID spoofing](11-hwid-spoofing.md)) or new hardware.
 
@@ -522,7 +522,7 @@ Fortnite's matchmaking factors account trust beyond just HWID:
 
 - Low-trust account flagged for suspicious behavior → banned faster.
 - High-trust account flagged → more correlation data gathered before ban.
-- Trust doesn't absolve — bans happen regardless, just at different cadences.
+- Trust does not absolve; bans happen regardless, at different cadences.
 
 ---
 
@@ -577,14 +577,14 @@ Fortnite is cross-platform. Different platforms have different trust properties:
 | iOS | Apple's app signing + Epic game-side |
 | PC | **Full EAC stack** + Fortnite game-side |
 
-Consoles don't run EAC. They don't need to — their OS is the attestation.
+Consoles do not run EAC; their OS provides the attestation.
 
 ---
 
 ## Part 14 — Mobile Fortnite status
 
 - **Android**: available via Epic Games Store (not Google Play since 2020 lawsuit).
-- **iOS**: available in the EU via the Epic Games Store on iOS (sideloading under DMA, since 2024). Regional availability elsewhere (US included) has shifted multiple times through 2024-2026 as the Apple vs Epic litigation and third-party-storefront rules evolved — treat any specific-region "available / unavailable" claim as time-boxed to its snapshot date (this doc audit: 2026-12-05) and verify against the current Epic storefront before relying on it.
+- **iOS**: available in the EU via the Epic Games Store on iOS (sideloading under DMA, since 2024). Regional availability elsewhere (US included) has shifted multiple times through 2024-2026 as the Apple vs Epic litigation and third-party-storefront rules evolved; specific-region "available / unavailable" claims are time-boxed to their snapshot date (2026-12-05) and should be verified against the current Epic storefront.
 - Mobile Fortnite has lighter server-authoritative checks (adapted for mobile performance).
 
 ### Mobile anti-cheat specifics
@@ -592,7 +592,7 @@ Consoles don't run EAC. They don't need to — their OS is the attestation.
 Fortnite mobile uses different techniques:
 
 **Android:**
-- **Google Play Integrity API** check (if installed via Play Store, which it isn't since 2020). Uses the current classic / standard / standard-requests tiering — SafetyNet Attestation was deprecated by Google in 2024 and fully removed from Play Services in 2025, so it is **not** used in the Nov 2026 build.
+- **Google Play Integrity API** check (if installed via Play Store, which it has not been since 2020). Uses the current classic / standard / standard-requests tiering — SafetyNet Attestation was deprecated by Google in 2024 and fully removed from Play Services in 2025, so it is **not** used in the Nov 2026 build.
 - **Epic's own attestation** via Fortnite app.
 - Root detection via `su` binary enumeration.
 - Magisk hiding is detected via structural tests.
@@ -630,13 +630,13 @@ Each cosmetic the player owns is an **entitlement** tracked server-side:
 
 ### Cosmetic-cheat prevention
 
-- Clients can't locally spoof cosmetics they don't own.
+- Clients cannot locally spoof cosmetics they do not own.
 - Server sends authoritative entitlement list at match start.
 - Client-side modification of cosmetic display is purely cosmetic for the cheater — other players see what the server says.
 
 ### Private-server-only cosmetic unlocks
 
-Per [13 EAC emulation](13-eac-emulation.md): private servers often implement "grant all cosmetics" as a feature. Doesn't affect Epic's servers — the private server just returns "player owns everything" from the entitlement service mock.
+Per [13 EAC emulation](13-eac-emulation.md): private servers often implement "grant all cosmetics" as a feature. This does not affect Epic's servers; the private server returns "player owns everything" from the entitlement service mock.
 
 ---
 
@@ -687,7 +687,7 @@ Beyond cheats, Epic also detects match-level fraud.
 
 ## Part 18 — Fortnite endpoint URLs (authoritative list)
 
-**This section is the single authoritative endpoint list for the repo.** Doc 04 Part 9 (EOS SDK telemetry), doc 13 Part 5 (private-server service catalog), and doc 15 (EAC CDN endpoints) should link here rather than re-enumerate — previous versions duplicated these URLs across four docs and drifted. Keep additions here; add cross-links elsewhere.
+**Authoritative endpoint list.** Doc 04 Part 9 (EOS SDK telemetry), doc 13 Part 5 (private-server service catalog), and doc 15 (EAC CDN endpoints) link here rather than duplicate these URLs. Additions belong here; other docs should cross-link.
 
 ```
 https://account-public-service-prod.ol.epicgames.com
@@ -727,7 +727,7 @@ Beyond EAC's protections, **Fortnite itself implements in-process page encryptio
 
 ### The 500-page decryption limit
 
-**There's a hard cap of 500 page decryptions per session.** Beyond this limit, further page accesses fail even from legitimate code paths. Epic's design keeps most of the exe permanently encrypted; only the actively-executing code paths get decrypted.
+**Hard cap: 500 page decryptions per session.** Beyond this limit, further page accesses fail even from legitimate code paths. Most of the exe stays encrypted; only actively executing code paths get decrypted.
 
 ### Dumping strategy
 
@@ -737,7 +737,7 @@ Per notaskid65:
 2. **Inject a module to force access** — a well-placed read can decrypt specific pages.
 3. **Find gadgets scattered through accessible pages** — look for `mov reg, [qword]` instructions pointing at protected ranges and force those to trigger access.
 
-Playing + mode-changing through the limit gives you approximately 40k/118k pages decrypted per session, per Lauv's testing.
+Playing and mode-changing through the limit yields approximately 40k/118k pages decrypted per session, per Lauv's testing.
 
 ### Comparison
 
@@ -751,15 +751,15 @@ Fortnite uses this on top of EAC, not instead of — layered defense.
 
 Per ecco271k (UC thread 779558 — AleaClient / ReTrac observations, applicable to Fortnite stock):
 
-**When you get banned mid-game:**
+**Mid-game ban:**
 - The game **stops sending packets** from the server to the client.
 - All other players appear frozen client-side.
-- You can't move / interact.
+- The player cannot move or interact.
 - On next launch attempt → **infinite matchmaking queue**.
 
-**Diagnostic signal** that you've been HWID-banned on a session you thought was clean: packet freeze + inf-queue pattern.
+**Diagnostic signal** of an HWID ban on a session that appeared clean: packet freeze + infinite queue pattern.
 
-**Report-based ban enforcement is active** — per CyberTrail (same thread): "if a few people report you I think they just ban off that." The report threshold isn't published, but repeated reports in a short window will trigger review.
+**Report-based ban enforcement is active** — per CyberTrail (same thread): "if a few people report you I think they just ban off that." The report threshold is not published, but repeated reports in a short window trigger review.
 
 ---
 
@@ -770,9 +770,9 @@ When Fortnite runs, multiple processes exist:
 ### Main processes
 
 - `FortniteLauncher.exe` — pre-launcher
-- `FortniteClient-Win64-Shipping_EAC_EOS.exe` — EAC-EOS wrapper (corpus byte-pin: SHA256 `ece78de48adf5793902f312ea520822530120c2ab240e016531daab21024283b`, signed 2026-11-26). Supersedes the legacy `_EAC.exe` wrapper name seen in pre-2024 docs.
+- `FortniteClient-Win64-Shipping_EAC_EOS.exe` — EAC-EOS wrapper (corpus byte-pin: SHA256 `ece78de48adf5793902f312ea520822530120c2ab240e016531daab21024283b`, signed 2026-11-26). Legacy pre-2024 docs use the `_EAC.exe` wrapper name.
 - `FortniteClient-Win64-Shipping.exe` — actual game client
-- `EasyAntiCheat_EOS.exe` — EAC user-mode service (cycle 3 live: WIN32_OWN_PROCESS, 32-bit WOW64=0x14C, DEMAND_START, LocalSystem, PROTECTION_LEVEL=NONE)
+- `EasyAntiCheat_EOS.exe` — EAC user-mode service (live: WIN32_OWN_PROCESS, 32-bit WOW64=0x14C, DEMAND_START, LocalSystem, PROTECTION_LEVEL=NONE)
 
 ### Child processes
 
@@ -797,7 +797,7 @@ When Fortnite runs, multiple processes exist:
 
 ## Part 20 — Fortnite history vs anti-cheat
 
-See [doc 00 Part 1](00-overview.md) for the full Fortnite anti-cheat history timeline (BattlEye → dual-stack → EAC-only → EAC-EOS). The crypto details for the current build are covered in [doc 06's current-build correction section](06-ipc-endpoints.md) (anchored to the 2026-11-20 driver TDS / 2026-11-26 shipping-exe signing) — the current build uses **RSA signing (likely PSS with SHA384)**, not Ed25519. [unverified against current corpus — signing-scheme claim is carried over from prior doc-06 notes and has not been independently byte-confirmed in cycles 1-3; byte evidence for in-process signing primitives is incomplete because the live decryptor sits behind VMP at `0x18221a000` in `a.dll`.]
+See [doc 00 Part 1](00-overview.md) for the full Fortnite anti-cheat history timeline (BattlEye → dual-stack → EAC-only → EAC-EOS). The crypto details for the current build are covered in [doc 06's current-build correction section](06-ipc-endpoints.md) (anchored to the 2026-11-20 driver TDS / 2026-11-26 shipping-exe signing): the current build uses **RSA signing (likely PSS with SHA384)**, not Ed25519. [unverified against current corpus — signing-scheme claim from doc-06 notes, not independently byte-confirmed; byte evidence for in-process signing primitives is incomplete because the live decryptor sits behind VMP at `0x18221a000` in `a.dll`.]
 
 **Fortnite private-server emulators specifically target the pre-2021 dual-stack configurations or earlier where defeat conditions are different.**
 
@@ -805,7 +805,7 @@ See [doc 00 Part 1](00-overview.md) for the full Fortnite anti-cheat history tim
 
 ## Part 21 — Fortnite competitive eras + cheat waves
 
-See [doc 00 Part 5 'Milestone cheat events'](00-overview.md) for the full timeline (2019 Winter Cheat Wave, 2020 World Cup qualifier scandal, 2021 RTCore64 crackdown, 2022 LAPSUS$, 2023 BlackLotus, 2024 Project Reboot DMCA wave, 2025 DMA proliferation). Doc 00 is authoritative; this file previously duplicated it and drifted out of sync.
+See [doc 00 Part 5 'Milestone cheat events'](00-overview.md) for the full timeline (2019 Winter Cheat Wave, 2020 World Cup qualifier scandal, 2021 RTCore64 crackdown, 2022 LAPSUS$, 2023 BlackLotus, 2024 Project Reboot DMCA wave, 2025 DMA proliferation). Doc 00 is authoritative.
 
 ---
 
@@ -816,10 +816,10 @@ Patterns across all the above:
 1. **Server-authoritative everything** where latency allows.
 2. **Trust graduation** — new players get easier ride, established players get more scrutiny of behavior.
 3. **Correlation over time** — single-session catches are rare; cross-session correlation is the primary.
-4. **Economic pressure on cheat market** — FNCS payouts held, so top-level cheaters get hurt financially in addition to banned.
+4. **Economic pressure on cheat market** — FNCS payouts held, so top-level cheaters face financial loss in addition to a ban.
 5. **Platform differentiation** — PC is lowest trust; consoles get easier rides; mobile sits in between.
 
-For private-server implementers: **the game-side integrity layer is often harder to replicate than EAC itself.** You can bypass EAC with patches. You can't easily replicate the entire server-authoritative game-logic framework Epic built — that's where private servers remain imperfect even when EAC is defeated.
+**The game-side integrity layer is often harder to replicate than EAC itself.** EAC can be bypassed with patches; replicating the full server-authoritative game-logic framework Epic built is substantially harder, and private servers remain imperfect there even when EAC is defeated.
 
 ---
 

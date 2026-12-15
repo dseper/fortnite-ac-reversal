@@ -9,14 +9,13 @@ last_updated: 2026-12-05
 
 ## Overview
 
-This is the consolidated historical catalog of **publicly documented**
-user-mode bypass classes against EAC (with Fortnite context where public).
-Everything here is conceptual and sourced from public research — the local
-byte-verified corpus is cited where it proves or refutes a class for the
-pinned build. Kernel-side history is the lead's
+Consolidated historical catalog of **publicly documented** user-mode bypass
+classes against EAC (with Fortnite context where public). Sourced from
+public research; the local byte-verified corpus is cited where it proves or
+refutes a class for the pinned build. Kernel-side history is in
 [./23_historical_bypass_surface_kernel.md](./23_historical_bypass_surface_kernel.md);
-this file covers the user-mode half. **No working bypass material is
-included** — classes, mechanisms, and the counter that killed each.
+this file covers the user-mode half. Lists classes, mechanisms, and the
+counter that defeated each.
 
 ## Internals
 
@@ -33,8 +32,8 @@ included** — classes, mechanisms, and the counter that killed each.
 
 | Class | Mechanism | Counter |
 |---|---|---|
-| Direct syscalls (SysWhispers lineage, 2019+) | resolve SSNs, invoke `syscall` directly, skip hooked ntdll stubs | EAC's own scanner already uses **106 direct syscalls** — it doesn't trust user ntdll either; thread-context inspection is hook-independent **[byte]** (`BDLL_SYSCALLS.md`) |
-| ntdll remapping (fresh copy from disk) | call exports of a second, unhooked mapping | behavioral/thread checks survive; scan targets aren't copy-specific **[ext]** |
+| Direct syscalls (SysWhispers lineage, 2019+) | resolve SSNs, invoke `syscall` directly, skip hooked ntdll stubs | EAC's own scanner already uses **106 direct syscalls** — it does not trust user ntdll either; thread-context inspection is hook-independent **[byte]** (`BDLL_SYSCALLS.md`) |
+| ntdll remapping (fresh copy from disk) | call exports of a second, unhooked mapping | behavioral/thread checks survive; scan targets are not copy-specific **[ext]** |
 | Unhooking / restoring stub bytes | revert the eac_usermode hooks ([./31](./31_usermode_hooks.md)) | hash scans re-read the same bytes; stub detach path is flag-guarded **[byte]** |
 | Hardware breakpoints / VEH-only tooling | no byte patches at all | debug-register and VEH-chain scrutiny **[ext]**; int3/anti-debug instruction checks **[byte/capa]** (`CAPA_FINDINGS.md`) |
 
@@ -42,7 +41,7 @@ included** — classes, mechanisms, and the counter that killed each.
 
 | Class | Mechanism | Counter |
 |---|---|---|
-| OpenProcess + RPM/WPM from usermode tool | classic external cheat | Ob callback registration exists, but current-build access-mask effects are unresolved: old entry identities and the former identity-transform claim were rejected by `extract/probe_ob_preop.py`. Neither stripping nor identity transformation is asserted (`OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`) |
+| OpenProcess + RPM/WPM from usermode tool | classic external cheat | Ob callback registration exists, but current-build access-mask effects are unresolved: entry-identity and identity-transform claims were rejected by `extract/probe_ob_preop.py`; neither stripping nor identity transformation is asserted (`OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`) |
 | Abusing existing open handles (lsass/prompt classes) | steal a handle someone else opened | kernel handle-table auditing **[ext]** |
 | Split I/O across processes (proxy reader) | reader in one proc, logic in another | cross-process correlation; window/overlay census ([./34](./34_overlay_and_window_detection.md)) **[ext]** |
 
@@ -73,10 +72,10 @@ included** — classes, mechanisms, and the counter that killed each.
 
 ## Detection Vectors
 
-The counters above, consolidated: every historical class dies to one of
-(1) hash-scan integrity, (2) census (modules/processes/windows), (3)
-kernel-reachable truth (callbacks, handles, thread context), (4)
-server-side correlation that doesn't depend on the client at all. The
+The counters above, consolidated: every historical class is answered by
+one of (1) hash-scan integrity, (2) census (modules/processes/windows),
+(3) kernel-reachable truth (callbacks, handles, thread context), (4)
+server-side correlation independent of the client. The
 long-term public trend is migration to **kernel/DMA and hardware
 man-in-the-middle** precisely because classes A–F are squeezed.
 

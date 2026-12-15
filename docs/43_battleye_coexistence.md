@@ -51,9 +51,8 @@ protected title):
 - **Per-platform split** — BE historically covered core Windows
   matchmaking; EAC-EOS covers Epic's cross-platform/EOS-integrated path
   (and is the EOS-native choice for Linux/Steam Deck-adjacent scenarios,
-  per Epic's public EOS anti-cheat positioning). Web check 2026-12-05:
-  multiple current-year sources confirm Fortnite still ships **both**
-  stacks concurrently (e.g.
+  per Epic's public EOS anti-cheat positioning). Public sources checked
+  2026-12-05 confirm Fortnite still ships **both** stacks concurrently (e.g.
   <https://shattered.io/eac-vs-battleye-vs-vanguard-tpm-2026/> FAQ
   "Can BattlEye and Easy Anti-Cheat run at the same time? Yes, Fortnite
   is a current example" and
@@ -65,15 +64,16 @@ protected title):
 - **Shared backend** — regardless of client stack, verdicts surface
   through Epic account enforcement
   ([./40_backend_verdict_pipeline.md](./40_backend_verdict_pipeline.md));
-  the account doesn't care which client product produced the conviction.
+  account enforcement is independent of which client product produced the
+  conviction.
 
 ### Document ownership across this doc set
 
 This numbered series documents the **EAC-EOS** stack. BattlEye internals
 (kernel component `BEDaisy`-class, BE usermode master module) are out of
 scope; where behaviors are parallel (handle callbacks, memory scans,
-telemetry), the cross-reference is stated for comparison only. Lead's
-kernel docs ([./10_architecture_overview.md](./10_architecture_overview.md)
+telemetry), the cross-reference is for comparison only. The kernel docs
+([./10_architecture_overview.md](./10_architecture_overview.md)
 through [./23_historical_bypass_surface_kernel.md](./23_historical_bypass_surface_kernel.md))
 and this user-mode set (30–45) are all EAC-EOS.
 

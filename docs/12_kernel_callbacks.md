@@ -1,7 +1,6 @@
 ---
 title: Kernel Callbacks
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Kernel Callbacks
@@ -15,21 +14,21 @@ This document catalogues which callbacks it uses, what it does from
 each, and what the behavioural signature of each looks like. SSDT /
 inline-hook details belong to the historical bypass doc.
 
-**Important build-specific note.** Object-callback registration is documented,
-but access-mask effects are unresolved. The old pre/post entry identities and
-the former identity-transform claim are retracted by the 37/37-check audit in
+**Build-specific note.** Object-callback registration is documented, but
+access-mask effects are unresolved. The old pre/post entry identities and the
+identity-transform claim were rejected by the 37/37-check audit in
 `extract/probe_ob_preop.py`. Neither stripping nor identity transformation is
-asserted for this build. See `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`; the
-historical handle-strip language below is generic, not verified behavior.
+asserted for this build. See `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`; handle-strip
+language below is the generic public model, not verified behavior.
 
 ## Internals
 
 ### Callbacks in use (byte-verified for the pinned build)
 
-Full callback suite from `ARCHITECTURAL_FACTS.md` §10 /
-`EAC_MASTER_DOSSIER.md` §introduction. Generic handle-strip language is
-historical. Current object-callback mask effects remain unresolved after the
-old entry identities were rejected; see `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`.
+Callback suite from `ARCHITECTURAL_FACTS.md` §10 /
+`EAC_MASTER_DOSSIER.md` §introduction. Object-callback mask effects remain
+unresolved after the old entry identities were rejected; see
+`OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`.
 
 | Callback                                   | Registered via                            | Purpose on this build                                      |
 |--------------------------------------------|-------------------------------------------|------------------------------------------------------------|
@@ -62,11 +61,10 @@ three-argument Ex ABI. Controlled create/exit execution passes 35/35 checks:
   exit totals 101. Neither writes arguments or reads image path/command line.
 - Other bridges remain unresolved.
 
-The broader image-path/game/watchlist claims formerly listed here were not
-byte-proven and are retracted. See `PROCESS_NOTIFY_CALLBACK_CURRENT.md`.
-The older native VAs `0x14006787C`, `0x140067F68`, and `0x1400684C6` are not
-valid callback entries: the first two are mid-instruction and the third is
-inside a four-argument helper.
+The image-path/game/watchlist claims are not byte-proven. See
+`PROCESS_NOTIFY_CALLBACK_CURRENT.md`. The native VAs `0x14006787C`,
+`0x140067F68`, and `0x1400684C6` are not valid callback entries: the first
+two are mid-instruction and the third is inside a four-argument helper.
 
 ### Thread create/exit — `PsSetCreateThreadNotifyRoutine`
 
@@ -87,13 +85,13 @@ Image behavior is documented separately in `IMAGE_NOTIFY_CALLBACK_CURRENT.md`.
 
 ### Object pre-operation callback
 
-The old pre/post entry identities and byte-proven identity-transform claim are
-retracted. `extract/probe_ob_preop.py` passes 37/37 checks: early returns in
-the containing function violate the pre-op status ABI, while full modeled
-create/duplicate paths leave operation information and masks unchanged. Live
-registration was not reacquired, so neither active stripping nor identity
-transformation is asserted. See `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`;
-[`./13_handle_stripping.md`](./13_handle_stripping.md) now retains the generic
+The old pre/post entry identities are rejected. `extract/probe_ob_preop.py`
+passes 37/37 checks: early returns in the containing function violate the
+pre-op status ABI, while full modeled create/duplicate paths leave operation
+information and masks unchanged. Live registration was not reacquired, so
+neither active stripping nor identity transformation is asserted. See
+`OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`;
+[`./13_handle_stripping.md`](./13_handle_stripping.md) retains the generic
 public model only.
 
 ### Registry callback
@@ -106,7 +104,7 @@ Old label `0x140225088` is a mid-instruction artifact inside
   call without reading path text; null metadata stops earlier.
 - The exact IRQL mask is `0x30F8034EAA055E60`; ordinary IRQL 2 proceeds,
   while an artificial `0x20` mask-bit case proves the early return.
-- Live registration, the former 11-helper dispatch, watched keys, recording,
+- Live registration, the reported 11-helper dispatch, watched keys, recording,
   blocking, and verdicts remain unrecovered. See
   `REGISTRY_CALLBACK_EVIDENCE_BOUNDARY.md`.
 
@@ -134,15 +132,14 @@ See `IMAGE_NOTIFY_CALLBACK_CURRENT.md` for exact cases and model boundaries.
 - The object callback is registered **first** so that even the first
   observed spawn has handle protection in place.
 
-## Expansion (deep pass 2026-12-05) — context-slot fan-out
+## Context-slot fan-out
 
-Row 11 of the callback-suite table mentions a "14-slot per-thread
-private callback-context table (0x78 bytes/slot)." That table is
-not kernel-registered — it is invoked **from inside** every public
+The 14-slot per-thread private callback-context table (0x78 bytes/slot)
+is not kernel-registered. It is invoked **from inside** every public
 callback above as the centralized per-thread state carrier. Full
 byte-anchored layout, publish primitive (`lock cmpxchg` into
-`+0x4e8`), and interaction with the scan-worker reader now live
-in [`./29_per_thread_context_table.md`](./29_per_thread_context_table.md).
+`+0x4e8`), and interaction with the scan-worker reader are in
+[`./29_per_thread_context_table.md`](./29_per_thread_context_table.md).
 
 The per-callback slot-usage map at a glance:
 
@@ -187,9 +184,8 @@ numeric index. The byte-literal row count (14) is from
 ## References
 
 - Local corpus: `CORRECTIONS.md` §4 and
-  `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md` (old entry identities and identity-
-  transform claim retracted; access-mask effects unresolved);
-  `ARCHITECTURAL_FACTS.md`.
+  `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md` (old entry identities rejected;
+  access-mask effects unresolved); `ARCHITECTURAL_FACTS.md`.
 - Microsoft Docs — `PsSetCreateProcessNotifyRoutineEx`,
   `ObRegisterCallbacks`, `CmRegisterCallbackEx`,
   `PsSetLoadImageNotifyRoutine`.
@@ -202,6 +198,4 @@ numeric index. The byte-literal row count (14) is from
   specific patch that re-enables handle creation:
   <https://secret.club/2020/04/08/eac_integrity_check_bypass.html>
 - UnknownCheats — EAC subforum "callback walker" threads
-  (see partner [`./45_references_and_sources.md`](./45_references_and_sources.md)
-  for the index; individual titles not re-cited to avoid
-  unverifiable attribution).
+  (index in [`./45_references_and_sources.md`](./45_references_and_sources.md)).

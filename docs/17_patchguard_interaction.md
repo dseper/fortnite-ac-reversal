@@ -1,7 +1,6 @@
 ---
 title: PatchGuard Interaction
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # PatchGuard Interaction
@@ -50,7 +49,7 @@ techniques will crash itself" filter.
 
 Cheats historically responded to PatchGuard in three ways:
 
-1. **Avoid.** Don't modify protected regions. Instead use less-protected
+1. **Avoid.** Do not modify protected regions. Instead use less-protected
    structures (callback lists, hot patches on non-protected drivers, hooks
    on non-core modules). EAC's callback-table scans (see
    [`./12_kernel_callbacks.md`](./12_kernel_callbacks.md)) cover a large
@@ -58,7 +57,7 @@ Cheats historically responded to PatchGuard in three ways:
 2. **Suppress.** Find PatchGuard's deferred DPCs / Timer DPCs in
    `KiTimerTableListHead` and un-queue them. Historical research
    (Uninformed journal etc.) documents multiple suppression variants.
-   EAC can't block suppression directly, but a system that is
+   EAC cannot block suppression directly, but a system that is
    observable-PatchGuard-off while a kernel cheat is loaded is
    observable: no `CRITICAL_STRUCTURE_CORRUPTION` BSODs across the
    fleet for a user whose posture suggests kernel cheat → anomalous.
@@ -73,9 +72,9 @@ Cheats historically responded to PatchGuard in three ways:
 - Suspiciously long intervals with no PatchGuard-triggered BSOD on a
   fleet-wide basis for a suspected-cheat user — backend correlation.
 
-## Expansion (deep pass 2026-12-05) — EAC's own non-KPP self-protection
+## EAC's own non-KPP self-protection
 
-EAC does not suppress PatchGuard — but it also doesn't rely on it.
+EAC does not suppress PatchGuard and does not rely on it.
 Its own tamper-detection surfaces are:
 
 - **Self-hash of driver `.text` baseline** (step 1 of DriverEntry self-checks
@@ -91,10 +90,9 @@ Its own tamper-detection surfaces are:
   (see [`./29_per_thread_context_table.md`](./29_per_thread_context_table.md))
   carries verifier bits that cross-callback inconsistencies trip.
 
-These four combine so that even a successful KPP bypass gains an
-attacker nothing on EAC's protected surface — the driver sees the
-tamper itself via its own loop and reports to the backend regardless
-of whether KPP fires.
+Even a successful KPP bypass does not evade EAC's protected surface:
+the driver detects the tamper via its own loop and reports to the
+backend regardless of whether KPP fires.
 
 ## Detection Vectors
 
@@ -112,9 +110,9 @@ of whether KPP fires.
   PatchGuard on Windows x64." Historical, closed by per-version
   re-architecture of KPP's deferred execution over the years.
 - **Timer-based KPP suppression** — later refinement, still historical.
-- **HVCI as a PatchGuard replacement** — not a bypass; actually complements
-  KPP. With HVCI on, VTL1 gates the structure writes before KPP ever has
-  to react.
+- **HVCI as a PatchGuard replacement** — not a bypass; complements KPP.
+  With HVCI on, VTL1 gates the structure writes before KPP ever has to
+  react.
 
 ## References
 
@@ -136,5 +134,5 @@ of whether KPP fires.
   Version 3" (*Uninformed Journal* Vol. 8 Article 5, September
   2007): <https://uninformed.org/?a=5&t=pdf&v=8>
 - Windows Internals (7th ed.) — Security, PatchGuard section.
-- UnknownCheats — KPP-era discussions (indexed partner-side at
+- UnknownCheats — KPP-era discussions (indexed at
   [`./45_references_and_sources.md`](./45_references_and_sources.md)).

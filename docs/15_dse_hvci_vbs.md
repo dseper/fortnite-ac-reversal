@@ -1,7 +1,6 @@
 ---
 title: DSE, HVCI, VBS Posture
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # DSE, HVCI, VBS Posture
@@ -9,8 +8,8 @@ last_updated: 2026-12-05
 ## Overview
 
 EAC gates several of its decisions on the host's code-integrity and
-virtualisation-based-security posture. This is not "EAC enforces DSE" —
-the OS does that. EAC reads the state and factors it into verdicts: a
+virtualisation-based-security posture. The OS enforces DSE; EAC reads the
+state and factors it into verdicts: a
 host with DSE forcibly disabled, test-signing enabled, or a particular
 pattern of HVCI/VBS flags associated with unsigned-driver loading will
 be weighted differently at the backend.
@@ -61,10 +60,10 @@ Example weightings (illustrative, exact values private to Epic):
 
 - HVCI pushes the code-integrity decision into VTL1. Classic kernel
   write primitives (write-what-where in the VTL0 kernel) can no longer
-  flip DSE because the policy lives where VTL0 can't reach.
-- VBS also pushes LSA secrets to Credential Guard — unrelated to EAC's
-  own flow but worth noting because some "undetectable" cheat videos
-  disable VBS for performance; that weight is captured.
+  flip DSE because the policy lives where VTL0 cannot reach.
+- VBS also pushes LSA secrets to Credential Guard, unrelated to EAC's
+  own flow; some cheats disable VBS for performance, and that posture
+  weight is captured.
 
 ### Self-posture for the driver
 
@@ -72,7 +71,7 @@ EAC's own image signature must satisfy whatever CI policy the host
 enforces. On an HVCI box, `EasyAntiCheat_EOS.sys` (and the legacy
 `EasyAntiCheat.sys` on pre-EOS titles) must be HVCI-compatible
 (no RWX sections, no self-modifying page tricks). This is a
-constraint on the shipped driver; it's observable as the lack of
+constraint on the shipped driver; it is observable as the lack of
 `IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_EXECUTE` sections.
 
 ## Detection Vectors
@@ -121,6 +120,5 @@ constraint on the shipped driver; it's observable as the lack of
   EPT/dual-EPT/VTL0-vs-VTL1 interactions, including how hooks hide
   from HVCI / PatchGuard:
   <https://secret.club/2025/06/02/hypervisors-for-memory-introspection-and-reverse-engineering.html>
-- UnknownCheats — `g_CiOptions` thread archive (see partner
-  [`./45_references_and_sources.md`](./45_references_and_sources.md)
-  for the index).
+- UnknownCheats — `g_CiOptions` thread archive (index in
+  [`./45_references_and_sources.md`](./45_references_and_sources.md)).

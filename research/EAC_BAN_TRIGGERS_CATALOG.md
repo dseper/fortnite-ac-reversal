@@ -1,23 +1,13 @@
 ---
 title: EAC Ban-Triggers Catalog — What EAC Detects and Reports
 subtitle: Byte-anchored where possible, community-research-anchored otherwise
-status: final
 pin: EAC-EOS, Nov–Dec 2026 (Fortnite build)
 read_before: BAN_PIPELINE_WALKTHROUGH.md
 scope: >
-  A catalog of signals EAC collects and reports that can lead to a kick, a
-  deferred ban, a hardware ban, or an account ban. This is a reference for a
-  defensive-research corpus — what EAC observes and emits — not a recipe for
-  evading it. Every claim carries an inline evidence citation; byte anchors
-  are ImageBase-relative RVAs or file offsets of the binary that holds them.
-evidence_tier_legend:
-  '[byte]': directly observable in the binary (opcodes, immediates, strings)
-  '[byte: negative]': confirmed absent after a targeted search
-  '[emu]':  recovered under symbolic or concrete emulation (Unicorn/Frida)
-  '[dyn]':  observed only under live runtime (requires attached process)
-  '[inf]':  inferred from surrounding byte evidence; not independently verified
-  '[ext]':  derived from external corpus (community dossiers, vendor docs)
-  '[comm]': community research anchor (UnknownCheats thread + author trust)
+  Catalog of signals EAC collects and reports that can lead to a kick, a
+  deferred ban, a hardware ban, or an account ban. Every claim carries an
+  inline evidence citation; byte anchors are ImageBase-relative RVAs or file
+  offsets of the binary that holds them.
 sources:
   - BAN_PIPELINE_WALKTHROUGH.md
   - FORTNITE_EAC_COMPLETE.md            (§13 HWID, §15 blacklists, §16 taxonomy)
@@ -34,11 +24,10 @@ sources:
 
 # EAC Ban-Triggers Catalog
 
-**Read `BAN_PIPELINE_WALKTHROUGH.md` first.** This catalog indexes the
-*signals*; the walkthrough indexes the *flow* those signals ride on. The two
-are complementary: the walkthrough asks "how does a detection travel from
-kernel scan to user-visible error"; this one asks "what, specifically, is
-EAC detecting at each stage, and where do we have byte evidence for it".
+This catalog indexes the *signals*; `BAN_PIPELINE_WALKTHROUGH.md` covers the
+*flow* those signals ride on (how a detection travels from kernel scan to
+user-visible error). This document covers what EAC detects at each stage and
+where byte evidence exists for it.
 
 The signals divide cleanly along a time/severity axis:
 
@@ -55,7 +44,7 @@ VMP exec blob at `0x14038d000` and are not statically recoverable
 ([BAN_PIPELINE_WALKTHROUGH §10 gap 14]). Every byte-anchored claim below is
 either a **collector** (what EAC reads), a **reporter** (what event name / error
 string it emits), or a **persistor** (what it writes). The statistical /
-server-side correlation that ties those into a ban is `[ext]` — not visible in
+server-side correlation that turns these into a ban is `[ext]`, not visible in
 the client bytes.
 
 ---
@@ -267,8 +256,8 @@ HV_X64_MSR_*          Hyper-V TLFS
 ```
 
 Plus specifically: `rdmsr ECX=0x834 (IA32_X2APIC_LVT_PMI)` at driver
-`0x140385232` AND `0x140389e16` — **dual sites**, a single-site PMI hook
-won't bypass. `[byte]`
+`0x140385232` AND `0x140389e16` — **dual sites**; a single-site PMI hook
+does not cover both. `[byte]`
 
 **Timing brackets** [byte]:
 - SGDT @ driver `0x14038773e` → RDTSC @ `0x140387741`
@@ -411,7 +400,7 @@ Not a single event; a backend windowing policy. The client contributes:
 - case 2 `AntiCheat.Error.BugcheckDetailed` emitter `0x00413664`
 
 A single abnormal termination is noise; a clustered batch (same HWID, same
-rough time-of-detection across many sessions) is the delayed-ban fuel.
+rough time-of-detection across many sessions) is the delayed-ban signal.
 
 **ChunkFailure signal**: case 6 `AntiCheat.Warning.ChunkFailure` emitter
 `0x00413765` [byte] — specifically fires when a server-pushed ruleset chunk
@@ -428,7 +417,7 @@ sees a REMOTE_MODULE_LOAD followed by a REPORT_FLAG a few ticks later, the
 backend has correlated this machine with a fresh detection rule it added
 between the match starting and now.
 
-**No way to statically know what rules those are**; they ship encrypted
+**The rules themselves are not statically recoverable**; they ship encrypted
 from `modules-cdn.eac-prod.on.epicgames.com` on demand.
 
 ### §B.5 Flag families and severities (what ends in a delayed ban vs a kick)
@@ -486,7 +475,7 @@ The HWID composite is the canonical "what machine is this" signal. A ban
 tied to the composite persists across reinstalls, new accounts, new IPs —
 anything that doesn't change the composite. This section inventories every
 HWID input EAC collects, with byte anchors and kernel-collection-path
-detail (addressing the question in UC thread 783199 directly).
+detail.
 
 ### §C.1 CPU
 
@@ -567,7 +556,7 @@ treated as empty and the composite falls back to another anchor) `[byte]`:
 "Default string"
 ```
 
-**NB: BAN_PIPELINE_WALKTHROUGH §1.8 notes a `[byte: negative]` for `RSMB` /
+**Caveat: BAN_PIPELINE_WALKTHROUGH §1.8 records a `[byte: negative]` for `RSMB` /
 `SystemFirmwareTable` / `EnumSystemFirmwareTables` etc. in the pinned
 driver+service sample.** FORTNITE_EAC_COMPLETE §13.1 lists these as
 collection *capabilities* — the primitive exists (`svc` dyn-resolves
@@ -576,11 +565,11 @@ collection *capabilities* — the primitive exists (`svc` dyn-resolves
 but **usage with that specific class is inferred capability, not
 byte-observed in the pinned build** [BAN_PIPELINE_WALKTHROUGH §10 gap 11].
 
-UC thread 783199 gamerman123123 OP (2026-11-22) asked the same question —
+UC thread 783199 gamerman123123 OP (2026-11-22) raised the same question —
 "does the kernel driver read SMBIOS from the raw table in physical memory,
-or via a usermode GetSystemFirmwareTable call" `[comm]`. Based on the
-byte-negative result in the pinned sample, the usermode primitive is wired
-up but current-session SMBIOS collection appears to be deferred to b.dll's
+or via a usermode GetSystemFirmwareTable call" `[comm]`. Given the
+byte-negative result in the pinned sample, the usermode primitive is present
+but current-session SMBIOS collection appears to be deferred to b.dll's
 `env_worker` or another runtime path not captured statically.
 
 ### §C.4 ACPI tables (34 total)
@@ -717,11 +706,11 @@ Volume serials per-drive                               — IOCTL_STORAGE
   filters EV_EFI_VARIABLE_AUTHORITY for shim/GRUB authority entries
 ```
 
-### §C.11 HWID-ban recovery surface (static only; not a tutorial)
+### §C.11 HWID-ban recovery surface (static reference)
 
 [FORTNITE_EAC_COMPLETE §13.4] — enumerates which composite inputs the
-system binds to, as reference for which anchors change under a reinstall vs
-survive it. `[byte: anchor list; ext: ban-recovery practice]`:
+system binds to and which anchors change under a reinstall vs survive it.
+`[byte: anchor list; ext: ban-recovery practice]`:
 
 ```
 Firmware: 4 SMBIOS tables + DMI UUID       (firmware / HV)
@@ -736,7 +725,7 @@ IP: residential + ASN                      (network)
 Social graph: 30+ days off old friends     (backend)
 ```
 
-This is a map of input bindings, not a procedure. The actual HWID-ban
+Map of input bindings, not a procedure. The actual HWID-ban
 recovery decisions (which anchors Epic weights how) are `[ext]`.
 
 ### §C.12 Hardware-instruction footprint (per binary section)
@@ -1122,8 +1111,7 @@ Container format: AES-GCM encrypted + RSA-signed + Zstd-compressed, magic
 
 ## §F Cross-reference: trigger → enforcement tier mapping
 
-Reading across §A/§B/§C/§D/§E, the typical trigger-to-tier map `[inf from
-byte]`:
+Typical trigger-to-tier map `[inf from byte]`:
 
 | Trigger class | Tier | Timing | Reason code |
 |---|---|---|---|
@@ -1142,22 +1130,21 @@ byte]`:
 
 ## §G Gaps — what this catalog does NOT recover
 
-Enumerated honestly. Each gap is a place where the client bytes stop and
-the server/backend begins.
+Each gap is a place where the client bytes stop and the server/backend begins.
 
 1. **The actual correlation functions** that turn Severity-1 soft flags into
-   a `BackendViolation (7)` ban are server-side `[ext]`. We see the inputs
-   (REPORT_FLAG, REPORT_INPUT_STATS, Abnormal* events) and we see the output
-   (vtable callback firing with reason=7 or 10); the function between them
-   is Epic-side.
+   a `BackendViolation (7)` ban are server-side `[ext]`. The inputs
+   (REPORT_FLAG, REPORT_INPUT_STATS, Abnormal* events) and output
+   (vtable callback firing with reason=7 or 10) are visible; the function
+   between them is Epic-side.
 2. **The HWID weighting** — which of the 10+ anchors in §C the composite
    leans on hardest — lives in the backend. The client ships them all.
 3. **Statistical aimbot / wallhack thresholds** — p99 inter-click timing
    bounds, view-angle snap tolerances, through-wall-line-of-sight
    rejection rates. The client ships raw deltas. Thresholds are `[ext]`.
-4. **Ruleset contents** inside `pbrules.bin` — we have the section-type
-   schema (§E.9) and the container crypto (AES-GCM + Zstd + 8 KB dict), not
-   the plaintext rules themselves. `[dyn]` to extract.
+4. **Ruleset contents** inside `pbrules.bin` — the section-type
+   schema (§E.9) and container crypto (AES-GCM + Zstd + 8 KB dict) are known;
+   the plaintext rules themselves are not. `[dyn]` to extract.
 5. **The 13 of 15 IOCTL semantics behind VMP** — only `0x22E047` (PE
    section walker) and `0x22E04B` (VMP next-handler template) are
    byte-recoverable; the other 13 need dynamic tracing [BAN_PIPELINE_
@@ -1194,15 +1181,15 @@ the server/backend begins.
 
 ## §H Reference — what the community says (UC thread index)
 
-Community research threads consulted. Three byte-weight reasons to read
-them: (1) the pinned sample is a Nov 2026 snapshot, EAC updates mid-month;
-(2) some trigger facts are observable only across multiple ban waves; (3)
-the lore corpus names things (ban-wave timing, tournament-mode extras)
-that the client bytes do not.
+Community research threads consulted. Reasons they remain relevant: the
+pinned sample is a Nov 2026 snapshot and EAC updates mid-month; some trigger
+facts are observable only across multiple ban waves; the community corpus
+names things (ban-wave timing, tournament-mode extras) absent from the
+client bytes.
 
 | Thread | Author (trust) | Date | What it adds |
 |---|---|---|---|
-| [781475 Full Reversal of EAC](https://www.unknowncheats.me/forum/anti-cheat-research/781475-reversal-eac-detection-dma-driver-hwid-collection.html) | MinaMeow (70) | 2026-11-14 | Independent byte-reversal of the driver; matches our ImageBase and the 0x9E3779B185EBCA87 constant frequency |
+| [781475 Full Reversal of EAC](https://www.unknowncheats.me/forum/anti-cheat-research/781475-reversal-eac-detection-dma-driver-hwid-collection.html) | MinaMeow (70) | 2026-11-14 | Independent byte-reversal of the driver; matches the pinned ImageBase and the 0x9E3779B185EBCA87 constant frequency |
 | [781475 reply post 4888251](https://www.unknowncheats.me/forum/anti-cheat-research/781475-reversal-eac-detection-dma-driver-hwid-collection.html?page=2#post4888251) | NotATrap (87) | 2026-11-30 | "PCI enumerate RedHat + QEMU devices"; `gpumgrGetGpu` added |
 | [775634 Staying undetected on EAC](https://www.unknowncheats.me/forum/anti-cheat-research/775634-staying-undetected-eac.html) | uncleron1337 (15) | 2026-10-07 | Ban-wave lived experience: 2nd account lasted 1.5 wks vs 1st 1-2 mo (HWID cluster weight) |
 | [775634 reply post 4823864](https://www.unknowncheats.me/forum/anti-cheat-research/775634-staying-undetected-eac.html#post4823864) | bigslim04 (70) | 2026-10-08 | Memory aim detection: "they check how much your mouse should have moved" — input-vs-view-angle delta |
@@ -1221,21 +1208,18 @@ via `modules-cdn.*` on demand.
 
 ---
 
-## §Z What this catalog is NOT
+## §Z Scope limits
 
-- **Not a bypass guide.** The list of signals is a map of what gets
-  reported, not a map of what to hide. Statistical detectors in §B are
-  designed to flag *the thing you do when you successfully hide the §A
-  signals*.
-- **Not a "safe-to-run-what" list.** A signal being `[byte: negative]` in
-  the pinned sample means we did not see it in that build; a later
-  mid-cycle module update over `modules-cdn.*` can add it tomorrow (see
-  the §A.6 note on PCI RedHat / QEMU).
-- **Not a replacement for the walkthrough.** BAN_PIPELINE_WALKTHROUGH.md
-  stays the primary read for "how a detection travels"; this catalog is
-  the inverse index of "what, specifically, is being detected" against
+- **Not a bypass guide.** The signal list maps what gets reported, not what
+  to hide. Statistical detectors in §B flag behavior that remains when §A
+  signals are hidden.
+- **`[byte: negative]` is build-specific.** It means the signal was not
+  observed in the pinned sample; a later mid-cycle module update over
+  `modules-cdn.*` can add it (see the §A.6 note on PCI RedHat / QEMU).
+- **Flow reference:** `BAN_PIPELINE_WALKTHROUGH.md` covers how a detection
+  travels; this catalog is the inverse index of what is detected against
   that pipeline.
-- **Not a ground truth for Severity-1 vs Severity-2 assignment.** The
-  severity table in §B.5 is `[byte: family bytes]` plus `[inf: severity
-  binding]`; the actual policy of "family 0x1Axx + subtype N → severity
-  2" is server-pushed in the ruleset and changes with `RULES_UPDATE`.
+- **Severity assignment is not ground truth here.** The severity table in
+  §B.5 is `[byte: family bytes]` plus `[inf: severity binding]`; the
+  policy of "family 0x1Axx + subtype N → severity 2" is server-pushed in
+  the ruleset and changes with `RULES_UPDATE`.

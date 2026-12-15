@@ -5,9 +5,7 @@
 ---
 
 
-The complete map of **what EAC detects** across every cheat category, **how each cheat architecture works** at the technical level, **real published exploits + BYOVD history**, and **the spoofability-vs-detection economics** of each cheat tier.
-
-Consolidates detection surface + published exploits + advanced cheat architectures (hypervisor EPT page-splitting, SMM, UEFI bootkits, DMA hardware, GPU-executed cheats, process manipulation).
+This document maps **what EAC detects** across cheat categories, **how each cheat architecture works** at the technical level, **published exploits and BYOVD history**, and **the spoofability-versus-detection economics** of each cheat tier. It covers detection surface, published exploits, and advanced cheat architectures (hypervisor EPT page-splitting, SMM, UEFI bootkits, DMA hardware, GPU-executed cheats, process manipulation).
 
 ---
 
@@ -19,7 +17,7 @@ What EAC's driver looks at in other drivers.
 
 | Check | Section in rules.bin |
 |-|-|
-| Image hash match | `0x30` *(community-reported — section-byte tags not independently byte-anchored against the current corpus)* |
+| Image hash match | `0x30` *(community-reported; not byte-anchored against the current corpus)* |
 | Name match | `0x31` *(community-reported)* |
 | Signer cert thumbprint match | `0x32` *(community-reported)* |
 
@@ -44,7 +42,7 @@ What EAC's driver looks at in other drivers.
 
 Drivers with valid signatures containing exploitable primitives that cheat loaders abuse. **EAC's driver-enumeration IOCTL path marks each loaded driver with its WDAC-match state.** Match → flag high severity.
 
-> [unverified against current corpus — carried over from prior community notes] The specific IOCTL name `DRIVER_LIST` is not re-derived in the byte-verified IOCTL surface. The driver currently exposes 15 IOCTLs in the range `0x22E007..0x22E06B` (all `METHOD_NEITHER`); of these, only `0x22E043` (the `Nt*VirtualMemory` arbitrate channel) has been byte-anchored (cycle 1 G010). The remaining 13 handler shapes require live-process WinDbg resolution and are tracked separately.
+> *[unverified against current corpus]* The specific IOCTL name `DRIVER_LIST` is not derived in the byte-verified IOCTL surface. The driver currently exposes 15 IOCTLs in the range `0x22E007..0x22E06B` (all `METHOD_NEITHER`); of these, only `0x22E043` (the `Nt*VirtualMemory` arbitrate channel) has been byte-anchored (cycle 1 G010). The remaining 13 handler shapes require live-process WinDbg resolution.
 
 Full catalog with capabilities + eras:
 
@@ -60,12 +58,12 @@ Full catalog with capabilities + eras:
 | `AMDRyzenMasterDriver.sys` | AMD (Ryzen Master) | MSR + memory primitives | 2020-2023 | WDAC blocked |
 | `cpuz141.sys` / `cpuz149.sys` | CPUID (CPU-Z) | MSR R/W + physical memory | long history | WDAC blocked variants |
 | `GLCKIO2.sys` | GIGABYTE (G Lock) | Primitive | 2021-2023 | WDAC blocked |
-| `WDLoadNTDriver.sys` / `WinRing0.sys` | WinRing0 (open source) | MSR + I/O | ancient-ish | WDAC blocks versions; new variants rotate |
+| `WDLoadNTDriver.sys` / `WinRing0.sys` | WinRing0 (open source) | MSR + I/O | legacy | WDAC blocks versions; new variants rotate |
 | `HwRwDrv.sys` / `HpqKbFiltr.sys` | various HP | Various | 2019-2022 | WDAC blocked |
 | `piddrv.sys` / `piddrv64.sys` | various | Memory primitives | 2020+ | WDAC blocked variants |
-| `rzpnk.sys` | Razer Synapse | Arbitrary primitive (CVE-2022-27235-ish) | 2021-2023 | WDAC blocked |
+| `rzpnk.sys` | Razer Synapse | Arbitrary primitive (CVE-2022-27235-class) | 2021-2023 | WDAC blocked |
 
-### How to find new BYOVDs (defender perspective)
+### Finding new BYOVDs (defender perspective)
 
 - **DeviceTree** on a loaded system — enumerate every driver and check for CreateFile-accessible device objects.
 - **IDA plugin to spot vulnerable primitive functions** — IOCTL handlers that call `MmMapIoSpace`, `ZwReadVirtualMemory`, raw MSR intrinsics.
@@ -93,7 +91,7 @@ A third-party tool (not from EAC) that:
 - Dumps any driver mapped through it to `C:\mapped_driver_N.bin`.
 - Idea from KDStinker (2019).
 
-**Why this matters for cheat developers:** if any software on the user's machine includes KDStealer (or similar), their kdmapper'd cheat driver can be captured to disk by a third party. Not an EAC detection — a parallel ecosystem threat.
+**Relevance:** if any software on the machine includes KDStealer (or similar), a kdmapper-mapped cheat driver can be captured to disk by a third party. Not an EAC detection — a parallel ecosystem threat.
 
 ### Hypervisor-based cheat detection
 
@@ -104,13 +102,13 @@ A type-2 or stealth type-1 hypervisor that reads game memory from the host. Hist
 - CPUID leaf 0x16 (frequency) returning unexpected values
 - rdtsc timing of operations that would cause vmexits under a hypervisor *(disputed — see note below)*
 
-**Disputed / historical — adversemiller correction (thread 781548, see [14 Part 10.5](14-blind-spots.md)):** community teardown reports that **EAC does NOT actually care about VM timing** in the current build — KVM-based paths (Nika-Read-Only, AutoVirt) are viable and not flagged by timing baselines. Treat the CPUID-timing / rdtsc-vmexit-timing entries above as legacy / theoretical rather than active signals until byte evidence confirms otherwise.
+**Disputed / historical (adversemiller, thread 781548, see [14 Part 10.5](14-blind-spots.md)):** community teardown reports that **EAC does not care about VM timing** in the current build — KVM-based paths (Nika-Read-Only, AutoVirt) are viable and not flagged by timing baselines. The CPUID-timing / rdtsc-vmexit-timing entries above are legacy / theoretical rather than active signals absent byte evidence.
 
 A well-written stealth hypervisor can defeat most individually. EAC's answer: raise to "suspicious" rather than "fatal" and let server-side ML correlate over multiple sessions.
 
 ---
 
-## Part 1.5 — Launcher-wrapper explicit tool blacklist (current build, as of 2026-12-05)
+## Part 1.5 — Launcher-wrapper explicit tool blacklist (current build, 2026-12-05)
 
 The launcher wrapper (`EasyAntiCheat.packed (1).dll`, ~36 MB, signed by "Epic Games Inc." — THP `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`, leaf valid 2026-02-02 → 2029-02-01, chain to DigiCert Trusted Root G4) performs **pre-flight tool/driver detection BEFORE the game launches**. Strings below were extracted from the current build (driver TDS 2026-11-20, Fortnite client EXE signed 2026-11-26):
 
@@ -169,7 +167,7 @@ Moonlight Engine            (NVIDIA GameStream FOSS clone — potential overlay 
 "SMEP Bypass (C)"
 ```
 
-EAC has specific code-pattern detection for known SMEP (Supervisor Mode Execution Prevention) bypass variants. Variants (A, D, etc.) likely exist in the fingerprint set but aren't visible as plain strings.
+EAC has specific code-pattern detection for known SMEP (Supervisor Mode Execution Prevention) bypass variants. Variants (A, D, etc.) likely exist in the fingerprint set but are not visible as plain strings.
 
 ### Possible cheat-family / variant ID codes
 
@@ -180,18 +178,18 @@ B957, S10, S11, S12, S13, N11, N14, XT15, UZF1, 2RT5, 99fT,
 2r@W, 01DB42, W2U8_ERROR
 ```
 
-These look like internal identifier codes for specific detected cheat families or variants, each mapping to a signature in the backend's correlation database.
+These are likely internal identifier codes for specific detected cheat families or variants, each mapping to a signature in the backend correlation database.
 
 ### Impact
 
-A classic "rename Cheat Engine to notcheat.exe" bypass **no longer works** against this literal-name list. Need:
-- Remove the original from PATH and launched-process lists.
-- Don't have any of the listed tools mapped into memory.
-- Kernel drivers with these names in their `.rdata` or filename also fail.
+Renaming Cheat Engine to avoid the literal-name list **no longer works**. The list matches:
+- Process names and paths — the original must not appear on PATH or in launched-process lists.
+- Any of the listed tools mapped into memory.
+- Kernel drivers with these names in their `.rdata` or filename.
 
-The blacklist is additive to EAC's rules.bin dynamic blacklist. The launcher refuses to spawn the game before EAC's driver/scanner even get a chance to run their scans.
+The blacklist is additive to EAC's rules.bin dynamic blacklist. The launcher refuses to spawn the game before EAC's driver/scanner run their scans.
 
-## Part 1.6 — Launcher-wrapper new pre-flight error codes (current build, as of 2026-12-05)
+## Part 1.6 — Launcher-wrapper new pre-flight error codes (current build, 2026-12-05)
 
 Full `launcher_error.*` taxonomy extracted from packed.dll strings in the current build (driver TDS 2026-11-20, Fortnite client EXE signed 2026-11-26):
 
@@ -241,7 +239,7 @@ error_tool_forbidden
 error_virtual (VM detected)
 ```
 
-### Specific new detection behaviors (current build, as of 2026-12-05)
+### Specific new detection behaviors (current build, 2026-12-05)
 
 | Error key | What triggers it |
 |-|-|
@@ -319,13 +317,13 @@ And per **Reubinator13** (UC legend, thread 781256):
 
 ### Mechanism 1: Frame-counting from instrumented functions
 
-EAC places call-stack-capturing probes at specific points inside the game. From those probes, it walks the stack upward. If a frame **leaves a specified module within X frames** of the probe, that's an anomaly — it means the natural call chain was redirected outside the expected module (e.g. your external invoker's code sits outside the game's modules).
+EAC places call-stack-capturing probes at specific points inside the game. From those probes, it walks the stack upward. If a frame **leaves a specified module within X frames** of the probe, that is an anomaly — it means the natural call chain was redirected outside the expected module (e.g. an external invoker's code sits outside the game's modules).
 
 Example: EAC probes a specific UE function. It expects the call stack to go `GameCode → GameCode → GameCode → ...` within the game's modules. If frame-2 is outside any legit module, the call chain leaked → hooked.
 
 ### Mechanism 2: Function-unwind detection
 
-EAC walks the call stack via `RtlCaptureStackBackTrace` or similar unwind APIs at specific instrumented points inside the game process. Stack frames that don't correspond to function-unwind-data-valid return addresses → flag.
+EAC walks the call stack via `RtlCaptureStackBackTrace` or similar unwind APIs at specific instrumented points inside the game process. Stack frames that do not correspond to function-unwind-data-valid return addresses → flag.
 
 This is why the "external invoker to call internal UFUNCTIONs" approach has a limited lifespan — the stack walk catches it even if the data read/write succeeds.
 
@@ -337,7 +335,7 @@ This is why the "external invoker to call internal UFUNCTIONs" approach has a li
 - RSP alignment must match what a natural call chain would produce.
 - Need to replicate: return addresses, RBP frames, unwind data consistency, stack pointer alignment.
 
-Simple "gadget-based" call spoofers don't work against current-build EAC.
+Simple "gadget-based" call spoofers do not work against current-build EAC.
 
 ---
 
@@ -354,7 +352,7 @@ Simple "gadget-based" call spoofers don't work against current-build EAC.
 | **Instrumentation callback hooks** | `ProcessInstrumentationCallback` nonzero without EAC's knowledge → flag |
 | **PT (Processor Trace) / LBR abuse** | Current-build queries MSR `0x1D9` (`DEBUGCTL`) via the driver to detect LBR active unexpectedly |
 
-**Why "hook briefly" has a shelf life:** The hook detector runs on a ~2-5 second rotation. A cheat that hooks for 500ms, does its thing, unhooks for 2 seconds has **maybe a 25% chance per cycle of being caught**. Over a match's ticks that's effectively guaranteed.
+**Why "hook briefly" has a shelf life:** The hook detector runs on a ~2-5 second rotation. A cheat that hooks for 500ms, does its thing, unhooks for 2 seconds has **maybe a 25% chance per cycle of being caught**. Over a match's ticks that is effectively guaranteed.
 
 ---
 
@@ -383,7 +381,7 @@ Each has been used in cheat deployment. EAC's countermeasures are current-build 
 
 Effect: process on disk appears legitimate (modification was rolled back), but running process's memory is modified PE.
 
-**Catch:** process memory hash doesn't match on-disk file hash → integrity check catches.
+**Catch:** process memory hash does not match on-disk file hash → integrity check catches.
 
 ### 4.3 — Process Herpaderping
 
@@ -423,7 +421,7 @@ Effect: on-disk file modified post-process-creation; running process's memory is
 ### 4.7 — COM Hijacking (per-user)
 
 1. Register a per-user COM CLSID that masquerades as a frequently-loaded system component.
-2. Target process loads your DLL via COM.
+2. Target process loads the attacker DLL via COM.
 
 **Catch:** EAC's load-image notify callback sees the DLL's path (non-system) and flags via rules.bin's path-suffix section.
 
@@ -448,7 +446,7 @@ Effect: on-disk file modified post-process-creation; running process's memory is
 
 ### 4.10 — Ghost writing
 
-Allocate executable memory in target, write code, but never create a thread. Rely on a legitimate thread to hit a specific function pointer you've overwritten.
+Allocate executable memory in target, write code, but never create a thread. Rely on a legitimate thread to hit a specific function pointer that has been overwritten.
 
 **Catch:** write-to-target requires PROCESS_VM_WRITE → ObCallback strip.
 
@@ -485,13 +483,13 @@ Variation: inject via a kernel-mode writer, bypassing ObCallback strip.
 
 Advanced: register as a PPL subscriber to the TI provider, consume events before EAC does, selectively drop events relating to the cheat's own operations.
 
-**Catch:** PPL requires specific signing; cheat doesn't have it. Attempts to register without proper signing fail.
+**Catch:** PPL requires specific signing; cheat does not have it. Attempts to register without proper signing fail.
 
 ---
 
 ## Part 5 — Hypervisor-based cheats with EPT page splitting
 
-The gold standard of cheat stealth. Expensive to develop, hard to detect, limited operator population.
+The highest tier of cheat stealth. Expensive to develop, hard to detect, limited operator population.
 
 ### 5.1 — What a type-1 cheat hypervisor is
 
@@ -541,18 +539,18 @@ The cheat wants to hook `MmCopyVirtualMemory` to return fake data when EAC's dri
 
 Historically theorized detection surface — MSR state primarily, with timing as a secondary (now disputed) axis:
 
-- **CPUID timing** *(disputed)* — VM-exits on CPUID increase its cost; timing baseline *was* theorized to flag. Per adversemiller (thread 781548, [14 Part 10.5](14-blind-spots.md)) the current build **does NOT care about VM timing** — KVM paths (Nika-Read-Only, AutoVirt) run without being flagged on this axis.
+- **CPUID timing** *(disputed)* — VM-exits on CPUID increase its cost; timing baseline *was* theorized to flag. Per adversemiller (thread 781548, [14 Part 10.5](14-blind-spots.md)) the current build **does not care about VM timing** — KVM paths (Nika-Read-Only, AutoVirt) run without being flagged on this axis.
 - **MSR state anomalies** — some hypervisors leak state in MSRs the guest can read.
 - **APIC ID topology** inconsistencies.
 - **TSC-adjust MSR** nonzero when hypervisor adjusts TSC.
 - **LBR / Intel PT state** — `IA32_DEBUGCTL` MSR observable.
-- **PT-mode checks** — RDMSR patterns that vmexit return data that doesn't match bare-metal.
+- **PT-mode checks** — RDMSR patterns that vmexit return data that does not match bare-metal.
 
-Current 2026 state: a well-written stealth hypervisor is **not caught by individual-session analysis**. MSR / APIC state and behavioral ML correlating across sessions are the real detection — timing alone is not, per the adversemiller correction.
+Current 2026 state: a well-written stealth hypervisor is **not caught by individual-session analysis**. MSR / APIC state and behavioral ML correlating across sessions are the real detection — timing alone is not, per adversemiller (thread 781548).
 
 ### 5.6 — Public hypervisor projects
 
-- **SimpleVisor (Satoshi Tanda)** — educational hypervisor. Base for many stealth hypervisor cheats. Repo-public, well-commented.
+- **SimpleVisor (Satoshi Tanda)** — educational hypervisor. Base for many stealth hypervisor cheats. Public repository, well-commented.
 - **HyperDbg (wbenny)** — hypervisor-based debugger. Not a cheat tool but the primitives are directly applicable.
 - **DdiMon (Satoshi Tanda)** — hypervisor-based device driver interface monitor. Teaches the EPT-based function-hooking primitive.
 - **Daax Rynd's Intel PT research** — reading game state via PT without touching memory.
@@ -566,7 +564,7 @@ Current 2026 state: a well-written stealth hypervisor is **not caught by individ
 
 **Via BYOVD, late-load:**
 - Uses a vulnerable signed driver to map the hypervisor into kernel memory.
-- Harder to transition cleanly — Windows may already be in a state the hypervisor's entry handler doesn't gracefully take over.
+- Harder to transition cleanly — Windows may already be in a state the hypervisor's entry handler does not gracefully take over.
 - Not visible in LDR (manual-mapped).
 
 **Via UEFI bootkit:**
@@ -583,7 +581,7 @@ Current 2026 state: a well-written stealth hypervisor is **not caught by individ
 - **Ring -2** on x86 (lower privilege than hypervisor).
 - Entered via SMI (System Management Interrupt).
 - CPU saves state, jumps to SMM handler in SMRAM.
-- SMRAM is physically isolated — OS/hypervisor can't touch it.
+- SMRAM is physically isolated — OS/hypervisor cannot touch it.
 - Returns via RSM instruction.
 
 ### 6.2 — SMM as a cheat primitive
@@ -671,13 +669,13 @@ First publicly-disclosed UEFI bootkit that bypassed Secure Boot (via CVE-2022-21
 Relevance to cheats:
 - **Can install a cheat driver that persists across OS reinstalls** (lives in ESP, not NTFS).
 - **Can disable HVCI selectively** → unsigned cheat drivers run.
-- **Pre-dates EAC's service start** → EAC's baseline captures the bootkit's effects as "normal."
+- **Pre-dates EAC's service start** → EAC's baseline captures the bootkit is effects as "normal."
 
 Not publicly sold as cheat — forum-level sales at $5000+ per copy.
 
 ### 7.4 — CosmicStrand
 
-Another UEFI implant, more stealthy than BlackLotus (doesn't touch bootmgr; lives in SMM via vulnerable firmware).
+Another UEFI implant, more stealthy than BlackLotus (does not touch bootmgr; lives in SMM via vulnerable firmware).
 
 ### 7.5 — How EAC handles bootkits
 
@@ -687,7 +685,7 @@ Current EAC:
 - Reports HVCI state — disabled flags.
 - Reports WBCL (Measured Boot Log) via the kernel's measured-boot surface. *(Specific symbol name `BootEfiActiveSec` is community-reported; not independently byte-anchored against the current corpus.)*
 
-So while bootkits can run cheat code, they produce **massive HWID anomalies** that correlate against the ban hash. End-state: works for a while, then HWID ban; next machine requires fresh bootkit install.
+So while bootkits can run cheat code, they produce **strong HWID anomalies** that correlate against the ban hash. End-state: works for a while, then HWID ban; next machine requires fresh bootkit install.
 
 ### 7.6 — Persistence economics
 
@@ -759,7 +757,7 @@ For a DMA cheat reading game state:
 When enabled, every DMA transaction goes through address translation.
 
 **Attacker response:**
-- Install DMA card in a slot that's not IOMMU-protected (cold-plug internal PCIe slot).
+- Install DMA card in a slot that is not IOMMU-protected (cold-plug internal PCIe slot).
 - Convince user to disable IOMMU in BIOS.
 - Use firmware vulnerabilities to disable DMA remapping.
 
@@ -780,7 +778,7 @@ Trivial to write a user-mode program on control PC that opens `/proc/<game_pid>/
 
 ### 8.8 — Prominent DMA vendor history
 
-Not endorsements — names that come up in RE context:
+Names that appear in RE contexts:
 
 - **PCILeech** — ulfrisk / Ulf Frisk's academic DMA research tool. Foundational.
 - **MemProcFS** — ulfrisk's follow-up. Works with Screamer hardware.
@@ -794,7 +792,7 @@ Not endorsements — names that come up in RE context:
 
 ### 9.1 — What kmbox is
 
-A device that sits between your mouse and your game PC. Receives mouse input over USB, can inject arbitrary USB HID events into the game PC's USB stack.
+A device that sits between the mouse and the game PC. Receives mouse input over USB and can inject arbitrary USB HID events into the game PC's USB stack.
 
 Used for:
 - Recoil compensation.
@@ -841,7 +839,7 @@ This is the hardest cheat category to catch. Current-build input ML is specifica
 
 - The game's rendered frame lives in GPU memory.
 - CUDA/OpenCL/DirectCompute can execute on GPU alongside the game.
-- GPU memory access from a sibling process doesn't go through CPU.
+- GPU memory access from a sibling process does not go through CPU.
 
 ### 11.2 — Architecture
 
@@ -902,7 +900,7 @@ Caught via:
 
 Hardware or software that generates recoil-compensation mouse patterns.
 
-Caught by input anomaly detector's distributional analysis. Real human recoil compensation has characteristic noise; macros don't.
+Caught by input anomaly detector's distributional analysis. Real human recoil compensation has characteristic noise; macros do not.
 
 ---
 
@@ -954,7 +952,7 @@ Several multi-year posts on EAC internals:
 
 ### UC-forum driver reversal
 
-The source of this repo's [02 kernel driver](02-kernel-driver.md) content. Current-build teardown with real RVAs.
+Source of the [02 kernel driver](02-kernel-driver.md) content. Current-build teardown with real RVAs.
 
 ### can1357 / NoVmp
 
@@ -996,7 +994,7 @@ Mandiant documented multiple cases of malicious actors obtaining Microsoft-signe
 | In-process manual-mapped | VAD walker (ground truth) | Transient-exec detector, entropy check |
 | In-process hollowing | Integrity timer | Pattern scan on hollowed region |
 | Kernel driver (BYOVD) | driver-enumeration IOCTL + WDAC state | callback-enumeration IOCTL |
-| Kernel driver (manual-mapped) | callback-enumeration IOCTL | VAD scan can't see it; behavioral |
+| Kernel driver (manual-mapped) | callback-enumeration IOCTL | VAD scan cannot see it; behavioral |
 | Hypervisor cheat | Anti-VM (CPUID timing, APIC, HV brand) | Behavioral correlation |
 | Hypervisor + EPT splitting | Timing + MSR state only | Behavioral correlation (primary) |
 | SMM cheat | Firmware fingerprint + TPM PCR drift | Behavioral correlation (primary) |
@@ -1008,7 +1006,7 @@ Mandiant documented multiple cases of malicious actors obtaining Microsoft-signe
 | Trigger-bot pixel sampler | Input time-to-shot + frame-capture ML | — |
 | Macro / recoil script | Input distributional ML | — |
 
-**The pattern:** EAC catches client-process anomalies. Fortnite's server-authoritative checks catch game-state anomalies. Behavioral ML correlates across both. External cheats evade EAC but can't evade game-state checks because the cheat has to affect game state to be useful.
+**The pattern:** EAC catches client-process anomalies. Fortnite's server-authoritative checks catch game-state anomalies. Behavioral ML correlates across both. External cheats evade EAC but cannot evade game-state checks because the cheat has to affect game state to be useful.
 
 ---
 
@@ -1026,7 +1024,7 @@ Mandiant documented multiple cases of malicious actors obtaining Microsoft-signe
 | UEFI bootkit cheats | Slowest | Years, if ever, by current EAC |
 | SMM-based cheats | Theoretical, almost no real deployment | Essentially undetectable from OS |
 
-**Practical reality:** every cheat caught eventually unless it's hardware-external. The variable is time horizon.
+**Practical reality:** every cheat caught eventually unless it is hardware-external. The variable is time horizon.
 
 Commercial cheat markets price accordingly:
 - Public cheats: $5/week
@@ -1082,10 +1080,10 @@ End state: lives for 3-6 months per hardware setup. HWID ban. Operator buys new 
 
 ## Part 19 — Why most cheaters get caught
 
-**Not because the cheat was bad.** Because they got greedy with it.
+Detection comes from statistical consistency over hundreds of sessions, not from a single failed check.
 
 - Statistical aim perfection over hundreds of sessions is the detection.
-- The per-handler feature-flag system (see [04 user-mode agent Part 16](04-user-mode-agent.md#part-16--trust-score-model-how-eac-decides-what-runs-on-your-machine)) rotates detections per session — "I bypassed check X" doesn't help when backend rotates to check Y.
+- The per-handler feature-flag system (see [04 user-mode agent Part 16](04-user-mode-agent.md#part-16--trust-score-model-how-eac-decides-what-runs-on-your-machine)) rotates detections per session — "I bypassed check X" does not help when backend rotates to check Y.
 - Trust-score accumulates across sessions. Spoofing one machine identifier helps; spoofing all 20+ identifiers consistently is the full problem.
 
 ---

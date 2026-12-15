@@ -1,7 +1,6 @@
 ---
 title: HWID Fingerprinting
 layer: backend
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -16,7 +15,7 @@ telemetry channel for backend correlation. This document covers the
 collection machinery (byte-verified where the corpus proves it), the
 composite model (public research), and the spoofing surface. Collection
 happens in user mode and kernel; the fingerprint is *consumed* by the
-backend — hence the backend layer tag, with collection cross-links.
+backend.
 
 ## Internals
 
@@ -59,14 +58,12 @@ a.dll and b.dll; `Ident`/`ident` telemetry schema keys in all four
 binaries. **[byte]** (`DETECTION_tpm_attestation.md`,
 `SVC_TPM_MANUAL_WALKTHROUGH.md`, `ARCHITECTURAL_FACTS.md` §7)
 
-*Correction note:* older corpus summaries (`EAC_FINAL_DOSSIER.md` §4.5,
-`ARCHITECTURAL_FACTS.md` §7/§10) describe in-process TPM2_CC Create
-`0x153` / Load `0x157` / Certify `0x148` assembly and a hardcoded
-persistent handle `0x810eac00`. The dedicated TPM audit
-(`DETECTION_tpm_attestation.md`, methodology in its §8) refuted that:
-those command codes appear only as entries in the `0x4b4d60` lookup
-table, never written to a TPM buffer. This doc follows the dedicated
-audit.
+In-process TPM2_CC Create `0x153` / Load `0x157` / Certify `0x148`
+assembly and a hardcoded persistent handle `0x810eac00` (described in
+`EAC_FINAL_DOSSIER.md` §4.5, `ARCHITECTURAL_FACTS.md` §7/§10) do not
+occur: those command codes appear only as entries in the `0x4b4d60`
+lookup table, never written to a TPM buffer
+(`DETECTION_tpm_attestation.md`, methodology in its §8).
 
 **Boot-integrity coupling** — TPM PCR 4/5/7/8 + WBCL measured-boot data
 feeds `error_patched_boot_loader`; ntoskrnl `.text` hash feeds
@@ -99,7 +96,7 @@ anchors so that no single change clears it:
 | Peripherals | monitor EDID, USB device serials (publicly reported) |
 
 Server-side, the composite tolerates single-component drift (a GPU swap
-doesn't reflag a machine) while flagging wholesale rotation — fuzzy-match
+does not reflag a machine) while flagging wholesale rotation — fuzzy-match
 scoring is the publicly documented approach for AC HWID systems. **[ext]**
 
 ### Where it lands
@@ -121,7 +118,7 @@ and is enforced as the HWID ban class in
   accounts, or one account across many composites. **[ext]**
 - **Hooked collection APIs** — the byte-verified CPUID duplication across
   binaries (independent collectors rather than one shared routine) is
-  consistent with cross-checking; a hooked single path can't taint every
+  consistent with cross-checking; a hooked single path cannot taint every
   collector identically. **[byte]** (duplication) **[inf]** (purpose)
 
 ## Known Bypass Surface (historical/public)
@@ -131,7 +128,7 @@ Conceptual only:
 - **Serial spoofing drivers/hooks** — public "HWID spoofer" tooling hooks
   or filters the collection points (SMBIOS tables, disk serial IRPs,
   WMI/Win32 providers). Counter: multi-anchor composites + kernel-side
-  collection that doesn't share the hooked path. **[ext]**
+  collection that does not share the hooked path. **[ext]**
 - **TPM exclusion** — clearing/disabling TPM to remove the strongest
   anchor; counter: attestation-refusal scoring + boot-integrity checks
   (PCR/WBCL above). **[ext]**
@@ -140,7 +137,7 @@ Conceptual only:
   ([./16_hypervisor_detection.md](./16_hypervisor_detection.md)) — Xen/
   QEMU/VBox strings byte-verified in a.dll, QEMU in the driver. **[byte]**
 - **Registry-only spoofing** — editing MachineGuid-class values; the
-  shallowest class, answered by hardware anchors that don't live in the
+  shallowest class, answered by hardware anchors that do not live in the
   registry. **[ext]**
 
 ## References
@@ -166,9 +163,7 @@ Conceptual only:
 ## Part 2 — HWID spoofing surface
 
 
-Covers **every HWID source EAC reads**, the mechanism by which each source is actually read on Windows, how kernel-level spoofers alter each source, the kernel hazards (PatchGuard / HVCI / ETW-TI / WDAC) that constrain spoofers, and the full spoofer architecture requirements.
-
-Consolidates everything about machine-identity attack surface into one reference.
+Covers **every HWID source EAC reads**, the mechanism by which each source is read on Windows, how kernel-level spoofers alter each source, the kernel hazards (PatchGuard / HVCI / ETW-TI / WDAC) that constrain spoofers, and the full spoofer architecture requirements.
 
 ---
 
@@ -475,9 +470,9 @@ A spoofer that wants to change what EAC sees has to patch **all three paths**. T
 
 **The caching problem:** Windows caches the SMBIOS table at boot. A proper spoofer alters the cached copy inside ntoskrnl's data section too.
 
-**The drift-detector problem:** EAC's `env_worker` runs environment-consistency checks on a periodic cadence (commonly reported as ~30s by community analysts; the exact interval is behind VMP and has not been byte-verified on the current driver build — treat the 30s figure as *order-of-magnitude*, not an authoritative constant). It re-reads SMBIOS vs session-init snapshot. Lazy spoofers get caught. `[unverified cadence against current corpus]`
+**The drift-detector problem:** EAC's `env_worker` runs environment-consistency checks on a periodic cadence (commonly reported as ~30s by community analysts; the exact interval is behind VMP and has not been byte-verified on the current driver build — the 30s figure is *order-of-magnitude*, not an authoritative constant). It re-reads SMBIOS vs session-init snapshot. Spoofers that do not re-persist are caught. `[unverified cadence against current corpus]`
 
-**ACPI table spoof-weight table** — covers **every ACPI table the shipped `spoof.sys` actually patches** (34 tables; verified against the driver's verbatim string block in Part 4). Builders that only patch the top ~17 leave the rest fingerprinting the host:
+**ACPI table spoof-weight table** — covers **every ACPI table the shipped `spoof.sys` patches** (34 tables; verified against the driver's verbatim string block in Part 4). Builders that only patch the top ~17 leave the rest fingerprinting the host:
 
 | Table | What it is | Spoof weight |
 |-|-|-|
@@ -519,11 +514,11 @@ Tables above the horizontal section in the real `spoof.sys` are the "classic ~17
 - `"System Manufacturer"`
 - Known public OEM strings reused by spoofers
 
-Known fake BIOS version strings and known-fake OEM strings are matched by analogous anomaly tables. The specific section indices `0x70` / `0x71` reported by prior community notes have not been reconfirmed against the current driver — treat the *existence* of the anomaly tables as byte-plausible, the exact section numbering as community-sourced. `[section-index numbers unverified against current corpus]`
+Known fake BIOS version strings and known-fake OEM strings are matched by analogous anomaly tables. The specific section indices `0x70` / `0x71` reported by community notes are not reconfirmed against the current driver: the *existence* of the anomaly tables is byte-plausible; the exact section numbering is community-sourced. `[section-index numbers unverified against current corpus]`
 
 ### 2.2 — Disk serials — **direct cache-bypassing IOCTLs**
 
-**Important detail from alexanderyy (thread 778933):**
+**Per alexanderyy (thread 778933):**
 
 > disks (with direct ioctl's that don't use cache too)
 
@@ -537,7 +532,7 @@ EAC uses **direct IOCTLs that bypass the Windows storage cache** when reading di
 
 The IOCTL is handled by `\Driver\disk` → `\Driver\storport` → the SCSI/NVMe miniport. A spoofer either hooks `disk.sys`'s dispatcher (more PatchGuard-flaggable) or — more durably — registers a filter driver above `disk.sys`.
 
-**Must filter every IOCTL, not just the first cached one.** Lazy spoofers that trust Windows's caching lose this battle.
+**Must filter every IOCTL, not just the first cached one.** Spoofers that trust Windows caching lose this battle.
 
 **NVMe-specific identifiers** via `IOCTL_STORAGE_PROTOCOL_COMMAND`:
 - NVMe `identify-controller` returns `EUI64` (8 bytes) and `NGUID` (16 bytes).
@@ -549,16 +544,16 @@ The IOCTL is handled by `\Driver\disk` → `\Driver\storport` → the SCSI/NVMe 
 
 **Spoofer considerations:**
 1. Disk serials are read at various times by various code paths. The spoofer has to filter every path.
-2. Filter driver above `disk.sys` is the clean approach.
+2. Filter driver above `disk.sys` is the standard approach.
 3. Current-build EAC compares disk serial via both the user-mode IOCTL path and a WMI query. A spoofer that only hooks one shows drift.
 
-### 2.3 — MAC addresses — **FOUR collection paths (critical update)**
+### 2.3 — MAC addresses — **FOUR collection paths**
 
 Per community analyst **alexanderyy** (UnknownCheats thread 778933; community-sourced, not byte-reconfirmed on current driver — the Nt*VirtualMemory arbitrate channel the driver *does* expose on the current build is byte-verified separately at IOCTL `0x22E043`, routed through the usermode stub covered in [docs/04](04-user-mode-agent.md)):
 
 > Permanent MAC is collected 4 different places, common ndis way, then own entry from arp table, ExAllocateUUID and PCIE Config Space DSN (unspoofable without hypervisor)
 
-(**Spelling correction:** `ExAllocateUUID` is not a real `ntoskrnl` export. The actual kernel APIs are `ExUuidCreate` (single UUID, modern name) and `ExAllocateUuids` (batch of UUIDs, plural lowercase). alexanderyy's shorthand covers both; EAC reads whichever the current build calls. A hook written against the literal spelling `ExAllocateUUID` resolves to nothing.)
+(`ExAllocateUUID` is not a real `ntoskrnl` export. The actual kernel APIs are `ExUuidCreate` (single UUID, modern name) and `ExAllocateUuids` (batch of UUIDs, plural lowercase). alexanderyy's shorthand covers both; EAC reads whichever the current build calls. A hook written against the literal spelling `ExAllocateUUID` resolves to nothing.)
 
 Four collection paths EAC uses for permanent-MAC fingerprinting:
 
@@ -567,13 +562,13 @@ Four collection paths EAC uses for permanent-MAC fingerprinting:
 | 1 | **`OID_802_3_PERMANENT_ADDRESS` via NDIS** | NDIS filter driver (standard approach) |
 | 2 | **ARP table own-entry** | Hook ARP table API or filter at NDIS |
 | 3 | **`ExUuidCreate` / `ExAllocateUuids`** — v1 UUID generation historically embeds the first NIC's MAC into the node field of generated UUIDs | Hook `ExUuidCreate` (single) and/or `ExAllocateUuids` (batch) and rewrite the trailing 6 bytes of each output UUID. EAC reads whichever variant the current build calls, so a complete spoofer hooks both. |
-| 4 | **PCIe Config Space DSN** (Device Serial Number capability) | **UNSPOOFABLE without hypervisor** |
+| 4 | **PCIe Config Space DSN** (Device Serial Number capability) | **Not spoofable without a hypervisor** |
 
-#### The PCIe Config Space DSN path — the hardest one
+#### The PCIe Config Space DSN path
 
 The PCIe Device Serial Number is an extended capability (`capability ID 0x03`) on PCIe devices that includes the EUI-64, which embeds the device's MAC for NICs. Reading via PCI config space (`setupapi` → `IoGetDeviceProperty` → read config space directly from the HAL).
 
-**Why it's unspoofable without a hypervisor:** Reads go directly to the PCIe root complex / IOMMU translation. There's no kernel-callable hook point between the config-read instruction and the hardware response. A hypervisor can intercept PCIe config-space reads at the VM-exit level; a kernel driver cannot.
+**Why it is not spoofable without a hypervisor:** Reads go directly to the PCIe root complex / IOMMU translation. There is no kernel-callable hook point between the config-read instruction and the hardware response. A hypervisor can intercept PCIe config-space reads at the VM-exit level; a kernel driver cannot.
 
 #### Operational implication
 
@@ -581,15 +576,15 @@ A spoofer that only hooks the NDIS path leaves three other collection paths expo
 1. NDIS filter for path 1.
 2. ARP-table interception for path 2.
 3. `ExUuidCreate` **and** `ExAllocateUuids` hooks for path 3 (both; the correct kernel exports — `ExAllocateUUID` is not a real symbol).
-4. **Hypervisor for path 4** — or accept the PCIe DSN contribution to your HWID hash and hope the backend tolerates drift.
+4. **Hypervisor for path 4** — or accept the PCIe DSN contribution to the HWID hash.
 
-Most commercial HWID spoofers only hit path 1 (and maybe 2). This is why "I spoofed my MAC but still get HWID banned" is a common experience — the other three paths still reveal the real MAC.
+Most commercial HWID spoofers only hit path 1 (and maybe 2); the other three paths still reveal the real MAC.
 
-**MAC prefix hazard still applies:** If your fake permanent MAC uses a prefix not matching any registered OUI, EAC flags. The anomaly list blocks known fake prefixes. A spoofer generates MACs with real-OUI prefixes. And now all 4 paths need to agree on the fake value.
+**MAC prefix hazard:** If a fake permanent MAC uses a prefix not matching any registered OUI, EAC flags it. The anomaly list blocks known fake prefixes. A spoofer generates MACs with real-OUI prefixes, and all 4 paths need to agree on the fake value.
 
 ### 2.4 — CPU identifiers
 
-CPUID is a CPU instruction. The kernel can intercept it via VT-x / AMD-V by causing vmexits — but that's a **hypervisor-level** spoofer, not a driver one. **On bare metal, CPUID returns what the silicon returns. You cannot spoof CPUID via a kernel driver.**
+CPUID is a CPU instruction. The kernel can intercept it via VT-x / AMD-V by causing vmexits — that is a **hypervisor-level** spoofer, not a driver one. **On bare metal, CPUID returns what the silicon returns; CPUID cannot be spoofed via a kernel driver.**
 
 **Spoofer options:**
 
@@ -608,7 +603,7 @@ CPUID is a CPU instruction. The kernel can intercept it via VT-x / AMD-V by caus
 **Spoofing:**
 - Hook `IDXGIAdapter::GetDesc1` at user-mode inside the agent.
 - Or more durably at `dxgi.dll` system-wide. **But** EAC's integrity timer hashes `dxgi.dll`'s `.text`, so inline-patching in memory is caught.
-- Need API-hook approach that doesn't modify `.text` — EAT/IAT hooking (own detection surface) or `PAGE_EXECUTE_WRITECOPY` CoW tricks.
+- Need API-hook approach that does not modify `.text` — EAT/IAT hooking (own detection surface) or `PAGE_EXECUTE_WRITECOPY` CoW tricks.
 
 **Vendor-specific UUIDs** read via NVAPI/ADLX/IGCL. Per-vendor hook work.
 
@@ -624,45 +619,43 @@ Stored in registry: `HKLM\SYSTEM\CurrentControlSet\Enum\DISPLAY\*\*\Device Param
 
 Current-build EAC queries TPM EK via TBS (TPM Base Services) APIs. EK public is the strongest-stable hardware identifier.
 
-#### Nuance per alexanderyy (UC thread 778933)
+#### Per alexanderyy (UC thread 778933)
 
 > TPM is collected but i don't think it is used.
 
-alexanderyy's observation of Fortnite EAC: TPM EK values **are collected** but may **not be used in the ban-hash itself**. The collection might be for separate behavioral correlation or future-use, not current HWID-ban binding.
+alexanderyy's observation of Fortnite EAC: TPM EK values **are collected** but may **not be used in the ban-hash itself**; collection might be for separate behavioral correlation or future use, not current HWID-ban binding. Current-build enforcement may primarily use SMBIOS + disk serials + MAC + machine GUID rather than TPM EK.
 
-This is uncertain. Treat as: **collect TPM anyway**, assume it matters, but recognize that current-build enforcement may primarily use SMBIOS + disk serials + MAC + machine GUID rather than TPM EK.
+#### How EAC validates TPM attestation (per flow1777, thread 781177)
 
-#### How EAC actually validates TPM attestation (per flow1777, thread 781177)
-
-> EAC go through tbs.sys directly or do remote attestation where the tpm signs a nonce with the fused EK and ms/vendor pki validates it server side, your hook never touches that signed material.
+> EAC goes through tbs.sys directly, or performs remote attestation where the TPM signs a nonce with the fused EK and MS/vendor PKI validates it server-side; hooks never touch that signed material.
 
 Two paths:
 1. **Direct `tbs.sys` calls** — EAC's driver calls `TbsiSubmitCommand`, `TbsiGetDeviceInfo`, etc. Returns include the EK public portion.
-2. **Remote attestation** — TPM signs a nonce with the fused EK, result sent to Epic's backend, MS/vendor PKI validates server-side. **Hooks don't touch this** — the signed material is produced inside the TPM.
+2. **Remote attestation** — TPM signs a nonce with the fused EK, result sent to Epic's backend, MS/vendor PKI validates server-side. Hooks do not touch this — the signed material is produced inside the TPM.
 
 #### Sanity check tool
 
-**`tpmtool getdeviceinformation`** — reads TPM EK via the same path EAC uses. If a spoofer is working at the TBS level, this command shows the spoofed EK. If it shows the real EK after your spoofer is loaded, your hook isn't hitting EAC's actual read path.
+**`tpmtool getdeviceinformation`** — reads TPM EK via the same path EAC uses. If a spoofer works at the TBS level, this command shows the spoofed EK. If it shows the real EK after the spoofer is loaded, the hook is not hitting EAC's read path.
 
 #### Reference projects
 
 Mentioned in thread 781177:
 - **hitome55's "Bypassing TPM/Secureboot" thread** on UC anti-cheat-research.
-- **qwnd1's pulzar-hypervisor base** — kernel/bare-metal TPM emulation starting point. qwnd1 is a UC legend who notes: *swtpm is horrible for this use case (usermode-only). Bare-metal TPM emulation needs a TPM worker thread because crypto operations are slow and synchronous responses create visible lag.*
+- **qwnd1's pulzar-hypervisor base** — kernel/bare-metal TPM emulation starting point. qwnd1 notes: *swtpm is horrible for this use case (usermode-only). Bare-metal TPM emulation needs a TPM worker thread because crypto operations are slow and synchronous responses create visible lag.*
 
-For freestanding (kernel/pre-OS) TPM emulation: **TCG reference code** can be compiled freestanding if you supply the mandatory platform layer. Serious engineering effort (weeks).
+For freestanding (kernel/pre-OS) TPM emulation: **TCG reference code** can be compiled freestanding if the mandatory platform layer is supplied. Serious engineering effort (weeks).
 
 **Why TPM is nearly impossible to spoof:**
-- EK private key never leaves the TPM. You can't extract it.
+- EK private key never leaves the TPM and cannot be extracted.
 - Quotes are AIK-signed, AIKs are themselves rooted in the EK.
-- Even if you virtualize the TPM, the EK is different, and Epic's backend binds the session to the EK it saw on signup.
+- Even with a virtualized TPM, the EK is different, and Epic's backend binds the session to the EK it saw on signup.
 
 **Spoofing options:**
 
 | Approach | Trade-off |
 |-|-|
 | Virtualized TPM (fTPM / dTPM emulation in a hypervisor) | EAC detects hypervisors → triggers anti-VM flags |
-| Clearing the physical TPM (changes EK) | **One-shot** — destroys your BitLocker keys among other things |
+| Clearing the physical TPM (changes EK) | **One-shot** — destroys BitLocker keys among other things |
 | Hook TBS at user-mode or driver level to return altered EK public | Fragile; EAC's env_worker re-reads |
 
 **No general-purpose durable TPM EK spoofer exists** that is robust against re-read drift.
@@ -693,9 +686,9 @@ Windows measures boot into TPM PCRs. Key PCR meanings:
 
 ### 2.9 — Windows identity fields
 
-Machine GUID, ProductId, DigitalProductId, SQMClient MachineId — all registry writes. Spoofable trivially **but** EAC's `env_worker` re-reads periodically (community-cited ~30s — unverified against current corpus). So long as the spoofer altered the registry before session start AND values remain altered, fine. Windows itself doesn't regenerate these except at reinstall/sysprep.
+Machine GUID, ProductId, DigitalProductId, SQMClient MachineId — all registry writes. Spoofable trivially, but EAC's `env_worker` re-reads periodically (community-cited ~30s — unverified against current corpus); the registry must be altered before session start and the values must remain altered. Windows does not regenerate these except at reinstall/sysprep.
 
-**Cross-reference note** (byte-verified cycle 3): EAC's user-mode service persists two anchors across reboots at `HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS\ErrRpt_LastInitInfo1` (QWORD, last driver kernel VA) and `ErrRpt_LastInitInfo2` (DWORD, loaded image size), plus `Attestation\QuoteKeyStatus` / `QuoteKeyStatusCode` (TPM AIK provisioning state). These are *EAC-side* persistent fingerprints and are *in addition to* the Windows-identity fields above — a complete spoofer must consider that EAC's own last-launch state on disk is part of the correlation surface.
+**Cross-reference (byte-verified):** EAC's user-mode service persists two anchors across reboots at `HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS\ErrRpt_LastInitInfo1` (QWORD, last driver kernel VA) and `ErrRpt_LastInitInfo2` (DWORD, loaded image size), plus `Attestation\QuoteKeyStatus` / `QuoteKeyStatusCode` (TPM AIK provisioning state). These are *EAC-side* persistent fingerprints in addition to the Windows-identity fields above; EAC's own last-launch state on disk is part of the correlation surface.
 
 **User SID** — tied to the local user account. "Switch user accounts" is the non-spoof workaround.
 
@@ -709,7 +702,7 @@ GUID: `{F4E1897C-BB5D-5668-F1D8-040F4D8DD344}`.
 
 Kernel ETW provider that emits events **from inside ntoskrnl** for specific suspicious operations. Normally subscribable only by Protected Process Light (PPL) subscribers.
 
-**Note on how EAC qualifies:** byte-verified on the current build, the user-mode `EasyAntiCheat_EOS` service runs as `WIN32_OWN_PROCESS` with `PROTECTION_LEVEL=NONE` — it is *not* PPL at the service object level. TI-provider subscription on the current build is gated by the driver's kernel-mode consumer plus the service's signed-publisher relationship with the TI provider, not by the service running as PPL. (Prior community docs that described the service itself as PPL are refuted by cycle-3 SCM state.)
+**Service qualification:** byte-verified on the current build, the user-mode `EasyAntiCheat_EOS` service runs as `WIN32_OWN_PROCESS` with `PROTECTION_LEVEL=NONE` — it is *not* PPL at the service object level. TI-provider subscription on the current build is gated by the driver's kernel-mode consumer plus the service's signed-publisher relationship with the TI provider, not by the service running as PPL.
 
 **What TI reports** when a process calls these:
 
@@ -739,7 +732,7 @@ The spoofer uses a **shared-memory IPC** (`\BaseNamedObjects\EacEmuShm`) for use
 
 **The spoofer loses capability when EAC is watching.** Real commercial spoofers either:
 1. Load **before** EAC's ETW subscription registers (race at boot).
-2. Use operations that don't trigger TI events (physical-memory PTE writes, direct MMIO).
+2. Use operations that do not trigger TI events (physical-memory PTE writes, direct MMIO).
 3. Accept the restriction and operate in constrained ways.
 
 ### PatchGuard
@@ -787,7 +780,7 @@ EAC reports DMA Protection state. Systems with it off while a DMA cheat is activ
 
 Updated by Windows Update quarterly. EAC's `DRIVER_LIST` IOCTL returns each loaded driver's WDAC-match state.
 
-**Cross-reference:** the authoritative BYOVD catalog EAC enforces against is maintained in [docs/12 Part 1](12-cheat-detection.md). The list below is the WDAC-blocklist subset observed in community-analysed spoofer driver string tables; if you add/remove a driver here, mirror it in doc 12. `[driver list is community-sourced; Microsoft publishes the canonical blocklist at https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/design/microsoft-recommended-driver-block-rules — the authoritative reference]`
+**Cross-reference:** the authoritative BYOVD catalog EAC enforces against is maintained in [docs/12 Part 1](12-cheat-detection.md). The list below is the WDAC-blocklist subset observed in community-analysed spoofer driver string tables; changes here should be mirrored in doc 12. `[driver list is community-sourced; Microsoft publishes the canonical blocklist at https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/design/microsoft-recommended-driver-block-rules — the authoritative reference]`
 
 Known block-listed vulnerable drivers:
 
@@ -990,14 +983,14 @@ DXGI adapter desc hook (best-effort, not durable), vendor driver API hook (per-v
 
 ### 9. Anti-detection hardening
 
-- **Don't register competing kernel callbacks** that EAC would see in `CALLBACK_DUMP`.
-- **Don't leave the driver in loaded-driver lists** where EAC's `DRIVER_LIST` would return it.
-- **Don't be visible in VAD scan** for the game process.
-- **Re-patch on the env_worker cadence** (community-cited ~30s, exact value unverified) to defeat drift detection — but ideally with a durable patch that doesn't need re-patching.
+- **Do not register competing kernel callbacks** that EAC would see in `CALLBACK_DUMP`.
+- **Do not leave the driver in loaded-driver lists** where EAC's `DRIVER_LIST` would return it.
+- **Do not be visible in VAD scans** for the game process.
+- **Re-patch on the env_worker cadence** (community-cited ~30s, exact value unverified) to defeat drift detection — preferably with a durable patch that does not need re-patching.
 
 ### 10. ETW-TI awareness
 
-Don't trigger TI events during spoofer operation. Either operate pre-TI-subscription or use TI-silent operations (physical memory, direct MMIO).
+Do not trigger TI events during spoofer operation. Either operate pre-TI-subscription or use TI-silent operations (physical memory, direct MMIO).
 
 ---
 
@@ -1024,7 +1017,7 @@ Ranked worst-to-best spoofer target:
 
 **Community finding (UnknownCheats thread 781548, Nov 2026):** community analysts report that EAC does not perform timing-based VM detection on the current build. Quoting one community source (adversemiller): *"there is zero reason to patch the host kernel for EAC."*
 
-This contradicts a common assumption that kernel-level timing patches are required. On the byte-verified side, the current driver *does* contain a CPUID-sandwiched RDTSC burst site at VA `0x1400780f4` and an LFENCE/RDMSR/LFENCE sandwich at VA `0x1401ae48e` (see cycle-2 side-channel-surface dossier), so timing *primitives* are present in the image — whether they are *used* for anti-VM correlation on the live build is not byte-decidable without live trace, and the community conclusion above should be treated as empirical rather than proven. `[community-sourced; byte-plausible but not byte-confirmed]`
+This contradicts the common assumption that kernel-level timing patches are required. On the byte-verified side, the current driver *does* contain a CPUID-sandwiched RDTSC burst site at VA `0x1400780f4` and an LFENCE/RDMSR/LFENCE sandwich at VA `0x1401ae48e` (see side-channel-surface dossier), so timing *primitives* are present in the image — whether they are *used* for anti-VM correlation on the live build is not byte-decidable without live trace; the community conclusion above is empirical rather than proven. `[community-sourced; byte-plausible but not byte-confirmed]`
 
 ### What the community uses
 
@@ -1055,22 +1048,22 @@ Both on GitHub. Names rotate as repos get taken down.
 Per janolaim (same thread):
 - Boot logo visible in VM-Aware debug → flag.
 - QEMU firmware visible → flag.
-- Standard NIC device description → emulate your own.
+- Standard NIC device description → emulate a custom NIC description.
 
 ### AMD vs Intel
 
 Per adversemiller:
-- **AMD lets you do whatever you want.** Simpler VM setup.
-- **Intel is a little more complex.** Different implementation needed.
+- **AMD allows arbitrary VM setup.** Simpler VM setup.
+- **Intel is more complex.** Different implementation needed.
 - Zen 3 (AMD, pre-Zen-4) may require extra work to handle EPT/LBR probing since Nika guide mandates Zen 4+.
 
-### The ongoing debate
+### Community positions
 
-Per mattdevs (legend tier): *"I highly doubt any of these kids in here are actually ud on kvm. they beat vmaware and think they are good. big anticheat have private detection routines for this."*
+Per mattdevs: doubts that public KVM users are undetected; notes that large anti-cheat vendors have private detection routines.
 
-Per adversemiller (counter): *"there isn't really such a thing as 'private' detection methods anymore. If you make your VM look like baremetal, their methods will do nothing."*
+Per adversemiller (counter): "private" detection methods do not exist; if a VM presents as bare metal, the detection methods do nothing.
 
-Operational takeaway (research framing): community reports suggest a VM-passthrough path with aggressive firmware/boot/NIC presentation can look like bare metal to EAC's current environmental checks, but backend-side correlation is not public and is believed to still apply. This is community-claim-level, not something defenders should assume as a stable property of future builds.
+Community reports suggest a VM-passthrough path with aggressive firmware/boot/NIC presentation can look like bare metal to EAC's current environmental checks, but backend-side correlation is not public and is believed to still apply. `[community-sourced; not a stable property of future builds]`
 
 ---
 
@@ -1087,7 +1080,7 @@ Three detection axes a spoofer has to stay ahead of:
 | Changes SMBIOS values across sessions | SMBIOS history drift |
 | Spoofs hypervisor-level CPUID | Anti-VM detection |
 
-The operational problem for spoofers is **staying ahead of all four simultaneously.** Commercial spoofers rotate BYOVDs on a cadence matching Microsoft's revocation pace; open-source spoofers lag and get caught faster.
+The operational problem for spoofers is **staying ahead of all of these simultaneously.** Commercial spoofers rotate BYOVDs on a cadence matching Microsoft's revocation pace; open-source spoofers lag and get caught faster.
 
 ---
 
@@ -1100,15 +1093,3 @@ Each field is hashed into contributions to the backend fingerprint. Weighting (r
 - **Lightest:** monitor EDID, audio endpoints, BIOS vendor/version strings.
 
 An HWID ban blacklists a combination hash. Exact combination is Epic's secret. Probability of getting past an HWID ban by changing one field is low; the ban hash is tolerant to single-field drift up to a point.
-
----
-
----
-
-## Audit trail
-
-- 2026-12-05 — Pass against byte-verified corpus (cycles 1–3). Added audit header. Qualified `env_worker` 30s cadence as community-cited (not byte-verified on current driver). Re-grounded the Rules-blob anomaly table discussion against the 41-sub-pattern sig-DB structure byte-verified in [docs/02](02-kernel-driver.md) and flagged section-index numbers (`0x70`/`0x71`) as unverified. Added byte-verified cross-reference to the persistent `HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS\ErrRpt_LastInitInfo*` and `Attestation\QuoteKeyStatus*` anchors as part of the identity surface. Corrected the "service runs as PPL" assumption to match cycle-3 SCM state (`PROTECTION_LEVEL=NONE`). Reframed Part 7 (KVM/VM) from "confirmed" to community-reported, with the byte-verified timing-primitive sites annotated. No OPSEC strings were present or added.
-
----
-
-**Next:** [12 — Cheat detection surface](12-cheat-detection.md)

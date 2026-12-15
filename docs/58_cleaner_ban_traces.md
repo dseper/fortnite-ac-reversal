@@ -1,17 +1,17 @@
 # 10 — Cleaner & ban traces (all on-disk + registry artifacts)
 
-**Last audit:** 2026-12-05. Byte-verified against installed-Fortnite-on-reference-host corpus (cycles 1-3). Registry paths and service-state claims in Parts 1 and 2 were corrected against live SCM/registry readout (`LIVE_SERVICE_CONFIG.md`, `LIVE_REGISTRY_ANCHORS.md`). General Windows-forensic surfaces (Parts 2 - 5) are standard DFIR and are not corpus-derived — treat them as an inventory, not byte-verified claims against this specific EAC build.
+**Last updated:** 2026-12-05. Byte-verified against the installed-Fortnite reference-host corpus. Registry paths and service-state claims in Parts 1 and 2 reflect the live SCM/registry readout (`LIVE_SERVICE_CONFIG.md`, `LIVE_REGISTRY_ANCHORS.md`). General Windows-forensic surfaces (Parts 2 - 5) are standard DFIR and not corpus-derived — an inventory, not byte-verified claims against this specific EAC build.
 
-The surface involved in **"this machine was flagged / banned"** and **"this machine ran Fortnite / EAC N times."** Two overlapping concerns:
+The artifact surface behind **"this machine was flagged / banned"** and **"this machine ran Fortnite / EAC N times."** Two overlapping concerns:
 
 | | Concern | Lives in |
 |-|-|-|
-| **(a)** | On-DISK traces correlating "your machine" to "this account's ban" via log files, caches, registry, event logs. | Filesystem + registry + system event logs |
-| **(b)** | Live-queried machine identifiers correlating "your hardware" to "banned hardware" via hardware fingerprinting. | See [11 HWID spoofing](11-hwid-spoofing.md) |
+| **(a)** | On-disk traces correlating machine identity to an account ban via log files, caches, registry, event logs. | Filesystem + registry + system event logs |
+| **(b)** | Live-queried machine identifiers correlating hardware to banned hardware via hardware fingerprinting. | See [11 HWID spoofing](11-hwid-spoofing.md) |
 
-**Both matter.** Cleaning only (a) when (b) is the real binding gets you nowhere. Cleaning only (b) when (a) still shows "this machine has run and been reported by EAC N times" also gets you nowhere.
+**Both matter.** Cleaning only (a) does not address the live HWID binding in (b); cleaning only (b) leaves local records showing this machine has run and been reported by EAC N times.
 
-This doc is **the exhaustive on-disk and registry trace catalog.**
+This document is **the on-disk and registry trace catalog.**
 
 ---
 
@@ -53,8 +53,8 @@ C:\Program Files (x86)\EasyAntiCheat\             — legacy system install dir
                                                      log on older systems
 ```
 
-Note: `anticheatlauncher.log` is **HWID/PII-free** per byte-verified
-cycle 3 — no MachineGuid, no CPU/disk serial, no MAC, no EpicAccountId.
+`anticheatlauncher.log` is **HWID/PII-free** (byte-verified, cycle 3) —
+no MachineGuid, no CPU/disk serial, no MAC, no EpicAccountId.
 Known blacklist error strings include `QyqIMfzFuANpZHyRak` and `WinPmem`
 at code 206; success path is code 301 (`Easy Anti-Cheat successfully
 loaded in-game`).
@@ -90,7 +90,7 @@ HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS         — primary persistent
 HKCU\Software\EasyAntiCheat                        — per-user cache (if present)
 ```
 
-> **Correction (live-verified cycle 3, `LIVE_SERVICE_CONFIG.md`):**
+> **Live-verified (cycle 3, `LIVE_SERVICE_CONFIG.md`):**
 > The **kernel driver service** (`EasyAntiCheat_EOSSys` or the legacy
 > `EasyAntiCheat` kernel service) **does NOT exist in the registry at rest**
 > on current builds. The driver `.sys` is loaded **transiently** via
@@ -107,9 +107,8 @@ HKCU\Software\EasyAntiCheat                        — per-user cache (if presen
 
 ### EAC persistent anchors (byte-verified, cycle 3)
 
-Under **`HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS\`** (this is the
-corrected location — the prior community claim that `ErrRpt_*` lives under
-`Services\EasyAntiCheat_EOS\` is refuted by live registry readout):
+Under **`HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS\`** (live registry
+readout; `ErrRpt_*` is not under `Services\EasyAntiCheat_EOS\`):
 
 ```
 ErrRpt_LastInitInfo1        — last driver kernel VA, REG_QWORD.
@@ -135,7 +134,7 @@ Accessible with any registry viewer. **`ErrRpt_LastInitInfo1/2` and the
 `Attestation` subkey survive game-level uninstall and are a cheap
 cross-boot evidence anchor EAC can mine at next launch.**
 
-A second passive cross-boot evidence surface worth noting:
+A second passive cross-boot evidence surface:
 `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\AppCompatCache`
 (Shimcache) on Win11 10ts carries up to 1,024 entries (567 observed on
 reference host) and is SYSTEM-readable — any process running as the
@@ -152,16 +151,16 @@ HKLM\SYSTEM\CurrentControlSet\Services\Tpm\PlatformQuoteKeys\AttestationKey
 These are Windows-managed platform quote key slots (separate from EAC's own
 `Attestation\QuoteKeyStatus` value in `HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS\`
 noted above — the EAC-side key records *status*, these Windows-side keys
-hold the actual AIK). **If present, your TPM has been bound to an EAC
-session.** Clearing requires TPM clear (destroys BitLocker keys).
+hold the actual AIK). **If present, the TPM has been bound to an EAC
+session.** Clearing requires a TPM clear (destroys BitLocker keys).
 
 > **Caveat (byte-anchored, 2026-12-05):** the live registry readout
 > confirms the EAC-side `Attestation\QuoteKeyStatus = 0x2` and
 > `QuoteKeyStatusCode = 0x0` — i.e. the AIK is successfully provisioned
 > on this build. Whether that key is *weighted into the current HWID hash*
 > is a separate question. Per [11 HWID spoofing §2.7](11-hwid-spoofing.md#27-tpm) (alexanderyy): *"TPM is collected but I don't think it is used"*
-> — collected ≠ used in the current ban-hash. Clear it if you're being
-> thorough, but don't expect a TPM clear alone to resolve a ban.
+> — collected does not mean used in the current ban-hash. A TPM clear alone
+> is not expected to resolve a ban.
 
 ---
 
@@ -184,7 +183,7 @@ C:\Windows\Prefetch\
   EPICGAMESLAUNCHER.EXE-*.pf
 ```
 
-Records volume paths, DLLs loaded, run count, first/last run time. **Forensic timeline gold.** Survives uninstall.
+Records volume paths, DLLs loaded, run count, first/last run time. Survives uninstall.
 
 ### Event Logs (`.evtx`)
 
@@ -192,7 +191,7 @@ Records volume paths, DLLs loaded, run count, first/last run time. **Forensic ti
 C:\Windows\System32\winevt\Logs\System.evtx
   — service start/stop events for EasyAntiCheat
   — driver load events (Microsoft-Windows-Services)
-  — Code Integrity events if the driver had any load drama
+  — Code Integrity events for driver load failures
 
 C:\Windows\System32\winevt\Logs\Application.evtx
   — any crashes from the game or EAC
@@ -216,7 +215,7 @@ C:\Windows\System32\winevt\Logs\
 C:\Windows\System32\sru\SRUDB.dat
 ```
 
-Per-executable network bytes transferred and runtime stats. Shows "this machine ran `EasyAntiCheat.exe` and `FortniteClient-*` and transferred N bytes to Epic endpoints." **Aggregated hourly, kept for ~60 days.**
+Per-executable network bytes transferred and runtime stats. Records that `EasyAntiCheat.exe` and `FortniteClient-*` ran and that N bytes were transferred to Epic endpoints. **Aggregated hourly, kept for ~60 days.**
 
 ### BAM (Background Activity Moderator)
 
@@ -249,7 +248,7 @@ List of executable paths + last-modified times observed. Kept across reboots, fl
 C:\Windows\appcompat\Programs\Amcache.hve
 ```
 
-**The heaviest forensic witness.** Detailed record of every executable run, with SHA1 hashes of the binaries themselves. Amcache shows not just that a binary ran but the specific version.
+Detailed record of every executable run, with SHA1 hashes of the binaries themselves. Amcache shows not just that a binary ran but the specific version.
 
 ### Jump Lists
 
@@ -265,7 +264,7 @@ Per-application recent-files lists.
 $Extend\$UsnJrnl:$J
 ```
 
-Filesystem change journal. Records creation/modification of EAC files, log files, etc. Huge, but chunks can survive long enough to matter.
+Filesystem change journal. Records creation/modification of EAC files, log files, etc. Large, but chunks can survive long enough to matter.
 
 ### Paging / hibernation
 
@@ -275,7 +274,7 @@ C:\hiberfil.sys
 C:\swapfile.sys
 ```
 
-Paged-out memory from any process. Can contain literal cleartext of pipe frames, session IDs, HWID tokens that EAC computed.
+Paged-out memory from any process. Can contain cleartext of pipe frames, session IDs, and HWID tokens that EAC computed.
 
 ### Volume Shadow Copies
 
@@ -292,7 +291,7 @@ C:\ProgramData\Microsoft\Windows\WER\
 C:\Users\<user>\AppData\Local\Microsoft\Windows\WER\
 ```
 
-Cached crash dumps that haven't been uploaded yet. If Fortnite or EAC ever crashed, a minidump may be here with a full memory snapshot of the crashing process.
+Cached crash dumps that have not been uploaded yet. If Fortnite or EAC ever crashed, a minidump may be here with a full memory snapshot of the crashing process.
 
 ### Memory dumps
 
@@ -322,7 +321,7 @@ C:\ProgramData\Epic\EpicGamesLauncher\
 C:\ProgramData\Epic\SocialBackendCache\
 ```
 
-Contain your Epic account ID, device ID cache, sessions, auth tokens. **Tied to your account even if you log out.**
+Contain Epic account ID, device ID cache, sessions, auth tokens. **Tied to the account even after logout.**
 
 ---
 
@@ -351,7 +350,7 @@ HKCU\Software\Microsoft\Windows\Shell\Bags
 HKCU\Software\Microsoft\Windows\Shell\BagMRU
 ```
 
-Folder view history — shows folders you've navigated, including the Fortnite install directory.
+Folder view history — shows folders navigated, including the Fortnite install directory.
 
 ### Thumbcache
 
@@ -360,7 +359,7 @@ Folder view history — shows folders you've navigated, including the Fortnite i
 %LOCALAPPDATA%\IconCache.db
 ```
 
-Thumbnails cached when you browsed folders containing Fortnite screenshots/files.
+Thumbnails cached from folders containing Fortnite screenshots/files.
 
 ### LNK files + RecentDocs
 
@@ -451,7 +450,7 @@ C:\Windows\System32\DriverStore\FileRepository\
 C:\ProgramData\Microsoft\Search\Data\Applications\Windows\Windows.edb
 ```
 
-Full-text index of your system, including Fortnite log contents.
+Full-text index of the system, including Fortnite log contents.
 
 ### ReadyBoot
 
@@ -527,7 +526,7 @@ $Secure       — File security metadata
 C:\ProgramData\Microsoft\Windows Defender\Quarantine\
 ```
 
-If Defender quarantined a cheat or EAC component, it's here.
+If Defender quarantined a cheat or EAC component, it is here.
 
 ### Game-specific additional traces
 
@@ -564,13 +563,13 @@ Fields that correlate to Epic's server-side records:
 | Battle Pass state | Per-account |
 | Friend list | Server-side, cached locally per session |
 
-**Account-level HWID binding:** Epic ties specific machine identifiers to the account at signup time + first-time-on-new-hardware moments. Playing from a new HWID on a banned account requires either (a) HWID spoof to match a non-banned HWID, (b) a new account and new hardware altogether.
+**Account-level HWID binding:** Epic ties specific machine identifiers to the account at signup time and at first-time-on-new-hardware moments. Playing from a new HWID on a banned account requires either (a) an HWID spoof matching a non-banned HWID, or (b) a new account and new hardware.
 
 ---
 
 ## Part 5 — Comprehensive cleaner operation inventory
 
-The full surface you'd need to touch for a comprehensive clean. This is an **inventory**, not an operational guide. Operational steps are left to the operator. Reinstalling Windows is the "nuclear" option and cleaner than any delete script because it regenerates the Windows identity fields along with the forensic artifacts.
+Full surface for a comprehensive clean. This is an **inventory**, not an operational guide; operational steps are left to the operator. Reinstalling Windows is cleaner than any delete script because it regenerates the Windows identity fields along with the forensic artifacts.
 
 | # | Step |
 |-|-|
@@ -607,11 +606,11 @@ The full surface you'd need to touch for a comprehensive clean. This is an **inv
 | 31 | Clear Fortnite-related NVIDIA Shadowplay / AMD ReLive captures |
 | 32 | Clear Discord / Steam / overlay app logs |
 | 33 | Clear ReadyBoot traces |
-| 34 | **Recognize that none of this touches the HWID binding — see Part 7** |
+| 34 | **None of this touches the HWID binding — see Part 7** |
 
 ---
 
-## Part 6 — Community observations on cleaning effectiveness (as of 2026-12-05)
+## Part 6 — Community observations on cleaning effectiveness (2026-12-05)
 
 Direct observations from active Fortnite HWID-ban debugging (UC thread 779558 — AleaClient/ReTrac, generalizable):
 
@@ -637,9 +636,9 @@ Averser (UC thread 781505): *"Cleanall diskpart. Reinstall win. Reinstalling Win
 
 ### Operational takeaway
 
-If you have a cleaner that doesn't track **every** Windows-Update-generated trace point, you'll miss newly-created artifacts. Reinstalling Windows resets all of them at once. **Reinstall-and-spoof is the standard community approach for HWID-lite bans (24h to 365day).**
+A cleaner that does not track **every** Windows-Update-generated trace point misses newly created artifacts. Reinstalling Windows resets all of them at once. **Reinstall-and-spoof is the standard community approach for HWID-lite bans (24h to 365day).**
 
-For permanent HWID bans: new hardware required, cleaning doesn't help.
+For permanent HWID bans: new hardware is required; cleaning does not help.
 
 ### Short-duration HWID bans exist
 
@@ -652,9 +651,9 @@ Epic's enforcement tiers include time-limited HWID restrictions — not just bin
 
 ---
 
-## Part 7 — Why cleaning alone doesn't beat HWID bans
+## Part 7 — Why cleaning alone does not beat HWID bans
 
-**The critical point.** EAC's and Epic's backend don't need your on-disk forensic artifacts to re-recognize banned hardware. At next session start:
+EAC's and Epic's backend do not need on-disk forensic artifacts to re-recognize banned hardware. At next session start:
 
 1. Agent collects the live-queried identifiers (see [11 HWID spoofing](11-hwid-spoofing.md)).
 2. Hashes them.
@@ -664,19 +663,19 @@ Epic's enforcement tiers include time-limited HWID restrictions — not just bin
 
 ### Cleaning helps
 
-- Prevent a **future** investigation from tying a new identifier to the old ban through log correlation on your disk.
-- Make a disputed appeal less open-and-shut.
-- Reset local caches that EAC uses for drift detection (future sessions start fresh).
+- Prevents a **future** investigation from tying a new identifier to the old ban through log correlation on local disk.
+- Makes a disputed appeal less open-and-shut.
+- Resets local caches that EAC uses for drift detection (future sessions start fresh).
 
 ### Cleaning does not
 
-- Unban your hardware.
+- Unban the hardware.
 - Prevent the HWID hash on next launch from matching the ban list.
-- Affect Epic's server-side records of your ban at all.
+- Affect Epic's server-side records of the ban at all.
 
-### The one operation that does beat an HWID ban on the same hardware
+### Operation that defeats an HWID ban on the same hardware
 
-Spoof the inputs that go into the HWID hash. That's [11 HWID spoofing](11-hwid-spoofing.md).
+Spoof the inputs that go into the HWID hash — [11 HWID spoofing](11-hwid-spoofing.md).
 
 ---
 
@@ -688,9 +687,9 @@ Spoof the inputs that go into the HWID hash. That's [11 HWID spoofing](11-hwid-s
 https://www.epicgames.com/account/personal
 ```
 
-Shows account-level restrictions. Doesn't show shadow-ban state (shadow bans are specifically designed to be opaque to the user).
+Shows account-level restrictions; does not show shadow-ban state (shadow bans are designed to be opaque to the player).
 
-Fortnite-specific ban history can be requested via Epic Support but requires identity verification and doesn't disclose shadow bans.
+Fortnite-specific ban history can be requested via Epic Support but requires identity verification and does not disclose shadow bans.
 
 ### Shadow-ban detection signals
 
@@ -708,7 +707,7 @@ None definitive. Combined across 10+ matches, strong correlation.
 
 Full taxonomy with user-facing symptoms lives in [07 Fortnite integrity Part 7](07-fortnite-integrity.md#part-7--kick--soft-ban--hard-ban--hwid-ban-taxonomy) — not duplicated here. Deltas specific to this doc (short-duration HWID tiers, not covered in doc 07):
 
-| Ban type | What you experience |
+| Ban type | Observed effect |
 |-|-|
 | **HWID ban — 24h** | New account on same hardware blocked for 24 hours (kaiquemarianoah, thread 781505). |
 | **HWID ban — 365d** | New account on same hardware blocked for a year (saseeexfg, thread 781256). |

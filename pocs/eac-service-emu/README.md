@@ -2,8 +2,7 @@
 
 Companion to [`eac-emu-stub`](../eac-emu-stub) (the agent DLL replacement). That one replaces the client-side scanner; this one stands up the on-host service stack that the agent and game expect to be present.
 
-> **Research-only.** The IPC DACL was tightened (2026-12-05, review round 3) from the old
-> `D:(A;;GA;;;WD)` (GENERIC_ALL to Everyone) to:
+> **IPC DACL (2026-12-05):**
 >
 > ```
 > O:SYG:SYD:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGWSYNC;;;IU)(A;;GRGWSYNC;;;AC)
@@ -12,9 +11,9 @@ Companion to [`eac-emu-stub`](../eac-emu-stub) (the agent DLL replacement). That
 > owner/group **LocalSystem**, GENERIC_ALL for **LocalSystem + Built-in Admins**, and the
 > minimum bits an interactive-user game process (or an AppContainer-sandboxed agent)
 > needs to open the shared memory and signal/wait on the events: `GENERIC_READ |
-> GENERIC_WRITE | SYNCHRONIZE`. No `WRITE_DAC`, no `DELETE`, no world access. If you
-> redeploy this outside a lab VM, replace the Interactive-user ACE with the specific
-> service-SID the game actually runs under.
+> GENERIC_WRITE | SYNCHRONIZE`. No `WRITE_DAC`, no `DELETE`, no world access. Outside a
+> lab VM, replace the Interactive-user ACE with the specific service SID the game runs
+> under.
 
 ## What it provides
 
@@ -75,7 +74,7 @@ HANDLE p = CreateFileW(L"\\\\.\\pipe\\EasyAntiCheat_EOS",
 
 ## Known limits
 
-- Shared memory header uses speculative magic (`'EACS'`). Real magic is not byte-verified from current binaries. If you're trying to drive an actual game process against this stub, patch the game side to accept the stub header, or recover the real magic by tracing what `b.dll` ordinal 1 writes into the mapping at runtime. The ord-1 entry point is byte-verified at RVA `0x4FEA3` (init/unpack trampoline — see `eac-emu-stub` README and `b_dll_ordinals.c`), but the magic constant itself lives in what that function stores into the section, not in the static bytes at that RVA.
+- Shared memory header uses speculative magic (`'EACS'`). Real magic is not byte-verified from current binaries. To drive an actual game process against this stub, patch the game side to accept the stub header, or recover the real magic by tracing what `b.dll` ordinal 1 writes into the mapping at runtime. The ord-1 entry point is byte-verified at RVA `0x4FEA3` (init/unpack trampoline — see `eac-emu-stub` README and `b_dll_ordinals.c`), but the magic constant itself lives in what that function stores into the section, not in the static bytes at that RVA.
 - Pipe frame format assumes the reconstructed `{len,seq,opcode,flags,body}` layout from doc 05. Real opcodes are not byte-verified.
 - `QuoteKeyStatus=1` is accepted locally but server-side TPM attestation will reject without a real quote.
 

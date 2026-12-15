@@ -108,22 +108,21 @@ CA11** chain before load; the embedded launcher certificate is pinned
 Version behavior is tracked in `EAC_VERSION_TIMELINE_AND_INSTALLATION.md`.
 **[byte]**
 
-## Expansion (deep pass 2026-12-05) — launcher error-key catalog
+## Launcher error-key catalog
 
-This doc references the 62 `launcher_error.error_*` keys the
-launcher refuses to launch on. The full catalog — every key mapped
-to its refusal condition and detection vector, grouped into eight
-categories (kernel/env integrity, driver/tool blacklist, game
-binary/path, architecture/platform, launcher/process mgmt, CDN,
-crypto/signing, resource/internal) — now lives in
+The launcher refuses to launch on 62 `launcher_error.error_*` keys.
+The full catalog — every key mapped to its refusal condition and
+detection vector, grouped into eight categories (kernel/env
+integrity, driver/tool blacklist, game binary/path,
+architecture/platform, launcher/process mgmt, CDN, crypto/signing,
+resource/internal) — lives in
 [`./48_launcher_strings_and_errors.md`](./48_launcher_strings_and_errors.md).
 
-Also carried forward from the launcher PE's `.rdata`: the two
-module-CDN endpoint templates (`modules-cdn.eac-gamedev` dev vs
-`modules-cdn.eac-prod` prod) and the telemetry schema keys
+The launcher PE's `.rdata` also carries the two module-CDN endpoint
+templates (`modules-cdn.eac-gamedev` dev vs `modules-cdn.eac-prod`
+prod) and the telemetry schema keys
 (`AntiCheat.Info.BootstrapperResult`, `BootstrapperInitPerf`,
-`BootstrapperDownloadPerf`). See doc 48 for the byte-anchored
-list.
+`BootstrapperDownloadPerf`). See doc 48 for the byte-anchored list.
 
 ## Detection Vectors
 
@@ -175,19 +174,19 @@ Conceptual only:
 ## Launcher spawn / inject / session-token chain
 
 
-Thin bridge between the Fortnite launcher, the EAC service, the driver, and the game. Its job is to spawn the game with the EAC forwarder stub (`EasyAntiCheat_EOS_x64.dll` on disk) preloaded, open a named pipe for the agent, and forward messages. The real scanner (`b.dll`) is **not** the on-disk forwarder — it is decrypted from a service-held ciphertext blob and manual-mapped into the game process by the EAC service at runtime (`bdll is unsigned` per cycle 2 META10 toolchain audit). See [04 — User-mode agent, Part 2](04-user-mode-agent.md) and Part 7.5.
+Thin bridge between the Fortnite launcher, the EAC service, the driver, and the game. Its job is to spawn the game with the EAC forwarder stub (`EasyAntiCheat_EOS_x64.dll` on disk) preloaded, open a named pipe for the agent, and forward messages. The real scanner (`b.dll`) is **not** the on-disk forwarder: it is decrypted from a service-held ciphertext blob and manual-mapped into the game process by the EAC service at runtime (`bdll` is unsigned, META10). See [04 — User-mode agent, Part 2](04-user-mode-agent.md) and Part 7.5.
 
-> Naming note: older docs (and the pre-EOS architecture) refer to `EasyAntiCheat.exe` / `EasyAntiCheat_x64.dll`. Current builds (as of the 2026-11-26 Fortnite client signing) ship as `EasyAntiCheat_EOS.exe` / `EasyAntiCheat_EOS_x64.dll`. The user-mode service's internal PE name is `EAC_EOS.exe` (cycle 2 G016 — resolver fn 0x431F50, caller 0x424D5E). Where this doc says `EasyAntiCheat_EOS_x64.dll`, treat it as the on-disk forwarder stub, not the real scanner.
+> Naming: the pre-EOS architecture uses `EasyAntiCheat.exe` / `EasyAntiCheat_x64.dll`; current builds (2026-11-26 Fortnite client signing) ship `EasyAntiCheat_EOS.exe` / `EasyAntiCheat_EOS_x64.dll`. The user-mode service's internal PE name is `EAC_EOS.exe` (G016 — resolver fn 0x431F50, caller 0x424D5E). In this document `EasyAntiCheat_EOS_x64.dll` refers to the on-disk forwarder stub, not the real scanner.
 
-> Launcher signing anomaly (cycle 2 META10): the launcher PE carries a **20d 18h delay** between its `TimeDateStamp` and its Authenticode timestamp — an unusually long gap that is flagged but not explained. Current leaf cert is "Epic Games Inc." (THP `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`, NotBefore 2026-02-02, NotAfter 2029-02-01), issued by DigiCert G4 CodeSigning CA1, CAB-F EV policy OID `2.23.140.1.3`. Prior community notes claiming a current "EasyAntiCheat Oy" leaf for this binary are refuted — that cert only still lives on `EasyAntiCheat_EOS_Setup.exe` (expired 2026-10-29, Authenticode-timestamp-valid).
+> Launcher signing anomaly (META10): the launcher PE carries a **20d 18h delay** between its `TimeDateStamp` and its Authenticode timestamp — flagged, cause unknown. Current leaf cert is "Epic Games Inc." (THP `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`, NotBefore 2026-02-02, NotAfter 2029-02-01), issued by DigiCert G4 CodeSigning CA1, CAB-F EV policy OID `2.23.140.1.3`. The "EasyAntiCheat Oy" leaf does not cover this binary; it remains only on `EasyAntiCheat_EOS_Setup.exe` (expired 2026-10-29, Authenticode-timestamp-valid).
 
-Not where you spend most of your reversing time — but you need to understand the launcher because it holds the session-token chain that authenticates the agent to the driver.
+The launcher holds the session-token chain that authenticates the agent to the driver.
 
 ---
 
 ## argv parsing
 
-[unverified against current corpus — carried over from prior community notes]
+[unverified against current corpus]
 
 - `argv[1]` — session token. Short-lived signed blob issued by `FortniteLauncher.exe`. Reported to contain expected game executable hash, timestamp, nonce. Signing authority and exact layout are not byte-verified in the current corpus.
 - `argv[2]` — path to the game exe.
@@ -205,10 +204,10 @@ wmain:
       Everyone SERVICE_START + SERVICE_STOP + READ_CONTROL — this is
       how the Epic Launcher starts the service with no UAC prompt.
       Service is WIN32_OWN_PROCESS, 32-bit (WOW64=0x14C), DEMAND_START,
-      LocalSystem, PROTECTION_LEVEL=NONE — cycle 3 live.)
+      LocalSystem, PROTECTION_LEVEL=NONE — live.)
   2. CreateFile("\\.\EasyAntiCheat_EOS"), probe with HEARTBEAT
      (Device name byte-confirmed from usermode-stub IPC dispatcher
-      at VA 0x180002902, cycle 1 G010.)
+      at VA 0x180002902, G010.)
   3. CreateNamedPipe("\\.\pipe\EasyAntiCheat_<guid>", ...)
        message-mode, overlapped, REJECT_REMOTE_CLIENTS
        [unverified — community-level claim, not byte-anchored in current corpus]
@@ -230,11 +229,11 @@ Current builds also carry a secondary injection path using `NtCreateThreadEx` wi
 
 ---
 
-## Why the injection method is boring on purpose
+## Injection method and session-token handoff
 
-EAC could use any number of exotic injection techniques and has historically flirted with some. What ships is `LoadLibrary`-via-`CreateRemoteThread` because the trust isn't in the injection method — it's in the **session token handoff**.
+The shipped injection is `LoadLibrary` via `CreateRemoteThread`; the trust anchor is the **session token handoff**, not the injection method.
 
-The chain (community-reported model, exact crypto not byte-anchored in current corpus):
+The chain (community-reported model; exact crypto not byte-anchored in current corpus):
 
 1. `FortniteLauncher.exe` signs a session token with an Epic key.
 2. The token is passed via argv to `EasyAntiCheat_EOS.exe`.
@@ -243,9 +242,7 @@ The chain (community-reported model, exact crypto not byte-anchored in current c
 5. Agent presents the token back to the launcher's pipe server during `HELLO`.
 6. Launcher validates the token against a pinned Epic pubkey.
 
-Only an agent-inside-the-real-game can present a valid token because only the real `FortniteLauncher.exe` can mint one, and tokens include a short-lived timestamp so you can't replay.
-
-"Inject your own code alongside `EasyAntiCheat_EOS_x64.dll`" doesn't just-work. Your injected code can run, but it can't produce the signed token the agent needs to reach the driver. Without driver IOCTLs (the arbitrate channel `0x22E043` plus the 14 other METHOD_NEITHER codes in `0x22E007..0x22E06B`, cycle 1 G019), the agent can't do its own scans either — you'd end up with a broken session the backend rejects immediately.
+Only the real agent inside the game can present a valid token: only `FortniteLauncher.exe` mints one, and tokens include a short-lived timestamp preventing replay. Injected code running alongside `EasyAntiCheat_EOS_x64.dll` cannot produce the signed token the agent needs to reach the driver. Without driver IOCTLs (the arbitrate channel `0x22E043` plus the 14 other METHOD_NEITHER codes in `0x22E007..0x22E06B`, G019), the agent cannot perform its own scans, producing a broken session the backend rejects.
 
 ---
 
@@ -255,18 +252,18 @@ Once the pipe is up and the agent has `HELLO`'d:
 
 - Read framed messages from the agent.
 - Dispatch by opcode (see [05 — pipe protocol](05-pipe-protocol.md)).
-- Forward telemetry messages over a second named pipe to the **EAC service** (`EasyAntiCheat_EOS.exe` / internal PE `EAC_EOS.exe`), which owns the outbound libcurl + mbedTLS socket to the backend (see [04 Part 7.5](04-user-mode-agent.md)). TLS 1.2 PRF-label constants are byte-verified in `a.dll` (cycle 2 G014), consistent with that TLS stack living inside the scanner / service process trust boundary — not in this launcher.
+- Forward telemetry messages over a second named pipe to the **EAC service** (`EasyAntiCheat_EOS.exe` / internal PE `EAC_EOS.exe`), which owns the outbound libcurl + mbedTLS socket to the backend (see [04 Part 7.5](04-user-mode-agent.md)). TLS 1.2 PRF-label constants are byte-verified in `a.dll` (G014), consistent with that TLS stack living inside the scanner / service process trust boundary — not in this launcher.
 - Forward `RULES_UPDATE` / `REMOTE_MODULE_LOAD` push messages from the backend (relayed back through the service) down to the agent.
 
-The launcher is dumb — it doesn't inspect pipe payloads semantically. It's a demuxer between the agent and the service pipe, and a watchdog on the agent (if `HEARTBEAT` goes stale, it reports). The outbound TLS 1.2 session lives in the service process, not in the launcher and not in the agent.
+The launcher does not inspect pipe payloads semantically. It is a demuxer between the agent and the service pipe, and a watchdog on the agent (if `HEARTBEAT` goes stale, it reports). The outbound TLS 1.2 session lives in the service process, not in the launcher and not in the agent.
 
 ---
 
 ## The launcher's own self-integrity
 
-The launcher checks its own `.text` on startup (same pattern as the agent and driver do — driver minifilter registration byte-verified at `0x140311e00`, cycle 2 G009), and the on-disk forwarder (`EasyAntiCheat_EOS_x64.dll`) is validated before injection. The exact hash algorithm and where the reference digest is stored inside the launcher are not byte-pinned in the current corpus; the community-observed behavior is that **replacing `EasyAntiCheat_EOS_x64.dll` with a modified copy causes the launcher to refuse to launch the game**.
+The launcher checks its own `.text` on startup (same pattern as the agent and driver — driver minifilter registration byte-verified at `0x140311e00`, G009), and the on-disk forwarder (`EasyAntiCheat_EOS_x64.dll`) is validated before injection. The exact hash algorithm and where the reference digest is stored inside the launcher are not byte-pinned in the current corpus; the community-observed behavior is that **replacing `EasyAntiCheat_EOS_x64.dll` with a modified copy causes the launcher to refuse to launch the game**.
 
-Note that this check only covers the on-disk forwarder — the real scanner image never touches disk as a loadable file; it's manual-mapped by the service from a decrypted in-memory ciphertext blob (see [04 Part 7.5](04-user-mode-agent.md)), so its integrity is enforced by the service, not by this launcher hash-check. The ciphertext primitive is behind a VMProtect stub at `0x18221a000` in `a.dll` — prior claims of "AES Rcon at `0x1800f3ee0` / `0x1800f3f38`" are byte-refuted (those sites are power-of-2 / saturating bitmask tables, cycle 2 G014).
+This check covers only the on-disk forwarder: the real scanner image never touches disk as a loadable file. It is manual-mapped by the service from a decrypted in-memory ciphertext blob (see [04 Part 7.5](04-user-mode-agent.md)), so its integrity is enforced by the service, not by this launcher hash-check. The ciphertext primitive is behind a VMProtect stub at `0x18221a000` in `a.dll`; the "AES Rcon at `0x1800f3ee0` / `0x1800f3f38`" claim is byte-refuted (those sites are power-of-2 / saturating bitmask tables, G014).
 
 For interoperability research, the direct-launch path — running `FortniteClient-Win64-Shipping_EAC_EOS.exe` outside the EAC launcher — is documented in [13 — EAC emulation](13-eac-emulation.md).
 

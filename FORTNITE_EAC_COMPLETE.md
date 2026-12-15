@@ -1,8 +1,8 @@
 # Fortnite EasyAntiCheat (EAC-EOS) — Complete Reversal Dossier
 
 **Target:** EasyAntiCheat Easy-Online-Services variant protecting Fortnite.
-**Primary pin (current):** Dec 2026 two-stage drop — service 1.6.0 PE TDS 2026-11-23, driver + `a.dll` + `b.dll` PE TDS 2026-12-07. Byte-level delta against the prior Nov pin is in `docs/64_dec_2026_update_delta.md`. STATUS.md is the single source of truth for per-claim evidence tier.
-**Prior pin (SUPERSEDED, retained for diff reference):** Nov 2026 — driver PE TDS 2026-11-17, service v1.5.9. The body of this dossier was written against the Nov sample; Dec-moved fields (hash constant, manifest offset, driver EP, section count, .pdata counts, service version, Linux telemetry keys) are flagged inline below. Fields not called out as Dec-moved remain invariant.
+**Primary pin (Dec 2026):** two-stage drop - service 1.6.0 PE TDS 2026-11-23, driver + `a.dll` + `b.dll` PE TDS 2026-12-07. Byte-level delta against the Nov 2026 pin is in `docs/64_dec_2026_update_delta.md`.
+**Nov 2026 pin (retained for delta reference where noted):** Nov 2026 - driver PE TDS 2026-11-17, service v1.5.9. The body of this dossier was written against the Nov sample; Dec-moved fields (hash constant, manifest offset, driver EP, section count, .pdata counts, service version, Linux telemetry keys) are flagged inline below. Fields not called out as Dec-moved remain invariant.
 **Corpus:** internal research tree (~188 k files, ~39 GB across binary samples, chain dumps, live captures).
 **Pinned binaries (SHA-256 prefixes, Nov pin):** driver `3EABCFE9…`, service `0BBE6D48…`, b.dll `C4D06EE4…`, a.dll (packed) `28B0756D…`, launcher `70AB63C1…`, EOSSDK `7C331027…`, usermode stub `052C169C…`, Fortnite shipping EXE `451F6188…`.
 **Pinned binaries (Dec pin — primary):** driver 46,965,920 B / `a.dll` 37,152,184 B / `b.dll` 24,872,960 B / service 1,043,896 B. SHA-256 prefixes under byte-diff — see `docs/64` §1.
@@ -389,7 +389,7 @@ Detection:
 
 ## 2.5 Scanner strings in b.dll
 
-- `Anti-Cheat Integrity Intermediate CA1`, `Anti-Cheat Integrity Intermediate CA10` *(prior drafts listed `Anti-Cheat Integrity CA11`; that string was an ASN.1 adjacency artifact — the byte after `CA1` is `0x31` which some parsers rendered as a trailing `1`)*
+- `Anti-Cheat Integrity Intermediate CA1`, `Anti-Cheat Integrity Intermediate CA10` *(`Anti-Cheat Integrity CA11` is an ASN.1 adjacency artifact - the byte after `CA1` is `0x31` which some parsers rendered as a trailing `1`)*
 - `EAC index certificate revoked`, `EasyAntiCheat/Certificates/`
 - `Corrupt Easy Anti-Cheat Hash Catalogue`, `Easy Anti-Cheat Hash Catalogue not found`
 - `Forbidden module`, `Forbidden tool`, `Unknown game file`, `Untrusted system file`
@@ -1245,7 +1245,7 @@ Firmware: spoof 4 SMBIOS tables + DMI UUID (firmware/HV); new disk serials (NVMe
 
 # 14. Private PKI — Anti-Cheat Integrity Intermediate CA1
 
-> **CA11 correction (2026-12-05):** earlier drafts named the root `Anti-Cheat Integrity CA11`. That string was an ASN.1 parsing artifact — the byte after the `Anti-Cheat Integrity CA1` CN encoding is `0x31` (part of the next ASN.1 field's length / set-marker), which some parsers rendered as a trailing `1`. The canonical CN is `Anti-Cheat Integrity Intermediate CA1`; the parent/root is currently believed to be `Anti-Cheat Integrity CA` (offline, hash-pinned) but the exact root CN is not byte-anchored in corpus.
+> **CA11 vs CA1 (2026-12-05):** `Anti-Cheat Integrity CA11` is an ASN.1 parsing artifact — the byte after the `Anti-Cheat Integrity CA1` CN encoding is `0x31` (part of the next ASN.1 field's length / set-marker), which some parsers rendered as a trailing `1`. The canonical CN is `Anti-Cheat Integrity Intermediate CA1`; the parent/root is currently believed to be `Anti-Cheat Integrity CA` (offline, hash-pinned) but the exact root CN is not byte-anchored in corpus.
 >
 > **CA10 re-check pending (2026-12-08):** the `Anti-Cheat Integrity Intermediate CA10` CN below may be a **second ASN.1-adjacency artifact** of the same class. The CN byte-string for the primary intermediate in the embedded cert ends `...CA1`; the byte sequence `...CA1` followed by `0x30` (a standard ASN.1 SEQUENCE marker for the next field) is observationally similar to `...CA10`, and one of the two upstream string-scans that originally reported "CA10" and "CA11" simultaneously almost certainly misread at least one of them. **The CA10 label below is carried over from upstream analysis and has not been byte-anchored against the current driver sample.** It may represent a genuinely separate purpose-segregated intermediate (probable interpretation; aligns with the two role-segregated signing contexts EAC uses), OR it may be the same `CA1` CN with a trailing ASN.1 marker rendered as `0`. Treat the two-intermediate claim (CA1 + CA10) as **probable but not byte-anchored** pending a hex-level re-dump of the embedded cert's issuer field.
 
@@ -1264,7 +1264,7 @@ Firmware: spoof 4 SMBIOS tables + DMI UUID (firmware/HV); new disk serials (NVMe
 ### Root
 - 80-year validity 2020-07-02 → 2100-07-02
 - Hash-pinned; NOT in Windows cert store
-- Subject: Epic Games / Online Services / North Carolina / Anti-Cheat Integrity CA *(exact CN pending byte-anchor; prior `CA11` was a parser artifact — see correction banner above)*
+- Subject: Epic Games / Online Services / North Carolina / Anti-Cheat Integrity CA *(exact CN pending byte-anchor; `CA11` is a parser artifact - see note above)*
 
 ### Leaf `base.cer` (Fortnite)
 - Path `C:\Program Files\Epic Games\Fortnite\FortniteGame\Binaries\Win64\EasyAntiCheat\Certificates\base.cer`
@@ -1798,7 +1798,7 @@ MinaMeow, MichButChina, yardiuu, Hug (Dread admin), Alex Ionescu, vmcall (secret
 ## 24.4 Symmetric
 - **AES-128/256-GCM** — pipe transport; 32B key + 12B nonce; derived per-session via `BCryptKeyDerivation` SP800-108 HMAC-SHA256. The AES primitives (NI paths, SHA-256 K-constants, mode strings) are byte-present in the agent DLL; **exact AEAD mode is not statically attributable** (the decryptor sits behind VMP at `a.dll + 0x18221a000`). "GCM" is carried forward from prior community notes.
 - No ChaCha20, no Poly1305 (0 occurrences across all binaries)
-- **Note on `0x2C035B6`:** prior drafts labelled this file offset "session key material in driver `.rdata`." It is not. `0x2C035B6` is the file offset of the first **RSA SPKI OID** (`06 09 2A 86 48 86 F7 0D 01 01 01`) in the driver image — i.e. a public-key material anchor, not a symmetric-key field. It falls near, but outside, the Authenticode security directory (which begins at file `0x2C03400` with size `0x52A0`, so ends at `0x2C086A0`) — meaning the historical `0x2C035B6` RSA anchor **does** lie inside that Authenticode blob, which is a signed hash of the image + certificate chain and legitimately contains RSA OIDs for the signer certs. **Whether this OID hit is in `.rdata` proper or in the Authenticode signing blob is unresolved and both prior labels ("RSA OID in `.rdata`" and the newer "inside security directory") can be reconciled only by re-anchoring against the raw PE section/directory table of the Nov 2026 driver sample.** Flagged as "carry-over, unresolved" in §25 residuals.
+- **Note on `0x2C035B6`:** `0x2C035B6` is the file offset of the first **RSA SPKI OID** (`06 09 2A 86 48 86 F7 0D 01 01 01`) in the driver image - i.e. a public-key material anchor, not a symmetric-key field. It falls near, but outside, the Authenticode security directory (which begins at file `0x2C03400` with size `0x52A0`, so ends at `0x2C086A0`) - meaning the `0x2C035B6` RSA anchor **does** lie inside that Authenticode blob, which is a signed hash of the image + certificate chain and legitimately contains RSA OIDs for the signer certs. **Whether this OID hit is in `.rdata` proper or in the Authenticode signing blob is unresolved and can be reconciled only by re-anchoring against the raw PE section/directory table of the Nov 2026 driver sample.** Flagged as "carry-over, unresolved" in §25 residuals.
 
 ## 24.5 Asymmetric
 - RSA-2048/3072/4096 (24 service, 12 driver, 8 launcher, 1 agent — 12 RSA SPKI blobs in driver `.rdata` at `0x14260f9b8..0x142613d17`)
@@ -1825,7 +1825,7 @@ MinaMeow, MichButChina, yardiuu, Hug (Dread admin), Alex Ionescu, vmcall (secret
 
 ## 24.9 Driver signing offsets
 - secp256r1 `.sys 0x303F8E`
-- RSA OID anchor `.sys 0x2C035B6` *(see §24.4 note — unresolved whether in `.rdata` proper or inside the Authenticode security directory at `0x2C03400 .. 0x2C086A0`; both prior labels carried over, neither re-anchored vs current PE section table)*
+- RSA OID anchor `.sys 0x2C035B6` *(see §24.4 note — unresolved whether in `.rdata` proper or inside the Authenticode security directory at `0x2C03400 .. 0x2C086A0`; not re-anchored vs current PE section table)*
 - Authenticode SHA-256 `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`
 
 ---
@@ -1842,7 +1842,7 @@ MinaMeow, MichButChina, yardiuu, Hug (Dread admin), Alex Ionescu, vmcall (secret
 
 ### Confirmed vs refuted hypotheses
 - **CONFIRMED:** 3 user-mode pieces (not 2); Private PKI — `Anti-Cheat Integrity Intermediate CA1` + `Anti-Cheat Integrity Intermediate CA10` embedded, SPKI-hash-pinned root (exact root CN pending byte-anchor; `CA11` from upstream analysis is an ASN.1 adjacency artifact — see §14); per-game `game.bin` hash catalogue; b.dll zero-import designed for manual-mapping; TPM attestation service-side; mbedTLS statically linked (NOT BoringSSL)
-- **REFUTED:** Ed25519 crypto (not present); ChaCha20-Poly1305 upgrade (not present); splitmix64 driver dispatch (actually MurmurHash3 finalizer); "IZ" manifest tag (removed); 46 manifest tags (now 45); 16-byte hash blob per module (hash table bleeds into code bytes)
+- **REFUTED:** Ed25519 crypto (not present); ChaCha20-Poly1305 upgrade (not present); splitmix64 driver dispatch (MurmurHash3 finalizer); "IZ" manifest tag (removed); 46 manifest tags (now 45); 16-byte hash blob per module (hash table bleeds into code bytes)
 
 ### Attack-surface summary
 - **Only one import** in entire 46 MB driver (`FltRegisterFilter`)

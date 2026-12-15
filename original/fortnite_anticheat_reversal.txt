@@ -1,18 +1,16 @@
 ================================================================================
 FORTNITE ANTI-CHEAT — COMPLETE REVERSAL RESEARCH DOCUMENT
 ================================================================================
+Early teardown notes (Nov 2026 pin). Superseded where docs/ and STATUS.md differ.
 Target scope: Every anti-cheat and anti-tamper component shipped with Fortnite
 on Windows (PC). Recon, download locations, structural map, known internals,
 reversal workflow, tooling, and per-component reverse engineering plan.
 
 Date compiled: 2026-11-15
-Last audit:    2026-12-05. Byte-verified against installed-Fortnite-on-
-               reference-host corpus (cycles 1-3). Stale claims corrected
-               and cited inline; unverified community prior art flagged.
 Platform focus: Windows x64 (primary target). macOS/consoles noted where
 relevant.
 
-Current build anchors (as of 2026-12-05):
+Current build anchors (Nov 2026 pin; see docs/64 for the Dec 2026 updates):
   - EasyAntiCheat_EOS.sys   TimeDateStamp 0x6AFBE7DD = 2026-11-20 20:06:21 UTC
                             SHA256 3eabcfe9...5c5d2b, 46,171,808 B
   - FortniteClient-Win64-Shipping_EAC_EOS.exe   signed 2026-11-26
@@ -26,8 +24,8 @@ Fortnite's anti-cheat stack is NOT a single product. It is a layered pipeline.
 Reversing "Fortnite anti-cheat" means reversing all of these:
 
   1. Easy Anti-Cheat for Epic Online       — CURRENT primary runtime AC for
-     Services (EAC-EOS / EAC "new")          Fortnite as of 2026-12-05. Both
-                                              user-mode and kernel-mode
+     Services (EAC-EOS / EAC "new")          Fortnite in the Nov 2026 pin.
+                                              Both user-mode and kernel-mode
                                               components. Driver is loaded
                                               transiently via NtLoadDriver at
                                               game launch (no persistent
@@ -43,8 +41,8 @@ Reversing "Fortnite anti-cheat" means reversing all of these:
                                               parallel with EAC in early years.
                                               Dropped by Epic around 2021-2022
                                               in favor of EAC consolidation.
-                                              Leave this in scope if you're
-                                              reversing older Fortnite builds.
+                                              Relevant only to older Fortnite
+                                              builds.
   4. Epic's proprietary integrity layer    — In-game checks inside the Fortnite
      (sometimes called "EAC-internal"        binary itself: integrity scans of
      or Epic's "hyperdrive"                  the game image, UE4/UE5 VM hooks,
@@ -58,22 +56,21 @@ Reversing "Fortnite anti-cheat" means reversing all of these:
                                               present, or when HVCI/Secure
                                               Boot state looks tampered.
   6. Server-side ML heuristics             — Opaque to client reversal, but
-                                              worth documenting your bans
+                                              worth documenting ban outcomes
                                               against: trajectory / recoil /
                                               headshot ratio models run in
                                               Epic's backend.
 
-Everything below is public-knowledge reversal work. Secret Club, Mellow, and
-dozens of researchers have published teardowns; most of this document is
-consolidated prior art, not new vulnerability disclosure. Treat it as the map
-you need before you open IDA.
+Public-knowledge reversal work; Secret Club, Mellow, and other researchers
+have published teardowns. Most of this document is consolidated prior art,
+not new vulnerability disclosure.
 
 ================================================================================
 SECTION 1 — FILES YOU MUST PULL BEFORE REVERSING
 ================================================================================
 
-All paths assume a default Epic Games Launcher install. Substitute your own
-install root if different.
+All paths assume a default Epic Games Launcher install; substitute a
+different install root as needed.
 
 INSTALL ROOT (typical):
   C:\Program Files\Epic Games\Fortnite\
@@ -85,10 +82,10 @@ INSTALL ROOT (typical):
 Path:
   <FORTNITE>\FortniteGame\Binaries\Win64\EasyAntiCheat\
 
-NOTE: on a current install (2026-12-05) this directory still ships, but
-Fortnite's active launch path is the EAC-EOS variant in §1.3. The one
-file in this subtree that remains relevant is Settings.json — see §5.6
-for its live format (10 flat string keys, 352 bytes, NOT %AppData%).
+NOTE: this directory still ships on current installs, but Fortnite's
+active launch path is the EAC-EOS variant in §1.3. The one file in this
+subtree that remains relevant is Settings.json — see §5.6 for its live
+format (10 flat string keys, 352 bytes, NOT %AppData%).
 
 Files (filenames stable, versions change):
   EasyAntiCheat.exe                — Launcher stub. Spawns EAC service, opens
@@ -143,7 +140,7 @@ Same files as above, plus:
 Path:
   <FORTNITE>\FortniteGame\Binaries\Win64\EasyAntiCheat_EOS\
 
-Files (current byte-pinned set, 2026-12-05):
+Files (byte-pinned Nov 2026 set):
   EasyAntiCheat_EOS.exe
   EasyAntiCheat_EOS_x64.dll
   EasyAntiCheat_EOS.sys            — SHA256 3eabcfe9...5c5d2b, 46,171,808 B,
@@ -157,7 +154,7 @@ Files (current byte-pinned set, 2026-12-05):
                                       Latest signed 2026-11-09.
   Certificates\ (folder with pinned certs)
   SplashScreen.png                 — Not reversable but helps identify
-                                      which EAC build you have.
+                                      which EAC build is installed.
 
 The EOS variant differs structurally from classic EAC:
   - Shifts more work to user-mode via a usermode stub DLL dropped at
@@ -165,12 +162,11 @@ The EOS variant differs structurally from classic EAC:
     name per session, identical 21,432-byte payload with SHA256
     052C169C...527112 — see §5.3).
   - Uses EOS SDK transport (TLS to api.epicgames.dev).
-  - Driver is smaller. NOTE: the historical "VMProtect" framing for
-    this stack is refuted — zero VMProtect section-name hits across
-    all 7 currently-installed Epic binaries; section names are
-    stripped everywhere. Obfuscation is still present (custom VM
-    unpack stub at a.dll:0x18221a000 guards the ciphertext blob),
-    but it is not a stock VMP packer. See §4.1.
+  - Driver is smaller. Zero VMProtect section-name hits across all 7
+    installed Epic binaries; section names are stripped everywhere.
+    Obfuscation is still present (custom VM unpack stub at
+    a.dll:0x18221a000 guards the ciphertext blob), but it is not a
+    stock VMP packer. See §4.1.
 
 ----------------------------------------------------------------------
 1.4  THE GAME BINARY ITSELF
@@ -191,13 +187,13 @@ Primary targets:
                                                2026-11-26. Launcher has a
                                                ~20d 18h signing delay vs its
                                                own PE TimeDateStamp (flagged
-                                               anomaly, cycle 2 META10).
+                                               anomaly, META10).
   FortniteLauncher.exe                      — Pre-launcher. Checks EAC
                                                service state, spawns the
                                                real client.
 
-The Shipping EXE is ~200+ MB and huge, but critical: the anti-cheat/game
-boundary (RPCs, server-authoritative checks, telemetry packets) lives here.
+The Shipping EXE is ~200+ MB; the anti-cheat/game boundary (RPCs,
+server-authoritative checks, telemetry packets) lives here.
 
 ----------------------------------------------------------------------
 1.5  DRIVER CERTIFICATES & SIGNING METADATA
@@ -205,7 +201,7 @@ boundary (RPCs, server-authoritative checks, telemetry packets) lives here.
 Pull with signtool or PE inspection:
   signtool verify /pa /v EasyAntiCheat.sys
 
-Issuer chain of interest (live-verified cycle 3, 2026-12-05):
+Issuer chain (live-verified):
   - Current leaf: "Epic Games Inc." (CN exactly)
         THP     3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8
         serial  098C9339B51A60B6D52F36B70B5FAAA7
@@ -225,7 +221,7 @@ Issuer chain of interest (live-verified cycle 3, 2026-12-05):
     NOT Microsoft-WHQL cross-signed on the attestation leg — it is
     a DigiCert G4 commercial EV chain.
 
-Save the certificate chains to disk during pull; they're useful for:
+Save the certificate chains to disk during pull; uses:
   - timeline analysis (version -> signed date)
   - identifying leaked / revoked variants
   - understanding what revocation state blocks loading
@@ -233,15 +229,15 @@ Save the certificate chains to disk during pull; they're useful for:
 ----------------------------------------------------------------------
 1.6  TELEMETRY ENDPOINTS (CAPTURE DURING RUNTIME)
 ----------------------------------------------------------------------
-Grab these with Wireshark + SSLKEYLOGFILE while launching Fortnite:
+Capture with Wireshark + SSLKEYLOGFILE while launching Fortnite:
   modules-cdn.eac-prod.on.epicgames.com    — module blob CDN (binary
                                               rules + remote checker DLLs)
   download.eac-prod.on.epicgames.com       — update channel
   api.easy.ac / service.easyanticheat.net  — legacy classic endpoints
   api.epicgames.dev                        — EOS endpoint for EOS variant
 
-Snapshot every HTTP body — EAC downloads auxiliary modules at runtime, and
-if you don't capture them, your static analysis is missing code.
+Snapshot every HTTP body: EAC downloads auxiliary modules at runtime;
+uncaptured modules are missing from static analysis.
 
 ----------------------------------------------------------------------
 1.7  HISTORICAL — BATTLEYE FILES (IF REVERSING OLD BUILDS)
@@ -262,7 +258,7 @@ Not shipped in current Fortnite but needed if auditing historical ban waves.
 SECTION 2 — OBTAINING THE FILES CLEANLY
 ================================================================================
 
-Three reliable pull methods. Pick based on your trust model.
+Three pull methods:
 
 ----------------------------------------------------------------------
 2.1  FROM A LIVE INSTALL (easiest)
@@ -271,11 +267,10 @@ Three reliable pull methods. Pick based on your trust model.
     1. Install Fortnite via Epic Games Launcher.
     2. Let it do a FIRST-LAUNCH verify (this triggers EAC's install).
     3. Copy EVERY file listed in Section 1 to an air-gapped VM before
-       you touch them. EAC's service will overwrite / self-update.
-    4. Kill the EAC service before copying so you don't get partial
-       reads:
+       analysis. EAC's service will overwrite / self-update.
+    4. Kill the EAC service before copying to avoid partial reads:
          sc stop EasyAntiCheat
-    5. Hash everything you pull (sha256) and log version strings:
+    5. Hash everything pulled (sha256) and log version strings:
          sigcheck -a -h EasyAntiCheat_x64.dll
 
 ----------------------------------------------------------------------
@@ -297,18 +292,18 @@ is how third-party installers (Legendary, rare-loader) work. For AC files:
 ----------------------------------------------------------------------
 Dynamic modules are downloaded by EAC at runtime. They're not in the
 installer. Capture them with:
-  - Fiddler / mitmproxy with a locally-trusted CA (won't work against
-    EAC's pinned cert — you need to patch the pin at the DLL level, see
+  - Fiddler / mitmproxy with a locally-trusted CA (EAC's pinned cert
+    blocks this without patching the pin at the DLL level, see
     Section 5.4)
   - OR: dump them from memory AFTER EAC loads them, using a kernel memory
     scanner (requires DSE off / test-signing VM)
 
 ================================================================================
-SECTION 3 — TOOLING (what you need installed before the reversal starts)
+SECTION 3 — TOOLING
 ================================================================================
 
 DISASSEMBLER / DECOMPILER:
-  - IDA Pro 8.x+ (with Hex-Rays x64 decompiler)  — gold standard
+  - IDA Pro 8.x+ (with Hex-Rays x64 decompiler)  — primary
   - Ghidra 11+                                    — free alternative,
                                                     weaker on VMProtect
   - Binary Ninja 4.x                              — strong HLIL
@@ -343,9 +338,8 @@ NETWORK:
 KERNEL / DRIVER:
   - DriverView (Nirsoft)
   - PE-sieve
-  - DSEFix / KDMapper (ONLY on test systems, used to load an unsigned
-    inspector driver for scanning EAC's driver — DO NOT point these at
-    production game sessions)
+  - DSEFix / KDMapper — load an unsigned inspector driver for scanning
+    EAC's driver (test systems only; not for production game sessions)
 
 REBUILD / NOTE-TAKING:
   - Obsidian / plain Markdown
@@ -364,12 +358,10 @@ SECTION 4 — PROTECTION STACK YOU WILL ENCOUNTER
 
 EAC's binaries are not plain PEs. Expect:
 
-4.1  Obfuscation (CORRECTED vs prior community claims)
-     - Historical/community narrative: "VMProtect 3.x on
-       EasyAntiCheat_x64.dll and EasyAntiCheat.sys."
-     - Byte-verified state (cycle 2 META10, 2026-12-05): ZERO VMProtect
-       section-name hits across all 7 currently-installed Epic PEs.
-       Section names are stripped everywhere.
+4.1  Obfuscation
+     - Byte-verified state (META10): zero VMProtect section-name hits
+       across all 7 installed Epic PEs. Section names are stripped
+       everywhere.
      - Three distinct toolchains split across the stack:
          * MSVC link.exe       — EOSSDK-Win64-Shipping.dll (leaks
                                  Perforce changelist in VERSIONINFO)
@@ -385,15 +377,15 @@ EAC's binaries are not plain PEs. Expect:
        statically attributable — byte-verified absences at other
        suspected AES-Rcon sites (0x1800f3ee0 / 0x1800f3f38 are
        power-of-2 / saturating bitmask tables, NOT Rcon).
-     - Devirt tooling (NoVmp, VTIL) will not drop in cleanly; this
-       is not a stock VMP packer. Plan on hand-lifting the custom
-       unpack stub rather than running a devirtualizer.
+     - Devirt tooling (NoVmp, VTIL) does not apply cleanly; this is not
+       a stock VMP packer. Hand-lift the custom unpack stub rather than
+       running a devirtualizer.
 
 4.2  Custom VM layer (above VMProtect in newer builds)
      - EAC wraps a thin interpreter around sensitive checks (e.g. module
        scan loop). Opcodes are rotated per version.
      - Rebuild technique: trace in Unicorn, extract opcode table,
-     - cross-reference with constants in the .data section.
+       cross-reference with constants in the .data section.
 
 4.3  Control-flow flattening
      - Dispatcher-state machine. Visible as a giant switch on a state
@@ -421,8 +413,7 @@ EAC's binaries are not plain PEs. Expect:
        services, use hidden-hypervisor builds of VMware.
 
 4.6  Anti-tamper (self-integrity)
-     [unverified against current corpus — carried over from prior
-     community notes]
+     [unverified against current corpus; community notes]
      - CRC32 / SHA256 of own .text pages, verified on a timer thread.
      - IAT verification (checks resolved addresses against expected
        modules).
@@ -435,9 +426,8 @@ EAC's binaries are not plain PEs. Expect:
        hashing on the integrity timer is not statically proven.
 
 4.7  Signature / whitelist checks
-     [unverified against current corpus — carried over from prior
-     community notes; documented as community prior art, not byte-
-     anchored observation]
+     [unverified against current corpus; community prior art, not
+     byte-anchored observation]
      - System32 driver whitelist: loaded drivers must have Microsoft
        signatures or appear in EAC's whitelist blob.
      - Any unsigned or test-signed driver → immediate ban-flag.
@@ -447,15 +437,14 @@ EAC's binaries are not plain PEs. Expect:
        PAGEKD). The PAGEKD tag is unique to ntoskrnl/securekernel;
        28 of 41 sub-patterns land in a kernel-image section matching
        their rule's own section tag. Primary scan target is CONFIRMED
-       to be ntoskrnl.exe. (Prior community "24 rules" count is
-       refuted — the real count is 41 sub-patterns.)
+       to be ntoskrnl.exe. (Byte-verified count: 41 sub-patterns, not
+       24.)
 
 ================================================================================
 SECTION 5 — PER-COMPONENT REVERSAL PLAN
 ================================================================================
 
-This is the actual work. One pass per component. Do them in this order
-because each depends on the previous.
+One pass per component, in dependency order (each depends on the previous).
 
 ----------------------------------------------------------------------
 5.1  EasyAntiCheat.exe (user-mode launcher)
@@ -485,7 +474,7 @@ Steps:
   1. Pull the .sys. Verify signature (DigiCert G4 chain — see §1.5).
      NOTE: current driver is NOT WHQL cross-signed on the leaf; it's
      an Epic Games Inc. EV code-signing cert (CAB-F 2.23.140.1.3).
-  2. PE inspection, byte-verified state (2026-12-05):
+  2. PE inspection, byte-verified state:
        - Only static import: FLTMGR.SYS!FltRegisterFilter. Every
          other kernel import resolves via the custom unpack stub.
        - DllCharacteristics 0x01E0: HIGH_ENTROPY_VA + DYNAMIC_BASE
@@ -499,9 +488,9 @@ Steps:
          69 EHANDLER|UHANDLER · 34 CHAININFO). All 4,163
          exception-carrying UNWIND_INFO route through a single
          __C_specific_handler-shape stub at 0x1400479f8.
-       - Section names are STRIPPED — don't look for .vmp0/.vmp1.
+       - Section names are STRIPPED (no .vmp0/.vmp1).
   3. Open in IDA with the correct LoadLibrary-style kernel signatures.
-     Import ntoskrnl TIL / PDB from your matching Windows build.
+     Import ntoskrnl TIL / PDB from the matching Windows build.
   4. Locate DriverEntry.
      Expected setup calls, in rough order:
        a) IoCreateDevice("\\Device\\EasyAntiCheat")
@@ -524,7 +513,7 @@ Steps:
           SSDT shadow or inline trampolines (rare on modern Windows
           with PatchGuard; EAC usually stays legal here).
   5. Enumerate IOCTL table in the dispatch routine. Byte-verified
-     state (cycle 1 G019 + G005): 15 IOCTLs, codes in the range
+     state (G019 + G005): 15 IOCTLs, codes in the range
      0x22E007..0x22E06B, all METHOD_NEITHER, device type
      FILE_DEVICE_UNKNOWN. The usermode stub opens
      \\.\EasyAntiCheat_EOS via CreateFileW per call (no handle
@@ -535,12 +524,11 @@ Steps:
                    driver supplied an override at [rsp+0x38] /
                    [rsp+0x48] and the real ntdll syscall NEVER
                    executes. If al == 0, forward to the cached
-                   real ntdll fnptr. (Prior claim that 0x22E043
-                   is "inline/constant-reply" is REFUTED — it is
-                   the arbitrate channel for all 8 Nt*VirtualMemory
-                   hooks, cycle 1 G010.)
+                   real ntdll fnptr. 0x22E043 is the arbitrate
+                   channel for all 8 Nt*VirtualMemory hooks (G010),
+                   not an inline/constant-reply IOCTL.
      13 of the 15 handler shapes still require live game + WinDbg
-     (dynamic kit G005) to resolve. Prior community IOCTL names
+     (dynamic kit G005) to resolve. Community IOCTL names
      (IOCTL_EAC_READ_MEM / _ENUM_HANDLES / _ENUM_THREADS /
      _GET_MODULES / _SCAN_PATTERN / _PROCESS_INFO) are not byte-
      anchored against the current driver; treat them as mnemonics
@@ -551,7 +539,7 @@ Steps:
   7. Document the physical-memory read path — if present, it uses
      MmMapIoSpace or MmGetPhysicalAddress to bypass any user-level
      patch of ZwReadVirtualMemory.
-  8. Minifilter registration (byte-verified, cycle 2 G009):
+  8. Minifilter registration (byte-verified, G009):
        - FLT_REGISTRATION at 0x140311e00 (Size 0x70, Version 0x203)
        - OperationRegistration at 0x1403122f0 (4 x 0x20 entries)
        - "0xFF major" entry is INDEX 2 (VA 0x140312330 /
@@ -564,7 +552,7 @@ Steps:
      no FltGet* calls, no IRP_MJ compare, no string compare.
      FltMgr never dispatches MJ=0xFF in V203. Treat as a canary
      surface, not an operative filter.
-  9. Transient-service framing (cycle 3 live): the kernel service
+  9. Transient-service framing (live): the kernel service
      EasyAntiCheat_EOSSys does NOT exist in HKLM\...\Services at
      rest. The driver is loaded transiently via NtLoadDriver at
      game launch. Persistent anchors instead live under
@@ -594,7 +582,7 @@ Steps:
      identical across sessions, 21,432 B, SHA256
      052C169C1F7384E119A75CA02E12E808237647076AC2522D0487E0A0FC527112.
      Rotation is SESSION/SERVICE-DRIVEN, not a free-running timer
-     (cycle 3 live: 127s quiescent observation with service stopped).
+     (live: 127s quiescent observation with service stopped).
      The stub is signed by EasyAntiCheat Oy via DigiCert Trusted G4
      Code Signing RSA4096 SHA384 2021 CA1.
   2. Devirt — see §4.1. This is NOT stock VMProtect; NoVmp will not
@@ -612,8 +600,7 @@ Steps:
      IPC dispatcher at 0x180002902 (IOCTL 0x22E043, see §5.2).
      In-flight counter is a SINGLE GLOBAL dword at 0x18000406c
      (all 24 lock inc/dec resolve there — NOT per-API). Bypass
-     flag is a SINGLE GLOBAL byte at 0x180004068. Prior community
-     "per-API counter" claim is REFUTED.
+     flag is a SINGLE GLOBAL byte at 0x180004068.
   3. Enumerate functional groupings (expect these):
        - Pipe client (talks to EasyAntiCheat.exe)
        - Driver client (DeviceIoControl calls to \\.\EasyAntiCheat)
@@ -661,7 +648,7 @@ Steps:
      a hardcoded 32-byte blob after cert parse.
   3. Patch the pin for research: replace the memcmp with
      mov al, 1; ret. This lets mitmproxy sit between EAC and the
-     backend with your CA.
+     backend with a local CA.
   4. Document the request/response schemas (protobuf-ish or custom
      framed binary). Capture one full session; reverse the framing.
 
@@ -699,15 +686,14 @@ Output artifact: fortnite_integrity_map.md.
 Goal: Recover the rule set in plaintext.
 
 Steps:
-  1. Settings.json — byte-verified state (cycle 3 live):
+  1. Settings.json — byte-verified state (live):
        - Path: <FORTNITE>\FortniteGame\Binaries\Win64\
                 EasyAntiCheat\Settings.json  (NOT %AppData%)
        - 352 bytes, 10 flat keys, ALL string-typed. 4 of those
          keys hold boolean-as-string values. No base64 payloads
-         observed in the current build; prior "partially base64'd"
-         claim does not apply.
-  2. rules.bin [unverified against current corpus — key-derivation
-     details below are carried over from prior community notes]:
+         observed in the current build.
+  2. rules.bin [unverified against current corpus; key-derivation
+     details from community notes]:
        - Static root key (16 bytes) XOR'd with a per-version salt.
        - AES-128-CBC in most versions, IV in file header.
      Find the decrypt function by xrefs to the filename string
@@ -715,17 +701,17 @@ Steps:
      0x77, 0x7b ...). NOTE: byte-anchored crypto primitives in
      a.dll are SHA-256 K @ 0x1800f69c0, SHA-512 K @ 0x1800f9110,
      SHA-1 NI @ 0x1800a2400, CRC32C @ 0x1800f6d00, TLS 1.2 PRF
-     labels, RFC 3526 DH-2048 prime — NOT static AES tables at the
-     two sites prior work flagged (0x1800f3ee0 and 0x1800f3f38 are
-     power-of-2 / saturating bitmask tables, cycle 2 G014).
+     labels, RFC 3526 DH-2048 prime — NOT static AES tables at
+     0x1800f3ee0 and 0x1800f3f38 (power-of-2 / saturating bitmask
+     tables, G014).
   3. After decrypt (schema below reflects community prior art, not
      byte-anchored current dump):
        - module blacklist (hashes + names)
        - process blacklist (e.g. "WinPmem" is byte-anchored in
-         anticheatlauncher.log at code 206, cycle 1 G025)
+         anticheatlauncher.log at code 206, G025)
        - string signatures ("cheat engine", "InternalCheatConsole",
          etc.) — one known blacklist token is the opaque string
-         "QyqIMfzFuANpZHyRak" (cycle 1 G025)
+         "QyqIMfzFuANpZHyRak" (G025)
        - byte-pattern signatures (41 sub-patterns byte-verified in
          the current driver's in-memory signature DB, see §4.7)
        - driver blacklist (service names + driver image hashes)
@@ -742,10 +728,9 @@ Mostly the same workflow. Differences to document:
     behind the custom unpack stub (NOT stock VMP — see §4.1). Some
     scans are gated on EOS entitlement state.
   - The handle-stripping ObRegisterCallbacks pattern [unverified
-    against current corpus — carried over from prior community notes
-    on classic EAC; not yet re-anchored against the current EAC-EOS
-    driver].
-  - Service posture (byte-verified cycle 3): user-mode service
+    against current corpus; not re-anchored against the current
+    EAC-EOS driver].
+  - Service posture (byte-verified live): user-mode service
     EasyAntiCheat_EOS is WIN32_OWN_PROCESS, 32-bit (WOW64=0x14C),
     DEMAND_START, LocalSystem. PROTECTION_LEVEL=NONE (NOT PPL).
     SERVICE_SID_TYPE=NONE. RequiredPrivileges empty. FailureActions
@@ -767,7 +752,7 @@ layer. Research prior art: Game Deception forum threads, and the
 "BE RE" series by various authors.
 
 ================================================================================
-SECTION 6 — RECOMMENDED WORK ORDER (do them in this sequence)
+SECTION 6 — WORK ORDER
 ================================================================================
 
 Day 1-2:   File acquisition. Pull every file in Section 1. Hash. Snapshot.
@@ -783,37 +768,35 @@ Day 16:    (Optional) BattlEye historical (5.8).
 Day 17-18: Consolidate everything into a single reversed-architecture
            document. This is the deliverable.
 
-Scale all of these up 2x if you're new to kernel RE or VMProtect devirt.
+Double the estimates without prior kernel RE or VMProtect devirt experience.
 
 ================================================================================
-SECTION 7 — OPERATIONAL NOTES (for YOUR machine)
+SECTION 7 — OPERATIONAL NOTES
 ================================================================================
 
-  - NEVER reverse on your gaming account's machine. EAC telemetry runs
+  - Do not reverse on a gaming-account machine. EAC telemetry runs
     continuously; even static analysis tools (IDA, Cheat Engine)
-    running next to Fortnite can flag your hardware ID.
+    running next to Fortnite can flag the hardware ID.
   - Dedicated VM, preferably with:
       * Fresh Windows install
       * Hyper-V enabled for driver debugging
       * Second NIC for isolation
       * Snapshots BEFORE every Fortnite launch
-      * Hidden-hypervisor build if you want to run actual Fortnite
-        inside the VM (not needed for pure static work)
-  - If you DO want to run Fortnite under instrumentation, your
-    hardware ID (motherboard serial, disk serials, MAC) will be
-    captured by EAC. Do this on a throwaway machine or expect a
-    hardware-tied flag.
-  - Kernel driver work on your host: test signing mode disables
-    Secure Boot and HVCI. Don't do this on your daily machine.
-  - Keep two separate copies of every file pulled: one you analyze,
-    one you NEVER touch. EAC updates will overwrite your working
-    copies silently if the service runs.
-  - PatchGuard is your friend: on modern Windows, EAC cannot inline-
-    hook ntoskrnl, so it uses legal callback APIs. This bounds what
-    they can do — document those bounds.
+      * Hidden-hypervisor build if running actual Fortnite inside the
+        VM (not needed for pure static work)
+  - Running Fortnite under instrumentation exposes the hardware ID
+    (motherboard serial, disk serials, MAC) to EAC; use a throwaway
+    machine or expect a hardware-tied flag.
+  - Kernel driver work: test-signing mode disables Secure Boot and
+    HVCI; use a dedicated machine.
+  - Keep two separate copies of every file pulled: one to analyze,
+    one untouched. EAC updates overwrite working copies silently if
+    the service runs.
+  - PatchGuard bounds EAC: on modern Windows, EAC cannot inline-hook
+    ntoskrnl, so it uses legal callback APIs; document those bounds.
 
 ================================================================================
-SECTION 8 — KNOWN PUBLIC PRIOR ART (read these first)
+SECTION 8 — KNOWN PUBLIC PRIOR ART
 ================================================================================
 
   - Secret Club: "How anti-cheats detect system emulation"
@@ -823,13 +806,12 @@ SECTION 8 — KNOWN PUBLIC PRIOR ART (read these first)
   - Mellow's blog — EAC teardowns
   - momo5502 / EmulatorFixer — case study: emulator fingerprinting
   - UnknownCheats forum threads (filter for EAC + Fortnite, sort by
-    reputation; be careful which binaries you pull — many are
-    trojaned, use only ones with hash matches against your installed
-    copy)
+    reputation; many shared binaries are trojaned — use only hash
+    matches against an installed copy)
   - Microsoft Learn: kernel callback APIs documentation (reference
-    material for callback semantics you'll see in EAC.sys)
+    material for callback semantics in EAC.sys)
 
-Clone these repos before you need them:
+Repositories:
   git clone https://github.com/can1357/NoVmp
   git clone https://github.com/vtil-project/VTIL-Core
   git clone https://github.com/hasherezade/pe-sieve
@@ -840,7 +822,7 @@ Clone these repos before you need them:
 SECTION 9 — DELIVERABLE LAYOUT (what the finished reversal looks like)
 ================================================================================
 
-When all of Sections 5.1–5.8 are complete, your output tree should look like:
+Output tree after Sections 5.1–5.8:
 
   fortnite-ac-reversal/
     binaries/
@@ -871,7 +853,7 @@ When all of Sections 5.1–5.8 are complete, your output tree should look like:
 SECTION 10 — STOP CONDITIONS
 ================================================================================
 
-You are "done reversing Fortnite anti-cheat" when you can answer all of:
+Completion criteria — all of the following answerable:
 
   Q1  Name every kernel callback EAC installs and what each one does.
   Q2  Enumerate every IOCTL the driver exposes with input/output types.
@@ -885,8 +867,7 @@ You are "done reversing Fortnite anti-cheat" when you can answer all of:
   Q8  Identify the exact mechanism behind handle stripping and the exact
       PreOperation callback code that implements it.
 
-If any one of these is "I don't know," you are not done. Go back to that
-section.
+A "don't know" on any item means that section is incomplete.
 
 ================================================================================
 APPENDIX A — DOWNLOAD CHECKLIST (one-page pull list)
@@ -956,7 +937,7 @@ driver imports only FltRegisterFilter statically — every other kernel
 routine resolves through the custom unpack stub, so callback addresses
 only become visible post-unpack.
 
-User-mode companion byte-anchors (svc EAC_EOS.exe, cycle 2 G016):
+User-mode companion byte-anchors (svc EAC_EOS.exe, G016):
   NtQuerySystemInformation class 0x40 at VA 0x43232F
       = SystemExtendedHandleInformation (phnt naming — NOT winternl's
         SystemEmulationProcessorInformation).

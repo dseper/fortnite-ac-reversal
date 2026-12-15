@@ -101,10 +101,9 @@ anchor function. **[byte]**
 | svc | 245 | normal service IAT + 56 runtime-linking sites | runs as LocalSystem outside the game; stealth unnecessary |
 | eossdk | normal | standard EOS SDK | not an EAC-authored binary |
 
-## Expansion (deep pass 2026-12-05) — per-module byte-anchored deep docs
+## Per-module deep docs
 
-The row-level claims above now have per-module byte-anchored
-companion docs for the two b.dll resolution schemes and the
+Byte-anchored companion docs for the two b.dll resolution schemes and the
 protection posture:
 
 - **b.dll 1,973 splitmix64-m2 sites** — full per-site shape + 94
@@ -140,14 +139,13 @@ What this layout itself detects (details in the per-topic docs):
 
 ## Known Bypass Surface (historical/public)
 
-Public research, conceptual level only — no working code here.
+Public research, conceptual level.
 
 - **Manual-map emulation**: because b.dll is manual-mapped with no IAT,
   public cheat tooling has historically responded with manual-mapped payloads
   of their own (no loader list entry, no `LdrRegisterDllNotification`
-  visibility). Counterpoint documented in this corpus: the stub hooks land
-  per-module by walking the loader list, but b.dll's own scans do not depend
-  on it. **[ext]**
+  visibility). Counterpoint: the stub hooks land per-module by walking the
+  loader list, but b.dll's own scans do not depend on it. **[ext]**
 - **Stub neutralization**: the 21 KB `eac_usermode_*.dll` has 8 ntdll fnptr
   globals in `.data` and 29 pdata-tracked functions — public writeups describe
   restoring the original 8 `Nt*` prologues or refusing the load. b.dll's 106
@@ -181,7 +179,7 @@ for the full historical surface.
 ## On-disk inventory
 
 
-Everything that ships, where to find it, and how to pull it safely.
+Everything that ships, where to find it, and how to pull it.
 
 Default Fortnite install root (Epic Games Launcher default):
 
@@ -189,7 +187,7 @@ Default Fortnite install root (Epic Games Launcher default):
 C:\Program Files\Epic Games\Fortnite\
 ```
 
-Substitute your own if different. Paths below assume this root.
+Paths below assume this root.
 
 ---
 
@@ -202,12 +200,12 @@ Path: `FortniteGame\Binaries\Win64\EasyAntiCheat\`
 | `EasyAntiCheat.exe` | Launcher / service-bridge. Starts the service, opens the pipe, spawns the game. |
 | `EasyAntiCheat_launcher.exe` | Alternate launcher used by newer paths. |
 | `EasyAntiCheat_x64.dll` | User-mode agent injected into the game. The big one — most of EAC's intelligence lives here. |
-| `EasyAntiCheat.sys` | Legacy (non-EOS) kernel driver. Current live signing leaf is **"Epic Games Inc."** (THP `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`, serial `098C9339B51A60B6D52F36B70B5FAAA7`, NotBefore 2026-02-02, NotAfter 2029-02-01; chain Epic → DigiCert G4 CodeSigning CA1 → DigiCert Trusted Root G4). The legacy "EasyAntiCheat Oy" leaf only survives on `EasyAntiCheat_EOS_Setup.exe` (expired 2026-10-29, still validates via DigiCert Timestamp Responder 2026 1). Live-verified cycle 3. |
-| `Settings.json` | Per-title config. On current build the EOS variant lives at `FortniteGame\Binaries\Win64\EasyAntiCheat\Settings.json` (not `%AppData%`): 352 B, 10 flat string keys, 4 of which are boolean-as-string. Live-verified cycle 3. |
-| `pbrules.bin` | Encrypted rules blob — current name. (Historical: `rules.bin`.) Container decodes to 41 sub-patterns organized in 19 outer parent records / 26 section-tagged groups across `.text`, `PAGE`, `PAGEKD` tags — not the "24-rule" figure that circulated in older community notes. See [03 — sig DB](03-sig-db.md). Byte-verified cycle 1 (G004). |
+| `EasyAntiCheat.sys` | Legacy (non-EOS) kernel driver. Current live signing leaf is **"Epic Games Inc."** (THP `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`, serial `098C9339B51A60B6D52F36B70B5FAAA7`, NotBefore 2026-02-02, NotAfter 2029-02-01; chain Epic → DigiCert G4 CodeSigning CA1 → DigiCert Trusted Root G4). The legacy "EasyAntiCheat Oy" leaf only survives on `EasyAntiCheat_EOS_Setup.exe` (expired 2026-10-29, still validates via DigiCert Timestamp Responder 2026 1). Live-verified. |
+| `Settings.json` | Per-title config. On current build the EOS variant lives at `FortniteGame\Binaries\Win64\EasyAntiCheat\Settings.json` (not `%AppData%`): 352 B, 10 flat string keys, 4 of which are boolean-as-string. Live-verified. |
+| `pbrules.bin` | Encrypted rules blob — current name. (Historical: `rules.bin`.) Container decodes to 41 sub-patterns organized in 19 outer parent records / 26 section-tagged groups across `.text`, `PAGE`, `PAGEKD` tags — not the "24-rule" figure from older community notes. See [03 — sig DB](03-sig-db.md). Byte-verified (G004). |
 | `SplashScreen.png` | Version marker. Shape changes at build boundaries. |
 | `Certificates\` | Pinned certs bundle + signer intermediates. |
-| `easyanticheat_<locale>.txt` | Localized error strings. Great xref anchor for error-code reversing. |
+| `easyanticheat_<locale>.txt` | Localized error strings. Useful xref anchor for error-code reversing. |
 
 ---
 
@@ -219,11 +217,11 @@ Path: `FortniteGame\Binaries\Win64\EasyAntiCheat_EOS\`
 |-|-|
 | `EasyAntiCheat_EOS.exe` | EOS launcher variant. |
 | `EasyAntiCheat_EOS_x64.dll` | EOS user-mode agent. |
-| `EasyAntiCheat_EOS.sys` | EOS kernel driver. 46,171,808 bytes in the current build (SHA256 `3eabcfe97e8a2bde0b3db1ab1645c66c8183f053588699d3409d93d2235c5d2b`, `TimeDateStamp 0x6AFBE7DD` = 2026-11-17 05:36:29 UTC). `DllCharacteristics` 0x01E0 (HIGH_ENTROPY_VA + DYNAMIC_BASE + FORCE_INTEGRITY + NX_COMPAT); `GUARD_CF` and `WDM_DRIVER` not set. `LoadConfig.GuardFlags` = 0x100 (IMAGE_GUARD_RF_INSTRUMENTED), `GuardCFFunctionCount` = 0 — CFG target table absent, CFG not enforced. Only static import is `FLTMGR.SYS!FltRegisterFilter`; everything else resolves via a VMProtect unpack stub. Historically smaller than the classic driver; current build is substantially larger. Byte-verified cycle 3. |
+| `EasyAntiCheat_EOS.sys` | EOS kernel driver. 46,171,808 bytes in the current build (SHA256 `3eabcfe97e8a2bde0b3db1ab1645c66c8183f053588699d3409d93d2235c5d2b`, `TimeDateStamp 0x6AFBE7DD` = 2026-11-17 05:36:29 UTC). `DllCharacteristics` 0x01E0 (HIGH_ENTROPY_VA + DYNAMIC_BASE + FORCE_INTEGRITY + NX_COMPAT); `GUARD_CF` and `WDM_DRIVER` not set. `LoadConfig.GuardFlags` = 0x100 (IMAGE_GUARD_RF_INSTRUMENTED), `GuardCFFunctionCount` = 0 — CFG target table absent, CFG not enforced. Only static import is `FLTMGR.SYS!FltRegisterFilter`; everything else resolves via a VMProtect unpack stub. Historically smaller than the classic driver; the current build is substantially larger. Byte-verified. |
 | `Certificates\` | Pinned certs (shared with EOS SDK's set). |
 | `SplashScreen.png` | Version marker. |
 
-See [09 — EOS variant delta](09-eos-variant.md) for what's actually different.
+See [09 — EOS variant delta](09-eos-variant.md) for what differs.
 
 ---
 
@@ -233,7 +231,7 @@ Path: `FortniteGame\Binaries\Win64\`
 
 | File | What it is |
 |-|-|
-| `FortniteClient-Win64-Shipping.exe` | Plain UE5 client. Still exists; doesn't go through the EAC launcher. |
+| `FortniteClient-Win64-Shipping.exe` | Plain UE5 client. Still exists; does not go through the EAC launcher. |
 | `FortniteClient-Win64-Shipping_EAC.exe` | EAC-protected launcher wrapper. This is what runs by default. |
 | `FortniteClient-Win64-Shipping_EAC_EOS.exe` | EOS variant launcher wrapper. |
 | `FortniteLauncher.exe` | Pre-launcher. Issues session tokens, spawns the EAC wrapper. |
@@ -251,7 +249,7 @@ C:\Program Files (x86)\EasyAntiCheat\
 C:\Program Files (x86)\Common Files\EasyAntiCheat\
 ```
 
-The shared install exists so multiple EAC-protected games can reuse one driver. Service layout on the current EOS build (live-verified cycle 3):
+The shared install exists so multiple EAC-protected games can reuse one driver. Service layout on the current EOS build (live-verified):
 
 - **User-mode service `EasyAntiCheat_EOS`** — WIN32_OWN_PROCESS, 32-bit host (`WOW64 = 0x14C`), `DEMAND_START`, runs as `LocalSystem`. `PROTECTION_LEVEL = NONE` (not PPL), `SERVICE_SID_TYPE = NONE`, empty `RequiredPrivileges`, empty `FailureActions`, default inherited security descriptor. One non-default ACE `(A;;RPWPRC;;;WD)` grants Everyone `SERVICE_START | SERVICE_STOP | READ_CONTROL`, which is why the Epic Launcher can start/stop it without a UAC prompt.
 - **Kernel service `EasyAntiCheat_EOSSys`** — does **not** exist in the registry at rest. The EOS driver is loaded **transiently via `NtLoadDriver` at game launch** and unloaded on exit. Classic (non-EOS) builds still leave `HKLM\SYSTEM\CurrentControlSet\Services\EasyAntiCheat` present as `SERVICE_DEMAND_START`.
@@ -271,19 +269,19 @@ The shared install exists so multiple EAC-protected games can reuse one driver. 
 C:\Windows\System32\eac_usermode_<13-digit-random>.dll
 ```
 
-Byte-verified attributes (cycle 1 G001 / G010 / G031, cycle 3 live):
+Byte-verified attributes (G001 / G010 / G031; live-verified):
 
 - **Size / hash:** 21,432 bytes, SHA256 `052C169C1F7384E119A75CA02E12E808237647076AC2522D0487E0A0FC527112`. Identical bytes across sessions; only the 13-digit filename component rotates.
-- **Rotation cadence is service-driven, not timer-driven.** With the `EasyAntiCheat_EOS` service stopped, the drop stayed untouched for ≥127 s of live observation (cycle 3). The name rotates on service / session transitions, not on a background timer.
+- **Rotation cadence is service-driven, not timer-driven.** With the `EasyAntiCheat_EOS` service stopped, the drop stayed untouched for ≥127 s of live observation. The name rotates on service / session transitions, not on a background timer.
 - **Signed** by `EasyAntiCheat Oy` via `DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1` — the legacy signer; the newer first-party Epic PE chain does not cover this stub.
-- **Loaded by the game process** via the usual loader path — [unverified against current corpus — the "manual-map, no LDR entry" claim carried over from prior community notes has not been reproduced on the current build; the stub is a signed DLL whose entry is reachable by ordinary resolution].
+- **Loaded by the game process** via the usual loader path — [unverified against current corpus: the "manual-map, no LDR entry" claim from community notes has not been reproduced on the current build; the stub is a signed DLL whose entry is reachable by ordinary resolution].
 - **Trampoline surface:** eight `Nt*VirtualMemory` hooks (`NtAllocateVM`, `NtReadVM`, `NtWriteVM`, `NtProtectVM`, `NtQueryVM`, `NtFreeVM`, `NtFlushVM`, `NtSetInformationVM`) at local trampoline VAs `0x1800020e3 / 0x180002207 / 0x1800022ff / 0x1800023f7 / 0x18000250e / 0x1800025ea / 0x1800026d9 / 0x1800027f6`.
 - **IPC dispatcher** at VA `0x180002902`: opens `\\.\EasyAntiCheat_EOS` via `CreateFileW` on every call (no handle caching), issues IOCTL `0x22E043` (`FILE_DEVICE_UNKNOWN`, access `R/W`, function `0x810`, `METHOD_NEITHER`) passing a 40-byte record as *both* input and output, then async-closes the handle via `QueueUserWorkItem(NtClose)`.
-- **Trampoline semantic is "log-and-arbitrate":** build the 40-byte record, submit via IOCTL `0x22E043`, inspect the returned status byte. If `al != 0` the driver has written an override at `[rsp+0x38] / [rsp+0x48]` and the real `ntdll` syscall is **never** executed; if `al == 0` the shim forwards to a cached real `ntdll` function pointer. The previous community claim that IOCTL `0x22E043` was an inline/constant-reply probe is refuted — it is the `Nt*VirtualMemory` arbitrate channel.
-- **State globals:** one 32-bit in-flight counter at `0x18000406c` is shared across all 24 `lock inc` / `lock dec` sites — *not* per-API as earlier notes claimed. One global bypass byte at `0x180004068`.
+- **Trampoline semantic is "log-and-arbitrate":** build the 40-byte record, submit via IOCTL `0x22E043`, inspect the returned status byte. If `al != 0` the driver has written an override at `[rsp+0x38] / [rsp+0x48]` and the real `ntdll` syscall is **never** executed; if `al == 0` the shim forwards to a cached real `ntdll` function pointer. IOCTL `0x22E043` is the `Nt*VirtualMemory` arbitrate channel, not an inline/constant-reply probe.
+- **State globals:** one 32-bit in-flight counter at `0x18000406c` is shared across all 24 `lock inc` / `lock dec` sites — *not* per-API. One global bypass byte at `0x180004068`.
 - The on-disk `EasyAntiCheat_EOS_x64.dll` in the Fortnite bundle still boots the EOS agent path; the dropped stub is the Nt-VM arbitrate shim rather than a "forwarder for the real scanner."
 
-**Implication for research:** the 21,432-byte stub is small enough to copy whole before service rotation. Pair it with a dump of the EOS user-mode agent from the live game process (see [04 user-mode agent](04-user-mode-agent.md)) for a complete picture — the stub handles the kernel-arbitrated VM-syscall surface; the agent carries the scanner logic. Historical community reference: UC thread 772331 (MichButChina + yardiuu, Sept 2026); the "manual-mapped, no-LDR, forwarder-only" framing from that thread predates the cycle-3 live binary and should be treated as unverified against the current drop.
+**Research note:** the 21,432-byte stub is small enough to copy whole before service rotation. Pair it with a dump of the EOS user-mode agent from the live game process (see [04 user-mode agent](04-user-mode-agent.md)) for a complete picture — the stub handles the kernel-arbitrated VM-syscall surface; the agent carries the scanner logic. UC thread 772331 (MichButChina + yardiuu, Sept 2026) is the historical community reference; its "manual-mapped, no-LDR, forwarder-only" framing predates the live binary and is unverified against the current drop.
 
 ---
 
@@ -294,24 +292,22 @@ Path: `FortniteGame\Binaries\Win64\BattlEye\`
 - `BEService.exe`, `BEClient_x64.dll`, `BEDaisy.sys`, `BEServer.dll`
 - `Config\`, `Logs\`
 
-Not shipping anymore. Only relevant if you're auditing a pre-2022 ban wave.
+Not shipped anymore; relevant only to pre-2022 builds.
 
 ---
 
-## Pulling files safely
+## Pulling files
 
-Three rules.
-
-**1. Stop the user-mode service first** so you don't race EAC's self-update. On the EOS build it's `EasyAntiCheat_EOS`; the legacy name `EasyAntiCheat` only applies to pre-EOS installs. Thanks to the non-default `(A;;RPWPRC;;;WD)` ACE on the SCM SDDL, no UAC elevation is required:
+**1. Stop the user-mode service first** to avoid racing EAC's self-update. On the EOS build it is `EasyAntiCheat_EOS`; the legacy name `EasyAntiCheat` only applies to pre-EOS installs. The non-default `(A;;RPWPRC;;;WD)` ACE on the SCM SDDL allows this without UAC elevation:
 
 ```powershell
 sc stop EasyAntiCheat_EOS    # EOS build (current)
 sc stop EasyAntiCheat        # legacy, if present
 ```
 
-Then copy. Note that the kernel driver has no persistent service entry on the EOS build — it is loaded transiently via `NtLoadDriver` at game launch, so stopping the user-mode service is sufficient at rest.
+The kernel driver has no persistent service entry on the EOS build; it is loaded transiently via `NtLoadDriver` at game launch, so stopping the user-mode service is sufficient at rest.
 
-**2. Hash everything before you touch it.**
+**2. Hash everything before touching it.**
 
 ```powershell
 Get-ChildItem *.dll,*.sys,*.exe,*.bin | ForEach-Object { 
@@ -327,21 +323,21 @@ for %f in (*.dll *.sys *.exe *.bin) do @(
 )
 ```
 
-**3. Keep two copies.** One you reverse. One you never touch. If EAC's service wakes up (or if you forget and launch Fortnite), the service will overwrite your working copies silently. The clean copy is your safety net.
+**3. Keep two copies.** One to analyze, one untouched. If the service restarts or Fortnite launches, the service overwrites working copies silently; the clean copy is the fallback.
 
 ---
 
 ## Sigcheck for version metadata
 
-For each binary, grab the full metadata trail — signer, signing date, product version, file description:
+For each binary, extract the full metadata trail — signer, signing date, product version, file description:
 
 ```powershell
 sigcheck -a -h EasyAntiCheat_x64.dll
 ```
 
-Sign dates narrow the version window. Thumbprints identify which signing cert generation produced this build — current live leaf is `Epic Games Inc.` THP `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8` (serial `098C9339B51A60B6D52F36B70B5FAAA7`, NotBefore 2026-02-02, NotAfter 2029-02-01), chaining `DigiCert G4 CodeSigning CA1 → DigiCert Trusted Root G4`, timestamped by `DigiCert Timestamp Responder 2026 1` under CAB-F policy OID `2.23.140.1.3`. The legacy `EasyAntiCheat Oy` leaf only survives on `EasyAntiCheat_EOS_Setup.exe` and on the dropped `eac_usermode_<rand>.dll` — any other binary presenting it is either stale or spoofed. One HSM-backed EV code-signing key signs all six first-party Epic PEs. (Live-verified cycle 3.)
+Sign dates narrow the version window. Thumbprints identify which signing cert generation produced this build — current live leaf is `Epic Games Inc.` THP `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8` (serial `098C9339B51A60B6D52F36B70B5FAAA7`, NotBefore 2026-02-02, NotAfter 2029-02-01), chaining `DigiCert G4 CodeSigning CA1 → DigiCert Trusted Root G4`, timestamped by `DigiCert Timestamp Responder 2026 1` under CAB-F policy OID `2.23.140.1.3`. The legacy `EasyAntiCheat Oy` leaf only survives on `EasyAntiCheat_EOS_Setup.exe` and on the dropped `eac_usermode_<rand>.dll` — any other binary presenting it is either stale or spoofed. One HSM-backed EV code-signing key signs all six first-party Epic PEs. (Live-verified.)
 
-Build provenance per toolchain (cycle 2 META10, byte-verified):
+Build provenance per toolchain (META10, byte-verified):
 
 - **`EOSSDK-Win64-Shipping.dll`** — MSVC `link.exe`. Leaks Perforce changelist `59613098@Fortnite` in `VERSIONINFO`. Latest signed 2026-11-09, SHA256 `35D96029…635B60`, 47,891,344 bytes.
 - **Driver / service / launcher** — `lld-link`. ASCII `LLD PDB.` (`4C 4C 44 20 50 44 42 2E`) appears in the RSDS-GUID tail.
@@ -365,18 +361,18 @@ Beyond on-disk files, three sources worth capturing at session start:
 
    Useful to document the "what drivers were present during the session" baseline.
 
-3. **Live network capture during launch → match → quit.** Wireshark + SSLKEYLOGFILE (works for your own browser; EAC pins its own cert so you need to patch the pin per [08 — protection stack](08-protection-stack.md) before mitmproxy can MITM EAC's traffic).
+3. **Live network capture during launch → match → quit.** Wireshark + SSLKEYLOGFILE. EAC pins its own cert; patch the pin per [08 — protection stack](08-protection-stack.md) before mitmproxy can intercept EAC traffic.
 
 ---
 
 ## Runtime-only fetches (module CDN)
 
-EAC downloads auxiliary scanner modules at runtime via `REMOTE_MODULE_LOAD` pipe opcodes. These never appear in the installer. Capture them two ways:
+EAC downloads auxiliary scanner modules at runtime via `REMOTE_MODULE_LOAD` pipe opcodes. These never appear in the installer. Two capture routes:
 
 - **Pipe tap.** Dump pipe frames from inside the game process; see [05 — pipe protocol](05-pipe-protocol.md).
 - **CDN tap.** Fiddler/mitmproxy on `modules-cdn.eac-prod.on.epicgames.com` after patching EAC's pin check.
 
-Both routes get you the signed module bytes; the pipe is lower effort if you're already inside the agent.
+Both routes yield the signed module bytes; the pipe route is lower effort once inside the agent.
 
 ---
 
@@ -387,31 +383,31 @@ Both routes get you the signed module bytes; the pipe is lower effort if you're 
 
 ## Part 2 — Full user-mode agent walkthrough
 
-*Comprehensive deep dive — scanner taxonomy, env scans, trust model, pin check, severity model, telemetry endpoints.*
+*Scanner taxonomy, env scans, trust model, pin check, severity model, telemetry endpoints.*
 
 
-Where most of EAC's intelligence lives. If your reversing time budget isn't weighted ≥70% here, you're budgeting wrong.
+Most of EAC's intelligence lives here; reversing effort should be weighted ≥70% to this module.
 
-- The driver is maybe 8-10 KLOC of kernel C.
-- The agent, unpacked, is probably 60-90 KLOC of user-mode C++, 30-40% of it inside VMProtect handlers you have to devirtualize before any of it reads meaningfully.
+- The driver is roughly 8-10 KLOC of kernel C.
+- The agent, unpacked, is roughly 60-90 KLOC of user-mode C++, 30-40% of it inside VMProtect handlers that require devirtualization before it reads meaningfully.
 
-This doc covers: getting the agent readable, the **export-driven init model** (not a classic DllMain chain — that's a corrected misconception, see Part 2), every worker thread, every scanner, telemetry endpoints with exact URLs + event catalog, the trust-score model + per-handler feature flags, pin check mechanics, severity + flag-ID taxonomy. **Everything the agent does from load to unload.**
+This document covers: getting the agent readable, the **export-driven init model** (not a classic DllMain chain; see Part 2), every worker thread, every scanner, telemetry endpoints with exact URLs and event catalog, the trust-score model and per-handler feature flags, pin check mechanics, and the severity and flag-ID taxonomy. **Everything the agent does from load to unload.**
 
 ---
 
 ## Part 1 — Getting the agent into a readable state
 
-### Where the agent actually lives
+### Where the agent lives
 
-**Important:** On current-build EAC-EOS, the on-disk `EasyAntiCheat_EOS_x64.dll` is **not the true user-mode agent**. Byte-verified live (cycle 1 G001 + G010 + G031):
+On current-build EAC-EOS, the on-disk `EasyAntiCheat_EOS_x64.dll` is **not the true user-mode agent**. Byte-verified live (G001 + G010 + G031):
 
 - EAC drops a signed user-mode stub as a randomly-named DLL into `System32`.
 - Name pattern: `C:\Windows\System32\eac_usermode_<13-digit-random>.dll`. The filename rotates across sessions; the bytes are identical (SHA256 `052C169C1F7384E119A75CA02E12E808237647076AC2522D0487E0A0FC527112`, 21,432 B).
-- Rotation is **session / service-driven**, not a free-running timer — cycle 3 live confirmed a 127s quiescent window with the service stopped (name did not change until the service was poked).
+- Rotation is **session / service-driven**, not a free-running timer — live-verified 127 s quiescent window with the service stopped (name did not change until the service was restarted).
 - Signed by **EasyAntiCheat Oy** via DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1 — this is the legacy signer, distinct from the "Epic Games Inc." leaf currently used for the EOS/driver/launcher PEs (THP `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`).
-- [unverified against current corpus — carried over from prior community notes] The historical community claim that the stub is manual-mapped into the game process and that no LDR entry exists for the real agent has not been re-verified against the live installed build by the current corpus cycles. What IS byte-verified: the stub itself is a thin IOCTL-forwarding layer (see "trampoline semantic" below), with the heavy scanner logic sitting in the companion `b.dll` module (see Part 7.5).
+- [unverified against current corpus] The historical community claim that the stub is manual-mapped into the game process and that no LDR entry exists for the real agent has not been re-verified against the live installed build. What is byte-verified: the stub itself is a thin IOCTL-forwarding layer (see "trampoline semantic" below), with the heavy scanner logic in the companion `b.dll` module (see Part 7.5).
 
-### What the usermode stub actually does (byte-verified, cycle 1 G010)
+### What the usermode stub does (byte-verified, G010)
 
 The `eac_usermode_<random>.dll` stub installs **8 Nt*VirtualMemory inline trampolines** and routes every call through an IPC dispatcher that talks to the driver via IOCTL:
 
@@ -430,9 +426,9 @@ The `eac_usermode_<random>.dll` stub installs **8 Nt*VirtualMemory inline trampo
 
 **Trampoline semantic — log-and-arbitrate:** build the 40-byte record, submit via IOCTL, then branch on `al`. If `al != 0` the driver supplied an override at `[rsp+0x38]` / `[rsp+0x48]` and the real ntdll syscall **never executes**. If `al == 0`, forward to the cached real-ntdll function pointer.
 
-In-flight counter is a **single global dword** at `0x18000406c` — all 24 `lock inc` / `lock dec` sites resolve there (NOT per-API; corrects earlier docs that framed it as per-API). Bypass flag is a single global byte at `0x180004068`.
+In-flight counter is a **single global dword** at `0x18000406c` — all 24 `lock inc` / `lock dec` sites resolve there (not per-API). Bypass flag is a single global byte at `0x180004068`.
 
-**IOCTL correction:** earlier revisions of this doc (and `DETECTION_ioctl_semantics.md §4.7`) framed `IOCTL 0x22E043` as an inline / constant-reply channel. That is **byte-refuted**. `0x22E043` is the Nt*VirtualMemory arbitrate channel, period.
+**IOCTL semantics:** `IOCTL 0x22E043` is the `Nt*VirtualMemory` arbitrate channel, not an inline / constant-reply channel (byte-refuted; cf. `DETECTION_ioctl_semantics.md` §4.7).
 
 ### Reversing workflow
 
@@ -440,25 +436,23 @@ The on-disk DLL is VMProtect-packed. Workflow:
 
 1. **Dump from memory** after full init inside the game. Target the live scanner module (`b.dll`, see Part 7.5), not the on-disk forwarder.
 2. **Scylla** the dump to rebuild the IAT from resolved pointers.
-3. **NoVmp** the VMP regions. Section names are stripped on every current binary (zero VMProtect section-name hits across all 7 PEs in cycle 2 META10), so rely on handler-shape fingerprinting rather than section names.
+3. **NoVmp** the VMP regions. Section names are stripped on every current binary (zero VMProtect section-name hits across all 7 PEs, META10), so rely on handler-shape fingerprinting rather than section names.
 4. **Hand-lift residual handlers** with unicorn-engine + VTIL.
 5. **Label subsystems.**
 
-Plan on a week minimum if you haven't done VMProtect devirt before. NoVmp covers the majority of handlers across most EAC builds; the rest you fingerprint one at a time.
+Estimated at least a week without prior VMProtect devirtualization experience. NoVmp covers the majority of handlers across most EAC builds; the rest are fingerprinted individually.
 
 Full protection-stack details in [08 — protection stack](08-protection-stack.md).
 
 ---
 
-## Part 2 — The REAL entry model (not a classic DllMain chain)
+## Part 2 — Entry model (not a classic DllMain chain)
 
-### CORRECTION (Dec 2026 audit)
+EAC's user-mode scanner does not initialize from `DllMain`.
 
-Earlier revisions of this doc showed a classic `DllMain → init chain → spawn workers` pattern for the user-mode agent. **That's wrong architecturally.** EAC's user-mode scanner does NOT initialize from `DllMain`.
+What is byte-verified: the scanner module (`b.dll` — see Part 7.5) is unsigned and loaded from the service's ciphertext blob at runtime (META10). The user-mode service process (`EasyAntiCheat_EOS.exe`) stages it; Windows' loader never calls `DllMain` on `b.dll` because it never sees `b.dll`. [unverified against current corpus] The manual-map-into-game-process account comes from UC community threads and has not been re-verified end-to-end against the live installed build; the export-driven init model below is consistent with the observed EOS SDK ↔ EAC interface and requires confirmation against a live dump.
 
-What IS byte-verified: the scanner module (`b.dll` — see Part 7.5) is unsigned and loaded from the service's ciphertext blob at runtime (cycle 2 META10). The user-mode service process (`EasyAntiCheat_EOS.exe`) is what stages it; Windows' loader never calls `DllMain` on `b.dll` because it never sees `b.dll`. [unverified against current corpus — carried over from prior community notes] The specific manual-map-into-game-process story was sourced from UC community threads and has not been re-verified end-to-end against the live installed build by the current corpus cycles; the downstream export-driven init model below is consistent with the observed EOS SDK ↔ EAC interface, but should be checked against your own dump.
-
-### The actual layered structure
+### Layered structure
 
 Two distinct user-mode components:
 
@@ -487,9 +481,9 @@ And EAC specifically avoids having the mapper jump to `DllMain` of the scanner, 
 
 1. **A new thread calling DllMain is visible.** EAC's own `PsSetCreateThreadNotifyRoutine` catches thread creation into a protected process — if EAC used `CreateRemoteThread` to call its own scanner's DllMain, it would flag against its own rules.
 2. **EAC specifically detects classic DllMain-triggered injection patterns in CHEAT loaders** (see "Cheat-side mirror" below). Using the same pattern for its own agent would be inconsistent.
-3. **Export-driven initialization is cleaner** — the EOS SDK calls specific EAC exports at known lifecycle points (session begin, poll status, end session). Init tied to those lifecycle calls matches what the game actually needs.
+3. **Export-driven initialization is cleaner** — the EOS SDK calls specific EAC exports at known lifecycle points (session begin, poll status, end session). Init tied to those lifecycle calls matches what the game needs.
 
-### Where initialization actually happens
+### Where initialization happens
 
 Init is **deferred and export-driven**. The EOS SDK (`EOSSDK-Win64-Shipping.dll`) calls into EAC's exports on lifecycle events:
 
@@ -505,7 +499,7 @@ Init is **deferred and export-driven**. The EOS SDK (`EOSSDK-Win64-Shipping.dll`
 | `EOS_AntiCheatClient_AddNotifyClientIntegrityViolated` | Game registers a callback for integrity-violation notifications. |
 | `EOS_AntiCheatClient_EndSession` | Tears down pipe, stops workers, drops driver auth. |
 
-**Pseudocode of the actual `BeginSession` handler** (what the earlier incorrect DllMain section was trying to describe):
+**Pseudocode of the `BeginSession` handler:**
 
 ```c
 EOS_EResult
@@ -520,9 +514,9 @@ EAC_AntiCheatClient_BeginSession(EOS_HAntiCheatClient h,
     pipe_hello();
     driver_session_auth();                     // IOCTL_EAC_SESSION_AUTH
     // Note: for the Nt*VM arbitrate channel (IOCTL 0x22E043) the code is
-    //       sent verbatim (byte-verified, cycle 1 G010). The pre-Dec-2026
-    //       community claim that ALL EAC IOCTLs are XOR'd against a session
-    //       cookie has not been re-verified on current builds — see Part 5.
+    //       sent verbatim (byte-verified, G010). The community claim that
+    //       all EAC IOCTLs are XOR'd against a session cookie has not been
+    //       re-verified on current builds — see Part 5.
     // Note: rules.bin is typically loaded/decrypted by the SERVICE, not here.
     //       The service pushes parsed rules to the scanner via the pipe.
     environment_sweep_once();                  // anti-vm, anti-debug,
@@ -535,7 +529,7 @@ EAC_AntiCheatClient_BeginSession(EOS_HAntiCheatClient h,
 }
 ```
 
-### What the bundled on-disk DLL's DllMain actually does
+### Bundled on-disk DLL's DllMain
 
 Minimal. Typical pattern for an EOS-API-compatible stub:
 
@@ -553,23 +547,22 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID rsv)
 
 This matches the pattern observed in the publicly-analyzed UC emulator source ([analysis/02](analysis/02-uc-linux-proxy-emulator.md)) which is explicitly designed as a drop-in replacement for the bundled `EasyAntiCheat_EOS_x64.dll` — its own `DllMain` is minimal, and it implements the EOS exports that do the real work.
 
-### Why thread-creation into a protected process is a general risk surface
+### Thread creation into a protected process
 
-The driver subscribes to `PsSetCreateThreadNotifyRoutine`; any new thread whose start address falls outside a whitelisted module is a trivially-flaggable event. Any approach that creates a fresh thread with its entry point inside an unmapped / unverified region trips this surface. That is a byte-anchored property of the driver, not a community rumor.
+The driver subscribes to `PsSetCreateThreadNotifyRoutine`; any new thread whose start address falls outside a whitelisted module is a trivially flaggable event. Any approach that creates a fresh thread with its entry point inside an unmapped or unverified region hits this surface. That is a byte-anchored property of the driver.
 
-The downstream consequence — classic `CreateRemoteThread(LoadLibraryA, …)` and `QueueUserAPC(LoadLibraryA, …)` injectors are detected on sight — follows straightforwardly. Specific BYOVD offsets, trampoline DLL names, and injection recipes are build-specific and rotate; derive them against a fresh dump before using any specific value.
+Consequently, classic `CreateRemoteThread(LoadLibraryA, …)` and `QueueUserAPC(LoadLibraryA, …)` injectors are detected on sight. Specific BYOVD offsets, trampoline DLL names, and injection recipes are build-specific and rotate; derive them from a fresh dump.
 
-### Implication for reversers
+### Reversing the scanner
 
-If you're trying to reverse the real EAC scanner:
-1. **Don't look at `EasyAntiCheat_EOS_x64.dll`'s DllMain** for the scanner logic — it's not there.
+1. **`EasyAntiCheat_EOS_x64.dll`'s DllMain** does not contain the scanner logic.
 2. **Dump the manual-mapped region** inside a live Fortnite game process.
-3. **Trace the EOS exports** the game calls — that's where the real init happens.
-4. **`EOS_AntiCheatClient_BeginSession`** is the critical function to analyze — it's the gateway to the scanner's real work.
+3. **Trace the EOS exports** the game calls — that is where init happens.
+4. **`EOS_AntiCheatClient_BeginSession`** is the critical function to analyze — the gateway to the scanner's work.
 
 ---
 
-## Part 3 — Worker threads (spawned at BeginSession, NOT at DllMain)
+## Part 3 — Worker threads (spawned at BeginSession, not DllMain)
 
 Workers spawn inside `EOS_AntiCheatClient_BeginSession` (see Part 2). They are not present before the game explicitly asks for an AC session.
 
@@ -591,7 +584,7 @@ Workers spawn inside `EOS_AntiCheatClient_BeginSession` (see Part 2). They are n
 
 Wraps named-pipe I/O. After `HELLO` the payloads are **AES-GCM** under a session ephemeral key the launcher sends in `WELCOME`.
 
-**CORRECTION (2026-12-05 audit)**: earlier revisions of this doc claimed the pipe used ChaCha20-Poly1305. Byte-scan of the current binaries (driver TDS `0x6AFBE7DD` = 2026-11-20, Fortnite client signed 2026-11-26) finds **zero** occurrences of "ChaCha", "Poly1305", or "XChaCha". The agent DLL contains AES mode strings: `AES-128-CBC`, `AES-128-GCM`, `AES-256-CBC`, `AES-256-GCM`. Pipe AEAD is AES-GCM (128 or 256 bit), not ChaCha20-Poly1305. Note also (cycle 2 G014) that two previously-suspected "AES Rcon" sites in `a.dll` (`0x1800f3ee0`, `0x1800f3f38`) are **byte-refuted** — they are power-of-2 / saturating bitmask tables, not Rcon; the real AES primitive sits behind the VMP region at `0x18221a000` and is not statically attributable.
+Byte-scan of the current binaries (driver TDS `0x6AFBE7DD` = 2026-11-20, Fortnite client signed 2026-11-26) finds **zero** occurrences of "ChaCha", "Poly1305", or "XChaCha". The agent DLL contains AES mode strings: `AES-128-CBC`, `AES-128-GCM`, `AES-256-CBC`, `AES-256-GCM`. Pipe AEAD is AES-GCM (128 or 256 bit), not ChaCha20-Poly1305. Also (G014), the two "AES Rcon" sites in `a.dll` (`0x1800f3ee0`, `0x1800f3f38`) are **byte-refuted**: they are power-of-2 / saturating bitmask tables, not Rcon; the real AES primitive sits behind the VMP region at `0x18221a000` and is not statically attributable.
 
 See [05 pipe protocol](05-pipe-protocol.md) for frame format and opcode list.
 
@@ -599,9 +592,9 @@ See [05 pipe protocol](05-pipe-protocol.md) for frame format and opcode list.
 
 ## Part 5 — Driver client
 
-For the Nt*VirtualMemory arbitrate channel the usermode stub uses the IOCTL code **directly, with no XOR transform** (byte-verified cycle 1 G010): `DeviceIoControl(handle, 0x22E043, in40, 40, out40, 40, &bytes, NULL)` where the handle is a fresh open of `\\.\EasyAntiCheat_EOS` per call. 15 distinct IOCTL codes are exposed, `0x22E007 .. 0x22E06B`, all `METHOD_NEITHER` (cycle 1 G019).
+For the Nt*VirtualMemory arbitrate channel the usermode stub uses the IOCTL code **directly, with no XOR transform** (byte-verified, G010): `DeviceIoControl(handle, 0x22E043, in40, 40, out40, 40, &bytes, NULL)` where the handle is a fresh open of `\\.\EasyAntiCheat_EOS` per call. 15 distinct IOCTL codes are exposed, `0x22E007 .. 0x22E06B`, all `METHOD_NEITHER` (G019).
 
-[unverified against current corpus — carried over from prior community notes] Earlier revisions showed a `code ^ g_sessionCookie` XOR wrapper for *other* IOCTLs beyond the arbitrate channel. The corpus has not refingerprinted that XOR wrapper on the current build; the 13 non-`0x22E043` handler shapes still require live-WinDbg bringup (cycle 1 G005 dynamic kit) to characterize. If your own build shows a session-cookie XOR on top of `DeviceIoControl`, confirm the derivation path against the session-auth handshake before trusting it.
+[unverified against current corpus] Community notes describe a `code ^ g_sessionCookie` XOR wrapper for *other* IOCTLs beyond the arbitrate channel; this has not been re-fingerprinted on the current build. The 13 non-`0x22E043` handler shapes still require live WinDbg bring-up (G005 dynamic kit) to characterize. If a build shows a session-cookie XOR on top of `DeviceIoControl`, confirm the derivation path against the session-auth handshake.
 
 ---
 
@@ -636,7 +629,7 @@ Runs on timer, also fires on every image-load notification piped from the driver
 - Calls `GET_VAD`. Builds a set of every executable VAD region. For each, checks whether an LDR entry covers that range. If not and the region is executable, flag.
   - `VadImageMap` without LDR → "unlinked image."
   - `VadPrivate` with executable protection → "shellcode region."
-- **Transient-executable detector (current-build):** two VAD snapshots two seconds apart. Any region that was R/W in the first and R/X in the second (flipped while we weren't looking) is flagged.
+- **Transient-executable detector (current-build):** two VAD snapshots two seconds apart. Any region that was R/W in the first and R/X in the second (flipped between snapshots) is flagged.
 - **Entropy check:** walk executable VADs, compute Shannon entropy on a 64KB sample. Real x86 code sits around 6.0-6.5 bits/byte. Packed or encrypted code runs 7.5+. Over threshold → flag.
 
 ### 7.2 — Window scanner
@@ -645,7 +638,7 @@ The overlay / ESP detector.
 
 - `EnumWindows` callback grabs classname and title for every top-level window.
 - Matches against rules.bin window sections. Known cheat UI classes flagged on sight.
-- **Transparent-topmost windows over the game's client rect get flagged** even if the class isn't known — the pattern itself is suspicious.
+- **Transparent-topmost windows over the game's client rect get flagged** even if the class is not known — the pattern itself is suspicious.
 - Legit overlays (Discord, NVIDIA, Steam) have their properties on an internal baked-in whitelist.
 - **Current-build addition:** windows with no owner but rendering via d3d11/d3d12 directly get flagged.
 
@@ -684,7 +677,7 @@ Gated by server-side config.
 
 - Hooks `WH_MOUSE_LL` + RawInput.
 - Tracks dX/dY per tick, sub-pixel step distributions, device ID consistency, time-to-shot latencies after a snap.
-- Agent doesn't make ban decisions — bins data, ships summaries. Backend ML models score the distributions.
+- Agent does not make ban decisions; it bins data and ships summaries. Backend ML models score the distributions.
 - **Current-build addition:** tracks the kernel-level mouse driver chain. Walks `\Driver\MouseClass`'s device stack. Cheats using kmbox-like hardware or custom mouse drivers show an unusual driver chain. Rolls up into the "mouse-driver block list" section of rules.bin.
 
 ### 7.7 — Integrity timer
@@ -702,17 +695,17 @@ This is the spoof-detector hedge — a spoofer that only patches reads at init t
 
 ---
 
-## Part 7.5 — Three-component user-mode layout (current build, 2026-12-05)
+## Part 7.5 — Three-component user-mode layout (current build)
 
-Byte-level analysis of the current Fortnite EAC install confirms the user-mode is **three distinct components**, not two as earlier revisions suggested:
+Byte-level analysis of the current Fortnite EAC install confirms three distinct user-mode components:
 
 | Component | File | Role | Signed? | Toolchain / imports |
 |-|-|-|-|-|
 | Launcher wrapper (`a.dll`) | `EasyAntiCheat.packed`-shape DLL (~36 MB) | Pre-flight checks + service control + game spawn + agent staging. Contains all user-facing error strings + tool blacklist. | YES (Epic Games Inc.) | post-strip stripped; VERSIONINFO leaks no changelist (contrast EOSSDK) |
-| Scanner agent (`b.dll`) | `EasyAntiCheat_EOS.dll`-shape DLL (~24 MB) | Heavy scanner logic. Loaded from the service's ciphertext blob at runtime. Contains CA chain refs + game.bin catalog logic. | **NO** (unsigned; cycle 2 META10) | post-strip; **null RSDS GUID**; zero static imports |
+| Scanner agent (`b.dll`) | `EasyAntiCheat_EOS.dll`-shape DLL (~24 MB) | Heavy scanner logic. Loaded from the service's ciphertext blob at runtime. Contains CA chain refs + game.bin catalog logic. | **NO** (unsigned; META10) | post-strip; **null RSDS GUID**; zero static imports |
 | Service / setup | `EasyAntiCheat_EOS.exe` (~1 MB, 32-bit WOW64 `0x14C`) | Installs service, performs TPM attestation (`tbs.dll`), telemetry to Epic via libcurl. PDB `EasyAntiCheat_EOS_Setup.pdb`. | YES (legacy EasyAntiCheat Oy leaf, expired 2026-10-29 but still valid via TSA `DigiCert Timestamp Responder 2026 1`) | 9 DLLs incl `tbs.dll` (TPM) |
 
-The agent DLL (`b.dll`) having **zero static imports** is consistent with a non-loader-visible mapping path — Windows' `LoadLibrary` can't satisfy a DLL with no IAT entries, so whoever brings `b.dll` resident does its own binding. The exports are 5 ordinal-only entries (no names).
+The agent DLL (`b.dll`) having **zero static imports** is consistent with a non-loader-visible mapping path — Windows' `LoadLibrary` cannot load a DLL with no IAT entries; whichever component brings `b.dll` resident performs its own binding. The exports are 5 ordinal-only entries (no names).
 
 The launcher wrapper exports 5 named single-letter functions: `a, b, c, d, e`.
 
@@ -732,7 +725,7 @@ TLS 1.2 labels present:
 TLS 1.3 labels ABSENT:
 - `tls13`, `derived`, `exporter`, `traffic` — all 0 occurrences
 
-Conclusion: EAC agent speaks **TLS 1.2 only**. No TLS 1.3 support. (TLS 1.2 PRF labels also byte-verified elsewhere in `a.dll`; cycle 2 G014.)
+Conclusion: EAC agent speaks **TLS 1.2 only**. No TLS 1.3 support. (TLS 1.2 PRF labels also byte-verified elsewhere in `a.dll`; G014.)
 
 ### TLS curves supported (per mbedTLS name list in agent DLL)
 
@@ -752,7 +745,7 @@ TLS-DHE-RSA-WITH-AES-128-CBC-SHA / SHA256 / GCM-SHA256
 TLS-DHE-RSA-WITH-AES-256-CBC-SHA / SHA256 / GCM-SHA384
 ```
 
-NO ChaCha20-Poly1305 suite in agent. TLS implementation is **mbedTLS** (based on the `TLS-RSA-WITH-…` naming convention which is distinct from BoringSSL/OpenSSL `TLS_RSA_WITH_…` format). Prior repo revisions claimed BoringSSL — correction.
+NO ChaCha20-Poly1305 suite in agent. TLS implementation is **mbedTLS** (based on the `TLS-RSA-WITH-…` naming convention, distinct from the BoringSSL/OpenSSL `TLS_RSA_WITH_…` format).
 
 ### Compression
 
@@ -780,23 +773,23 @@ int eac_tls_verify_cb(void* user, mbedtls_x509_crt* crt, int depth, uint32_t* fl
 }
 ```
 
-**To mitm for research:** find the pin callback (xref from `mbedtls_ssl_conf_verify` or by string xref on the mbedTLS error codes), patch the `memcmp` → `mov al, 1; ret` path or short-circuit the callback to `return 0; *flags = 0`. Install your CA, mitmproxy sees cleartext.
+**MITM procedure:** find the pin callback (xref from `mbedtls_ssl_conf_verify` or by string xref on the mbedTLS error codes), patch the `memcmp` → `mov al, 1; ret` path or short-circuit the callback to `return 0; *flags = 0`. Install a CA; mitmproxy then sees cleartext.
 
-### Alternative — the Kaspersky SSL MITM trick
+### Alternative — Kaspersky SSL MITM
 
-The service does cert pinning so a normal mitmproxy gets ignored. But: Kaspersky's "SSL protection" package installs its own CA as trusted on the machine. Use it:
+The service pins certificates, so a normal mitmproxy is ignored. Kaspersky's "SSL protection" package installs its own CA as trusted on the machine:
 
 1. Install Kaspersky with SSL protection enabled (or extract the CA from an existing install).
-2. Export Kaspersky's CA cert + private key.
+2. Export Kaspersky's CA cert and private key.
 3. Use that CA as the signing CA for mitmproxy.
-4. The service accepts certs signed by that CA (because it's in the trust store Kaspersky put it in).
+4. The service accepts certs signed by that CA (it is in the trust store Kaspersky installed).
 5. mitmproxy sees cleartext.
 
 ---
 
 ## Part 9 — Backend endpoints
 
-[unverified against current corpus — carried over from prior community notes] The exact query-string parameter values below have not been byte-pulled fresh from the current `b.dll`; they match what prior community reversals reported for the EOS telemetry pipeline and are consistent with Epic's public `datarouter` surface. Host names are the stable part — query strings are the volatile part. Re-pull from a fresh dump before wiring tooling against them.
+[unverified against current corpus] The query-string parameter values below have not been verified against the current `b.dll`; they match prior community reversals of the EOS telemetry pipeline and Epic's public `datarouter` surface. Host names are stable; query strings vary. Re-pull from a fresh dump before wiring tooling against them.
 
 ### Primary
 
@@ -883,7 +876,7 @@ body: zstd-dict(Fields)
 
 ## Part 11 — Event catalog
 
-Every event name the service may emit. **Reading this catalog is the fastest way to understand what EAC actually flags.**
+Every event name the service may emit. The catalog summarizes what EAC flags.
 
 ```
 AntiCheat.Generic.TestValue
@@ -917,7 +910,7 @@ AntiCheat.Info.SandboxProcess
 
 ### Field groupings
 
-- **`GameTrust` / `IntegrityViolation` / `ValidateError`** → enforcement-correlated events. These are the ones you want to see *absent* from your traffic.
+- **`GameTrust` / `IntegrityViolation` / `ValidateError`** → enforcement-correlated events; expected to be *absent* from clean traffic.
 - **`Theia`** → internal state inconsistency (driver ↔ agent disagreement). Not a cheat-detection event directly; a self-health event. Correlated with other error-family events it drives correlation.
 - **`DriverInitResult` / `DriverInitTime` / `DriverUnloadDuration`** → routine telemetry, baseline-expected.
 - **`BadOSVersion` / `ChunkFailure`** → environment anomalies.
@@ -957,11 +950,9 @@ AntiCheat.Info.SandboxProcess
 | 2 | Suspicious |
 | 3 | Fatal (flagged for ban) |
 
-### Ban timing reality
+### Ban timing
 
-Getting a fatal flag does not mean instant ban. Flag gets logged server-side, correlated across sessions. Current-build correlation cadence is daily (used to be weekly), with hard-correlated flag chains triggering near-realtime bans within hours.
-
-Still: "my cheat worked for a week before I got banned" is a normal story.
+A fatal flag does not mean an instant ban. The flag is logged server-side and correlated across sessions. Correlation cadence is daily (previously weekly), with hard-correlated flag chains triggering near-real-time bans within hours. Bans frequently lag the triggering session by days or weeks.
 
 ---
 
@@ -1000,14 +991,14 @@ Global\EasyAntiCheat_EOSEventModule
 
 Standard Windows named events (`CreateEventW` / `OpenEventW`). Subscribing reveals the driver / game / module heartbeat without any hooking.
 
-### Service-registry state (byte-verified cycle 3 live)
+### Service-registry state (byte-verified, live)
 
 - The kernel service `EasyAntiCheat_EOSSys` **does not exist in the registry at rest** — the driver `.sys` is loaded transiently via `NtLoadDriver` at game launch and torn down afterwards.
 - The user-mode service `EasyAntiCheat_EOS` is `WIN32_OWN_PROCESS`, 32-bit (`WOW64=0x14C`), `DEMAND_START`, `LocalSystem`, `PROTECTION_LEVEL=NONE` (not PPL), `SERVICE_SID_TYPE=NONE`, empty `RequiredPrivileges`, empty `FailureActions`, default-inherited ACL. The SCM SDDL carries a non-default `(A;;RPWPRC;;;WD)` ACE granting Everyone `SERVICE_START` + `SERVICE_STOP` + `READ_CONTROL` — this is what lets the Epic Launcher start the service without a UAC prompt.
 
 ### Persistent anchors (survive reboot)
 
-Under `HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS` (byte-verified cycle 3):
+Under `HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS` (byte-verified):
 
 ```
 ErrRpt_LastInitInfo1   = 0xFFFFF80674450000   ; last driver kernel VA
@@ -1018,13 +1009,13 @@ Attestation\QuoteKeyStatusCode = 0x0          ; TPM_RC_SUCCESS
 
 Additional `ErrRpt_*` values reflecting last-session state (sandbox id, deployment id, game-state, unload duration, crash-exit metadata) are written under the service key and survive a game-level uninstall of Fortnite — useful ground truth for trace cleanup.
 
-The Win11 `AppCompatCache` (10ts format, cycle 3 live showed 567 entries on the reference host) is a passive SYSTEM-readable cross-reboot evidence surface EAC can mine at next launch.
+The Win11 `AppCompatCache` (10ts format; 567 entries on the reference host, live-verified) is a passive SYSTEM-readable cross-reboot evidence surface EAC can mine at next launch.
 
 ---
 
-## Part 16 — Trust-score model (how EAC decides what runs on YOUR machine)
+## Part 16 — Trust-score model (how EAC decides what runs on a machine)
 
-The score itself is server-side. The driver and service **feed** it. The feedback loop is which handlers fire on your next session.
+The score itself is server-side. The driver and service **feed** it. The feedback loop is which handlers fire on the next session.
 
 ### Three inputs
 
@@ -1033,32 +1024,32 @@ The score itself is server-side. The driver and service **feed** it. The feedbac
 Driver walks Windows trust stores + Wintrust policy plumbing. See [02 kernel driver Part 10](02-kernel-driver.md#part-10--the-46-module-manifest-plaintext-tags) for the module manifest.
 
 Operationally:
-- Every signed driver on your machine is a data point.
+- Every signed driver on the machine is a data point.
 - Signed cheat drivers from 2016 with leaked/revoked certs show up as trust-positive but fingerprint-negative.
 - A fresh clean Windows install with only Microsoft + major vendor signers has the highest baseline trust.
 - A machine with many third-party / unknown signers has lower baseline trust.
 
 **2. TPM attestation**
 
-EAC captures the TPM endorsement key, requests PCR quotes signed by the AIK (Attestation Identity Key), binds the attestation to the EAC session id. Byte-verified cycle 3: `HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS\Attestation\QuoteKeyStatus = 0x2` + `QuoteKeyStatusCode = 0x0` (TPM_RC_SUCCESS) — the AIK is provisioned and quote operations are succeeding on the reference host. The `tbs.dll` import on `EasyAntiCheat_EOS.exe` is the implementation surface.
+EAC captures the TPM endorsement key, requests PCR quotes signed by the AIK (Attestation Identity Key), and binds the attestation to the EAC session id. Byte-verified: `HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS\Attestation\QuoteKeyStatus = 0x2` + `QuoteKeyStatusCode = 0x0` (TPM_RC_SUCCESS) — the AIK is provisioned and quote operations succeed on the reference host. The `tbs.dll` import on `EasyAntiCheat_EOS.exe` is the implementation surface.
 
-[unverified against current corpus — carried over from prior community notes] The specific `Tpm\PlatformQuoteKeys` / `EacQuoteKey` / `AttestationKey` sub-paths have not been re-walked on the current build.
+[unverified against current corpus] The specific `Tpm\PlatformQuoteKeys` / `EacQuoteKey` / `AttestationKey` sub-paths have not been re-walked on the current build.
 
 Operationally:
-- Quotes are **cryptographically bound to physical TPM state.** A running hypervisor / tampered boot changes the PCR values → different quote → anomaly.
-- The HWID isn't "just a text string" anymore when TPM attestation is in play. It's a cryptographic proof of boot state.
+- Quotes are **cryptographically bound to physical TPM state.** A running hypervisor or tampered boot changes the PCR values → different quote → anomaly.
+- Under TPM attestation, the HWID is a cryptographic proof of boot state rather than a plain string.
 
 **3. Per-handler feature flags (the live-rotation dial)**
 
 The flattened command dispatcher at `0x18C0E6 – 0x18FE5D` ([02 kernel driver Part 2.e](02-kernel-driver.md#2e--flattening--selector--kill-switches-feature-flags)) implements a per-handler feature-flag bit. **The feature-flag byte comes from the request record.** The request record is pushed from server-side to the driver per session. **The backend decides per-session which handlers fire.**
 
-### What this means for "bypassing" EAC
+### Per-session handler rotation
 
-If you bypass one check, you haven't bypassed the system. **The backend just rotates a flag.**
+Bypassing one check does not bypass the system. **The backend rotates a flag per session.**
 
-Consider: you build a spoofer that defeats `NtfL` (load-image notify). First session, `NtfL` fires, finds nothing suspicious. The backend's correlation model notices "this machine had many driver loads in previous sessions, but none now — anomaly." Next session, the backend sets a flag turning on `SmBf` (SMBIOS fingerprint) with more granular checks + `WfpC` (WFP callouts) for network-level correlation. You might not even notice because you successfully defeated `NtfL`.
+Example: a spoofer that defeats `NtfL` (load-image notify). In the first session, `NtfL` fires and finds nothing suspicious. The backend's correlation model flags an anomaly: "this machine had many driver loads in previous sessions, but none now." The next session enables `SmBf` (SMBIOS fingerprint) with more granular checks plus `WfpC` (WFP callouts) for network-level correlation. The same client may not notice, having successfully defeated `NtfL`.
 
-This is why "my cheat works, I tested it" doesn't mean "I'm safe." **What ran on your test session is not what will run on your next session.**
+**The handlers that ran in one session are not necessarily those that run in the next.**
 
 ---
 
@@ -1066,17 +1057,17 @@ This is why "my cheat works, I tested it" doesn't mean "I'm safe." **What ran on
 
 ### Normal session baseline
 
-- Low event volume (maybe 5-20 events over a match).
+- Low event volume (typically 5-20 events over a match).
 - Mostly `DriverInitResult`, `DriverInitTime`, `SandboxInfo`, `DriverUnloadDuration`.
 - No `IntegrityViolation` / `GameTrust` / `ValidateError`.
 
-### Elevated-scan session (you're being correlation-mapped)
+### Elevated-scan session (correlation mapping)
 
 - Higher event volume (50-200+ per match).
 - Multiple `IntegrityViolation` or `GameTrust` events.
 - More granular `SandboxInfo` / `SandboxProcess` events (per-process reporting rather than per-session summaries).
 - Higher-detail HWID collection.
-- Possibly: domain / IP rotation observed in your outbound DNS logs.
+- Possibly: domain / IP rotation observed in outbound DNS logs.
 
 ### Pre-ban-wave session
 
@@ -1087,9 +1078,9 @@ This is why "my cheat works, I tested it" doesn't mean "I'm safe." **What ran on
 
 ### Signal priority
 
-Direct observation from EAC-driver reversal:
+Observation from EAC-driver reversal:
 
-> If you see high scan activity plus more / fuller HWID collection, your software might be flagged and they're just mapping out the userbase for a ban wave.
+> High scan activity plus broader / fuller HWID collection suggests the client may be flagged and the account is being mapped for a ban wave.
 
 ### Timeline
 
@@ -1105,17 +1096,17 @@ Direct observation from EAC-driver reversal:
 
 ## Part 18 — Driver ↔ service frame protocol
 
-[unverified against current corpus — carried over from prior community notes] Every offset and magic value in this section was pulled from an earlier driver build. The current driver (TimeDateStamp `0x6AFBE7DD` = 2026-11-17 05:36:29 UTC) has not been refingerprinted against this layout by the current corpus cycles. Expect per-build drift on the specific VAs; the overall big-endian-payload / little-endian-envelope split has been structurally stable across EAC versions and is the piece most likely to survive.
+[unverified against current corpus] Every offset and magic value in this section comes from an older driver build. The current driver (TimeDateStamp `0x6AFBE7DD` = 2026-11-17 05:36:29 UTC) has not been re-fingerprinted against this layout. Expect per-build drift on specific VAs; the big-endian-payload / little-endian-envelope split has been structurally stable across EAC versions.
 
 Lives at the very beginning of the driver's `.text` (`0x1000 – 0x1200`) and in a couple of RAW gap functions.
 
 ### Byte-order split
 
-Envelopes are **little-endian dwords**. Payload values inside are **big-endian**. Watch this — the split cost the original researcher an evening.
+Envelopes are **little-endian dwords**. Payload values inside are **big-endian**.
 
 ### Container init (`0x1020 – 0x1099`)
 
-- Magic dwords: `{1, 2, 1, 0x6C}` — built on the stack at runtime; **you won't find it raw in the file**.
+- Magic dwords: `{1, 2, 1, 0x6C}` — built on the stack at runtime; not present raw in the file.
 - Min size: `0x50`.
 - Data starts at `ctx+0x50`.
 - Cap = `size - 0x50`.
@@ -1173,7 +1164,7 @@ EAC runs all of these continuously throughout the agent's lifetime.
 | rdtsc timing | Delta between two nop sequences; too large = being single-stepped |
 | Kernel debugger | `NtQuerySystemInformation(SystemKernelDebuggerInformation)` |
 | `ThreadHideFromDebugger` consistency | Hidden flag set but debug port still showing → inconsistent debug state |
-| `ProcessInstrumentationCallback` | New in current — zero means nobody has the kernel-callback instrumentation hook |
+| `ProcessInstrumentationCallback` | Current-build — zero means no kernel-callback instrumentation hook is present |
 
 Each check nudges a cumulative suspicion score. No single check is a ban on its own.
 
@@ -1198,7 +1189,7 @@ None fire immediately. Score accumulates. Backend decides.
 
 ## Part 21 — Correctness checklist
 
-Specific values to pull from your own binaries:
+Values to pull from the target binaries:
 
 - [ ] Agent build string (`EAC_YYYY_MM_DD` in `.rdata`)
 - [ ] Session cookie XOR
@@ -1212,7 +1203,7 @@ Specific values to pull from your own binaries:
 - [ ] List of modules the integrity timer hashes
 - [ ] List of modules the hook detector compares against
 
-When all filled in, this doc plus your constants is a complete agent reversal for YOUR build.
+With these values filled in, this document plus the build's constants forms a complete agent reversal for that build.
 
 ---
 

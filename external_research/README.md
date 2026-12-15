@@ -1,13 +1,11 @@
 # external_research/
 
-Third-party reversal corpora and public research references. Nothing here
-was produced by this repo — all content is credited inline. Kept for
-cross-reference, technique catalog, and gap analysis against
-`FORTNITE_EAC_COMPLETE.md`.
+Third-party reversal corpora and public research references; all content
+is credited inline. Kept for cross-reference, technique catalog, and gap
+analysis against `FORTNITE_EAC_COMPLETE.md`.
 
-The subdirectories only carry our own write-ups, not the upstream kits
-themselves. Where an upstream repo or binary matters, the row below names
-it.
+Subdirectories hold write-ups only, not the upstream kits; where an
+upstream repo or binary matters, the entry below names it.
 
 ---
 
@@ -17,8 +15,8 @@ it.
 
 Pointer to an independently-released EAC-EOS reversal (UnknownCheats
 author credits Gemini 4 Hydrogen). The upstream work is heavy on Unicorn
-emulation + static deobfuscation scripts; this repo's primary pipeline
-is NoVmp + VTIL fallback. The two lines of work cross-validate on
+emulation + static deobfuscation scripts; the primary pipeline here is
+NoVmp + VTIL fallback. The two lines of work cross-validate on
 architectural claims (VMProtect layout, callback inventory, enforcement
 ladder).
 
@@ -26,18 +24,17 @@ ladder).
 `../research/EAC_HANDBOOK_HONEST_GAPS.md` for the citation chain —
 the thread URL rotates occasionally).
 
-**What we did not vendor:** the 7 docs + 50+ scripts + sample tree the
-upstream ships. We only kept a pointer note here, because the upstream
-material is covered by its own license and is under active churn.
+**Not vendored:** the 7 docs + 50+ scripts + sample tree the upstream
+ships; a pointer note is kept here because the upstream material is
+covered by its own license and under active churn.
 
 ### 2. `hd2mem-bypass-pattern/`
 
 Reference pattern for the "allow unsigned kernel driver on a VBS +
 HVCI host" problem that every EAC-adjacent build eventually hits.
 Upstream is a PowerShell kit for Helldivers 2 (different game, same
-Windows-side anti-cheat bypass pattern). We keep a write-up of the
-toggle sequence here so the pattern is discoverable from the repo
-without shipping the upstream binaries.
+Windows-side anti-cheat bypass pattern). A write-up of the toggle
+sequence is kept here without shipping the upstream binaries.
 
 **Upstream binary SHA-256 (hd2mem.exe, for forensic cross-reference):**
 `75F4AD7974F5AE269CF7757CB2FA64BEAF596704F95EC7AD18E39B60E291F1B1`.
@@ -66,10 +63,8 @@ undetected** (zero ptrace, zero injection, `/proc/<pid>/pagemap` +
 `/proc/kcore` read path, XTest input injection) and where EAC-Linux
 would need to extend detection to catch it.
 
-**Source not vendored** — the repo brief asked for the anti-cheat angle,
-not the cheat itself. Upstream is the canonical public demonstration of
-the "LSM-hook-gap external" class — a defender-research value
-reference.
+**Source not vendored.** Upstream is a public demonstration of the
+"LSM-hook-gap external" class.
 
 **Cross-reference:** `FORTNITE_EAC_COMPLETE.md` §18 (Linux EAC v2 port)
 lists EAC-Linux's current LSM hook set — this cheat exploits a gap in
@@ -88,9 +83,7 @@ unclear architecture claims.
 
 ---
 
-## What gets dropped
-
-Every item here passed the keep-test:
+## Keep criteria
 
 | Item | Why keep |
 |-|-|
@@ -99,9 +92,9 @@ Every item here passed the keep-test:
 | `hendev75-fortnite-linux-cheat.md` | Documents an active EAC-Linux detection gap |
 | `notes/*.txt` | Primary-source community evidence |
 
-If it was marketing, low-signal noise, or stale enough to no longer
-match its upstream, it was dropped before this index was written.
+Marketing, low-signal noise, and material too stale to match upstream are
+excluded.
 
-If a conflict surfaces between external-source material and this repo's
-own reversal, the shipped-binary bytes are ground truth; external
-sources are secondary evidence.
+If external-source material conflicts with the shipped-binary reversal,
+the shipped-binary bytes are ground truth; external sources are secondary
+evidence.

@@ -1,13 +1,14 @@
-fortnite anti-cheat — reversed internals, current build
-compiled from a lot of years of IDA sessions, live pipe captures, kernel
-callback probes, and a running pile of public prior art
+fortnite anti-cheat — reversed internals, Nov 2026 pin
+Early teardown notes (Nov 2026 pin). Superseded where docs/ and STATUS.md differ.
+Compiled from IDA analysis, live pipe captures, kernel callback probes, and
+public prior art.
 
-**Last audit:** 2026-12-05. Portions byte-verified against installed-
-Fortnite-on-reference-host corpus (cycles 1-3); specific byte anchors
-noted inline. Everything else is carried over from prior community
-notes and marked [unverified against current corpus] where load-bearing.
+Portions byte-verified against the installed-Fortnite-on-reference-host
+corpus; specific byte anchors noted inline. Remaining material derives from
+community notes and is marked [unverified against current corpus] where
+load-bearing.
 
-**Build framing (byte-anchored as of 2026-12-05):**
+**Build anchors (Nov 2026 pin; see docs/64 for the Dec 2026 updates):**
   - EasyAntiCheat_EOS.sys TimeDateStamp 0x6AFBE7DD = 2026-11-20
     20:06:21 UTC (46,171,808 B, SHA256 3eabcfe9...c5d2b)
   - EOSSDK-Win64-Shipping.dll latest signed 2026-11-09
@@ -15,77 +16,67 @@ notes and marked [unverified against current corpus] where load-bearing.
   - Fortnite build anchor: ++Fortnite+Release-43.11-CL-60803671
 
 
-READ ME FIRST, OR WASTE A WEEK
+OVERVIEW
 
-this is a research document. everything in here is what EAC *does* at the
-behavioral and architectural level, reconstructed from a mix of live
-tracing, static reversing, and prior public work (secret club, mellow,
-can1357, the heavy UC teardown threads, the handful of private writeups
-that have leaked over the years, and a lot of my own IDA time). the
-*shape* of every subsystem is correct. the *constants* — offsets inside
-EPROCESS, ObCallback altitude strings, XOR keys, aes salts, numeric IOCTL
-codes, pin hashes, flag IDs — rotate every few builds. memorize the
-architecture. always re-derive the constants against your own pulled
-binaries before trusting a specific value.
+EAC behavior and architecture, reconstructed from live tracing, static
+reversing, and public prior work (Secret Club, Mellow, can1357, UC
+teardown threads, leaked private writeups). Subsystem shapes are stable;
+constants — EPROCESS offsets, ObCallback altitude strings, XOR keys, AES
+salts, numeric IOCTL codes, pin hashes, flag IDs — rotate across builds.
+Re-derive constants against pulled binaries before trusting a specific
+value.
 
-what changed since the last write-up of this document and what's
-specifically current-build (Fortnite chapter 6 era, driver TDS
-2026-11-20, agent version strings around EAC_2026_*):
+Current-build state (Fortnite chapter 6 era, driver TDS 2026-11-20, agent
+version strings around EAC_2026_*):
 
-  - EAC's driver has expanded its BYOVD (bring-your-own-vulnerable-
-    driver) matching. the driver-list IOCTL used to return name + hash;
-    it now also returns image-size, signer cert thumbprint, and the
-    microsoft block-list state (whether the driver matches an entry in
-    the WDAC vulnerable-driver block list). this is big for cheats — it
-    means "renaming your vulnerable driver" buys you nothing because the
-    image hash is what matters.
-  - the user-mode agent now uses the PsSetCreateProcessNotifyRoutineEx2
-    kernel surface where available (win11 23H2+), which lets EAC veto a
-    process creation before it starts rather than just observe it. the
-    veto path is used sparingly — EAC still prefers "observe and report"
-    — but known-bad loaders get stopped early now.
-  - the altitude on ObRegisterCallbacks moved from the old "321000"
-    string into a higher band to avoid collisions with newer gamer-focused
-    AV products. the specific number this build is one you have to lift
-    live.
-  - rules.bin crypto moved from AES-128-CBC to AES-256-GCM in current
-    builds. key derivation is HKDF-SHA256 as before but with a longer
-    output. the signature outside the ciphertext changed too — current
-    builds use Ed25519 instead of RSA-PSS. smaller sig, same guarantee.
-  - the frame-capture subsystem now uses DXGI desktop duplication
-    + a secondary path via Win32 graphics capture (Graphics.Capture.*)
-    on win11, because desktop duplication can be defeated in certain
+  - EAC's driver BYOVD (bring-your-own-vulnerable-driver) matching is
+    expanded: the driver-list IOCTL returns name + hash plus image-size,
+    signer cert thumbprint, and the microsoft block-list state (whether
+    the driver matches an entry in the WDAC vulnerable-driver block
+    list). Renaming a vulnerable driver does not help because the image
+    hash is what matters.
+  - the user-mode agent uses the PsSetCreateProcessNotifyRoutineEx2
+    kernel surface where available (win11 23H2+), allowing EAC to veto a
+    process creation before it starts rather than only observe it. the
+    veto path is used sparingly — EAC prefers "observe and report" — but
+    known-bad loaders are stopped early.
+  - the ObRegisterCallbacks altitude is in a higher band than the
+    historical "321000" string, avoiding collisions with newer
+    gamer-focused AV products. The exact value for this build must be
+    lifted live.
+  - rules.bin crypto is AES-256-GCM with HKDF-SHA256 key derivation
+    (longer output). The outer signature is Ed25519 rather than RSA-PSS:
+    smaller signature, same guarantee.
+  - the frame-capture subsystem uses DXGI desktop duplication + a
+    secondary path via Win32 graphics capture (Graphics.Capture.*) on
+    win11, because desktop duplication can be defeated in certain
     multi-monitor edge cases.
-  - the integrity hash set expanded: current builds hash ntdll's .text,
-    kernelbase's .text, win32u.dll's .text, and dxgi/d3d11 stubs in
-    addition to the game's modules. that means a user-mode hook on any
-    of those system DLLs gets caught by a single tick of the integrity
-    worker.
-  - the hook detector's reference source moved from \KnownDlls to a
-    bundled set of known-good pages that ship with the agent. this
-    was in response to a trick where cheats would modify the KnownDlls
-    section object before the agent could consult it; bundled baselines
-    can't be modified at runtime without triggering self-integrity.
-  - telemetry transport moved fully to api.epicgames.dev for both
-    classic EAC and EAC-EOS. the legacy service.easyanticheat.net
-    endpoints are still DNS-resolvable but return 410-gone to new
-    sessions. if you see traffic there, your build is stale.
-  - server-side correlation got faster. ban waves still exist, but the
-    wave cadence shortened from weekly to daily on current builds, with
-    some high-severity flag chains triggering near-realtime bans (hours
-    not days). this affects the cheat-development feedback loop more
-    than it affects reversing, but it's worth knowing.
-  - new flag family 0x12xx introduced for "environmental fingerprint
-    anomalies" — things like a BIOS vendor string the EAC backend has
-    never seen before, or a TPM endorsement key that the backend has
-    never issued a session for. these are informational, not immediately
-    ban-worthy, but they drive the ML correlation.
+  - the integrity hash set covers ntdll's .text, kernelbase's .text,
+    win32u.dll's .text, and dxgi/d3d11 stubs in addition to the game's
+    modules. A user-mode hook on any of those system DLLs is caught by a
+    single tick of the integrity worker.
+  - the hook detector's reference source is a bundled set of known-good
+    pages shipping with the agent rather than \KnownDlls. This defeats
+    modifying the KnownDlls section object before the agent consults it;
+    bundled baselines cannot be modified at runtime without triggering
+    self-integrity.
+  - telemetry transport is api.epicgames.dev for both classic EAC and
+    EAC-EOS. The legacy service.easyanticheat.net endpoints remain
+    DNS-resolvable but return 410-gone to new sessions; traffic there
+    indicates a stale build.
+  - server-side correlation runs daily on current builds (was weekly),
+    with some high-severity flag chains triggering near-realtime bans
+    (hours, not days).
+  - new flag family 0x12xx for "environmental fingerprint anomalies" —
+    things like a BIOS vendor string the EAC backend has never seen
+    before, or a TPM endorsement key the backend has never issued a
+    session for. These are informational, not immediately ban-worthy,
+    but drive the ML correlation.
 
-the rest of the document is what each piece of the stack actually does,
-updated for the current-build state. after the architecture walkthrough
-there are four focused sections sam asked for: ban-trace cleaner surface,
-HWID checks and spoofing, cheat detection surface, EAC emulation with a
-PoC. those live at the back of the file so you can read them standalone.
+The remainder documents the stack per component, followed by four
+standalone sections: ban-trace cleaner surface (Part A), HWID checks and
+spoofing (Part B), cheat detection surface (Part C), and EAC emulation
+with a PoC (Part D).
 
 
 CURRENT ON-DISK INVENTORY
@@ -116,7 +107,7 @@ EAC-EOS bundle:
                                   TDS 0x6AFBE7DD = 2026-11-20)
     Certificates\
     SplashScreen.png
-    Settings.json                — byte-verified cycle 3: lives here
+    Settings.json                — byte-verified: lives here
                                   (FortniteGame\Binaries\Win64\
                                   EasyAntiCheat\Settings.json), 352 B,
                                   10 flat string-typed keys, 4 are
@@ -134,8 +125,7 @@ system-wide EAC install (maintained by EAC's own installer):
   C:\Program Files (x86)\Common Files\EasyAntiCheat\
 
 the system-wide install exists so multiple EAC-protected games can
-share the driver. byte-verified (cycle 3 live, EOS variant on reference
-host):
+share the driver. byte-verified (live, EOS variant on reference host):
   - The EasyAntiCheat_EOSSys kernel service does NOT exist in the
     registry at rest. The driver .sys is loaded TRANSIENTLY via
     NtLoadDriver at game launch and unloaded on exit.
@@ -162,63 +152,54 @@ historical for very old fortnite builds only:
     BEService.exe, BEClient_x64.dll, BEDaisy.sys, BEServer.dll
     Config/, Logs/
 
-not shipping anymore but worth knowing exists if you're ever auditing
-an old ban wave.
+Not shipped in current Fortnite; relevant for historical ban-wave audits.
 
-when you pull files, pull them with the service stopped so you don't
-race EAC's self-update:
+Pull files with the service stopped to avoid racing EAC's self-update:
 
   sc stop EasyAntiCheat
   (then copy)
 
-hash everything before you touch it:
+Hash everything before touching it:
 
   for %f in (*) do certutil -hashfile "%f" SHA256 >> hashes.txt
 
-keep two copies: one you reverse, one you never open.
+Keep two copies: one to reverse, one untouched.
 
 
 THE KERNEL DRIVER (EasyAntiCheat.sys, current build)
 
-easyanticheat.sys is the trust root. the user-mode agent could in theory
-be lied to by anything in userspace, so EAC's design philosophy is:
-"whenever something is security-sensitive, ask the driver." the driver
-observes the system through legal kernel callback APIs — no inline
-hooking of ntoskrnl, no SSDT shenanigans, nothing patchguard would blow
-up on — and the user-mode agent is really just a reporting agent that
-bubbles the driver's observations up to epic's backend.
+EasyAntiCheat.sys is the trust root: security-sensitive operations are
+decided in the driver. The driver observes the system through legal
+kernel callback APIs — no inline hooking of ntoskrnl, no SSDT hooks,
+nothing PatchGuard would flag — and the user-mode agent reports the
+driver's observations to Epic's backend.
 
-DriverEntry runs through a predictable sequence. first is a self image
-check [unverified against current corpus — carried over from prior
-community notes] — hash the .text section, compare to a baked-in sha256,
-bail on mismatch. this catches naive "patch the sys on disk" attacks.
-byte-verified: the file is authenticode-signed with the current "Epic
+DriverEntry runs a predictable sequence. First, a self image check
+[unverified against current corpus]: hash the .text section, compare to
+a baked-in sha256, bail on mismatch. This catches naive "patch the sys
+on disk" attacks. byte-verified: authenticode-signed with the "Epic
 Games Inc." EV code-signing leaf (thumbprint 3CD980E3BACD8FB6FB3F532A
 FF62753FB7DE47A8, serial 098C9339B51A60B6D52F36B70B5FAAA7, NotBefore
 2026-02-02 / NotAfter 2029-02-01), chaining DigiCert G4 CodeSigning CA1
 -> DigiCert Trusted Root G4, timestamped by DigiCert Timestamp Responder
 2026 1, CAB-F policy OID 2.23.140.1.3. Legacy "EasyAntiCheat Oy" leaf
 only appears on EasyAntiCheat_EOS_Setup.exe (expired 2026-10-29, still
-valid via timestamp). Prior claims of "WHQL cross-signature" on the
-current driver are stale — the current signing is EV CS, not WHQL.
+valid via timestamp). The current driver signing is EV CS, not WHQL.
 
 byte-verified driver PE settings: DllCharacteristics 0x01E0
 (HIGH_ENTROPY_VA + DYNAMIC_BASE + FORCE_INTEGRITY + NX_COMPAT; GUARD_CF
 NOT set; WDM_DRIVER NOT set). LoadConfig GuardFlags=0x100
 (IMAGE_GUARD_RF_INSTRUMENTED), GuardCFFunctionCount=0 — CFG target table
-absent, CFG not enforced. Source: cycle 3 LIVE_DRIVER_PE_REFINGERPRINT.
+absent, CFG not enforced. Source: LIVE_DRIVER_PE_REFINGERPRINT.
 
-then kernel API resolution by name. open an older build (pre-2019) in
-IDA and you'll see a fat imports list pointing at ntoskrnl.exe. open the
-current one and you see exactly ONE static import: FLTMGR.SYS!
-FltRegisterFilter (byte-verified cycle 3). everything else is resolved
-at runtime via MmGetSystemRoutineAddress through a VMP unpack stub,
-cached into a global struct, and that struct gets XORed with a per-boot
-cookie so a snapshot of EAC's kernel memory doesn't leak a clean
-function pointer table. why bother? partly so you can't grep statically
-for "which kernel calls does this driver make." mostly to slow down
-reversers. it works for maybe a few hours per build until someone writes
-the xref script.
+Kernel API resolution is by name. Older builds (pre-2019) have a large
+static imports list from ntoskrnl.exe; the current driver has exactly
+ONE static import: FLTMGR.SYS!FltRegisterFilter (byte-verified).
+Everything else resolves at runtime via MmGetSystemRoutineAddress through
+a VMP unpack stub, cached into a global struct XORed with a per-boot
+cookie so a kernel-memory snapshot does not leak a clean function pointer
+table. This prevents static grepping for kernel calls and slows reversers
+until an xref script is written.
 
 device + symlink, standard shape:
 
@@ -227,11 +208,9 @@ device + symlink, standard shape:
   IoCreateSymbolicLink(L"\\DosDevices\\EasyAntiCheat", <device name>);
 
 the device name has a random suffix on current builds. the symbolic link
-name is stable because the user-mode agent needs to CreateFile it. cheat
-devs have at various points tried to open that symlink from their own
-tools to see what IOCTLs the driver exposes. EAC counters by rejecting
-any client that can't present a signed session blob proving it was
-launched by the authenticated EAC user-mode agent.
+name is stable because the user-mode agent needs to CreateFile it. EAC
+rejects any client that cannot present a signed session blob proving it
+was launched by the authenticated EAC user-mode agent.
 
 dispatch:
 
@@ -240,22 +219,20 @@ dispatch:
   drv->MajorFunction[IRP_MJ_DEVICE_CONTROL] = eac_dispatch_ioctl;
   drv->DriverUnload                         = eac_unload;
 
-[unverified against current corpus — the IRP_MJ_* dispatch shape above
-is carried over from prior community notes. What IS byte-verified in
-the current driver: a minifilter registration with FLT_REGISTRATION at
-0x140311e00 (Size 0x70, Version 0x203) and an OperationRegistration at
-0x1403122f0 (4 x 0x20 entries). Of particular note: index 2 of that
-array is a custom "0xFF major" entry (VA 0x140312330 / file offset
-0x310d30), PreOp at 0x1402480e4. Full devirt (6,464 lines) of that
-PreOp body shows ZERO FltMgr ABI touches — no PCFLT_CALLBACK_DATA
-reads, no FltGet*, no IRP_MJ compare, no string compare. FltMgr does
-not dispatch MJ=0xFF in V203 anyway. Verdict (cycle 2 G009): the entire
-minifilter path is a DECOY / anti-analyst honeypot. The real IOCTL
-surface runs through the IoCreateDevice path above, byte-proven via the
-usermode stub trampolines.]
+[unverified against current corpus: the IRP_MJ_* dispatch shape above
+is community prior art. Byte-verified in the current driver: a
+minifilter registration with FLT_REGISTRATION at 0x140311e00 (Size 0x70,
+Version 0x203) and an OperationRegistration at 0x1403122f0 (4 x 0x20
+entries). Index 2 of that array is a custom "0xFF major" entry
+(VA 0x140312330 / file offset 0x310d30), PreOp at 0x1402480e4. Full
+devirt (6,464 lines) of that PreOp body shows ZERO FltMgr ABI touches —
+no PCFLT_CALLBACK_DATA reads, no FltGet*, no IRP_MJ compare, no string
+compare. FltMgr does not dispatch MJ=0xFF in V203 anyway. Verdict (G009):
+the entire minifilter path is a DECOY / anti-analyst honeypot. The real
+IOCTL surface runs through the IoCreateDevice path above, byte-proven
+via the usermode stub trampolines.]
 
-eac_dispatch_ioctl is where you spend most of your kernel reversing
-time. walk into it and you see:
+eac_dispatch_ioctl is the core of the kernel reversing surface:
 
   NTSTATUS eac_dispatch_ioctl(PDEVICE_OBJECT dev, PIRP irp)
   {
@@ -273,21 +250,18 @@ time. walk into it and you see:
   }
 
 the xor key is a 32-bit value randomized at driver init and stored
-encrypted with the boot cookie in the device context. lift it live with
-a kernel debugger; statically it looks like just another global. first
-time i reversed EAC i spent an afternoon wondering why the IOCTL codes
-didn't match anything sensible until i caught the xor.
+encrypted with the boot cookie in the device context. Lift it live with
+a kernel debugger; statically it looks like another global.
 
-the "am i authed" check matters. at CREATE time (first CreateFile on the
-device), the client has to issue IOCTL_EAC_SESSION_AUTH with a blob
-containing: the launcher's cert chain, a signed proof of (pid, timestamp,
-nonce), and the game pid. the driver verifies the signature against a
-baked-in epic public key, confirms the pid belongs to a process whose
-image was launched by an authenticated EAC launcher process, and stamps
-the file object with a trust bit. without that bit every other IOCTL
-short-circuits. this is why you can open \\.\EasyAntiCheat from your own
-tool but can't do anything useful with it — you can't forge a session
-blob because the private key lives at epic.
+The auth check matters. At CREATE time (first CreateFile on the device),
+the client must issue IOCTL_EAC_SESSION_AUTH with a blob containing the
+launcher's cert chain, a signed proof of (pid, timestamp, nonce), and the
+game pid. The driver verifies the signature against a baked-in Epic
+public key, confirms the pid belongs to a process whose image was launched
+by an authenticated EAC launcher process, and stamps the file object with
+a trust bit. Without that bit every other IOCTL short-circuits. Opening
+\\.\EasyAntiCheat succeeds but yields no useful IOCTLs; the session blob
+cannot be forged because the private key is held by Epic.
 
 the callbacks EAC installs in current builds:
 
@@ -390,17 +364,15 @@ the pre-op callback — the handle strip:
       return OB_PREOP_SUCCESS;
   }
 
-couple things non-obvious. the strip is in-place and total. OpenProcess
-returns a handle that "works" but is neutered. NtReadVirtualMemory on it
-returns ACCESS_DENIED. this used to catch beginner cheat devs in 2018.
-everyone knows now.
+The strip is in-place and total: OpenProcess returns a handle that
+"works" but is neutered, and NtReadVirtualMemory on it returns
+ACCESS_DENIED.
 
-trusted-opener is authenticode cert-hash on the opener's image. renaming
-your tool to EasyAntiCheat.exe does not make it trusted. a surprising
-number of people have tried.
+Trusted-opener check is authenticode cert-hash on the opener's image;
+renaming a tool to EasyAntiCheat.exe does not make it trusted.
 
-the strip is not a block — it's a detection. EAC logs the opener's pid
-and command line. your cheat just got reported even though the handle
+The strip is not a block but a detection: EAC logs the opener's pid and
+command line, so the access attempt is reported even though the handle
 "succeeded."
 
 the thread strip mask:
@@ -428,19 +400,19 @@ list expanded:
                                                                 writes)
 
 callback doesn't block the write — it logs and flags. BCD writes are
-particularly suspicious because that's where you'd toggle test-signing-
-mode. a BCD write while fortnite is live flags at high severity.
+particularly suspicious because that is where test-signing mode is
+toggled. a BCD write while fortnite is live flags at high severity.
 
 the ETW subscription (current-build addition) hooks into the
 Microsoft-Windows-Threat-Intelligence provider, which emits events for
 things the kernel itself has flagged as suspicious (process hollowing
 candidates, APC injection into system processes, so on). EAC relays
-these into its own telemetry. you need PsCreateSystemThread + a worker
-that consumes the ETW buffer. the subscription exists on current builds
-and did not exist on historical.
+these into its own telemetry. Requires PsCreateSystemThread + a worker
+that consumes the ETW buffer. The subscription exists on current builds
+and did not exist on historical builds.
 
-the IOCTL inventory. byte-anchored facts from the usermode stub (cycle
-1 G019 + G001/G010/G031):
+The IOCTL inventory. Byte-anchored facts from the usermode stub
+(G019 + G001/G010/G031):
   - 15 IOCTLs byte-enumerated, code range 0x22E007..0x22E06B, all
     METHOD_NEITHER, FILE_DEVICE_UNKNOWN, Access=R/W.
   - IOCTL 0x22E043 (Function 0x810) is byte-proven to be the
@@ -456,17 +428,15 @@ the IOCTL inventory. byte-anchored facts from the usermode stub (cycle
     ntdll fnptr.
   - In-flight counter is a SINGLE GLOBAL dword at 0x18000406c (all 24
     lock inc/dec resolve there) — NOT per-API. Bypass flag is SINGLE
-    GLOBAL byte at 0x180004068. Corrects prior "per-API" claims.
-  - CORRECTION vs prior community notes: 0x22E043 was previously
-    described as an inline/constant-reply IOCTL. That claim is BYTE-
-    REFUTED (cycle 1 G010). It is the Nt*VirtualMemory arbitrate
-    channel, not a constant-reply ping.
+    GLOBAL byte at 0x180004068.
+  - 0x22E043 is the Nt*VirtualMemory arbitrate channel, not an inline/
+    constant-reply IOCTL (byte-refuted, G010).
   - 13 of the 15 IOCTL handler shapes still require live game + WinDbg
     to resolve; the G005 dynamic kit is the current path.
 
-the symbolic names below are [unverified against current corpus] —
-carried over from community notes for architectural scaffolding only.
-Specific code→semantic mappings will differ in current build:
+The symbolic names below are [unverified against current corpus]
+community-note scaffolding only. Specific code→semantic mappings differ
+in the current build:
 
 SESSION_AUTH             — handshake, covered above
 READ_MEM                 — kernel-side read of target VA range
@@ -507,9 +477,8 @@ the input/output struct for READ_MEM looks like:
   struct eac_read_in  { HANDLE pid; PVOID va; SIZE_T size; ULONG flags; };
   struct eac_read_out { NTSTATUS status; SIZE_T got; UCHAR data[]; };
 
-alignment paranoia matters. EAC's structs are packed in some places and
-not others. a misaligned field cost me three hours once because the
-agent and driver had slightly different packing on an older build.
+EAC's structs are packed in some places and not others; an older build
+had different packing between agent and driver.
 
 GET_VAD is the interesting one. this catches manually-mapped cheats.
 the VAD tree is windows' record of every committed region of virtual
@@ -542,9 +511,7 @@ walker shape:
 
 the EPROCESS VadRoot offset floats by windows build. EAC resolves it
 dynamically — a small routine fingerprints the running kernel build at
-driver init and picks the offset from a table. cheat devs who assumed
-EAC would be defeated by a new insider build "breaking" the offset
-learn the table exists.
+driver init and picks the offset from a table.
 
 ENUM_HANDLES walks the system handle table looking for handles to the
 protected pid. catches clients that got a handle before ObCallback was
@@ -565,11 +532,11 @@ calls on newer windows and epic decided user-mode checks with VAD
 walking cover most of the same use cases.
 
 SELF_CHECK: driver sha256s its own .text, signs (hash || nonce ||
-bootCookie) with an embedded ed25519 private key (yes, in the driver;
-rooted-of-trust at signing time), returns the signature. the agent
-forwards to the backend, backend verifies with the corresponding public
-key. this detects "someone patched my .text in memory after i loaded"
-— you can't replay old signatures because nonce + bootCookie are fresh.
+bootCookie) with an embedded ed25519 private key in the driver (root of
+trust at signing time), and returns the signature. The agent forwards it
+to the backend, which verifies with the corresponding public key. This
+detects patching of .text in memory after load; old signatures cannot be
+replayed because nonce + bootCookie are fresh.
 
 the scan worker thread rotates through scans on a 5-second loop so no
 single tick is unboundedly expensive:
@@ -586,14 +553,12 @@ single tick is unboundedly expensive:
 in current builds a new worker runs at a slower cadence (~30s) doing an
 "environmental consistency" pass: pulls SMBIOS via WMI, compares to
 cached values from session init, flags if they changed mid-session. this
-is a spoof-detector hedge — if your spoofer only patches reads at init
+is a spoof-detector hedge — if a spoofer only patches reads at init
 time but later system calls read the real values, EAC catches the drift.
 
-the driver's self-anti-tamper policy is DO NOT BSOD EVER, if we can
-help it. BSODing legitimate users because a weird-but-legal AV loaded
-in the wrong order would be a PR disaster. on self-hash failure the
-session is flagged at maximum severity. the ban eventually lands. the
-game does not crash.
+Self-anti-tamper policy: never bugcheck on self-hash failure. On
+self-hash failure the session is flagged at maximum severity; the game
+keeps running and the ban eventually lands.
 
 
 USER-MODE LAUNCHER (EasyAntiCheat.exe, current)
@@ -627,26 +592,22 @@ flow:
     7. ConnectNamedPipe, wait for the agent to come up and HELLO
     8. run the pipe server loop until the game exits
 
-injection is boring on purpose. EAC could use any number of exotic
-injection techniques and historically has flirted with some, but
-LoadLibrary-via-CreateRemoteThread is what ships. the trust isn't in
-the injection method — it's in the session token handoff. the agent
-inside the game reads the token from the command line (the launcher
-appends it before ResumeThread), presents it back during HELLO. the
-pipe server validates. only an agent-inside-the-real-game can
-authenticate.
+Injection is deliberately simple: LoadLibrary-via-CreateRemoteThread is
+what ships. Trust is in the session token handoff, not the injection
+method. The agent inside the game reads the token from the command line
+(the launcher appends it before ResumeThread) and presents it back
+during HELLO. The pipe server validates; only an agent inside the real
+game can authenticate.
 
 
 USER-MODE AGENT (EasyAntiCheat_x64.dll, current)
 
-where most of EAC's actual intelligence lives. if your reversing time
-budget isn't weighted at least 70% here, you're budgeting wrong. the
-driver is maybe 8-10 kloc of kernel C. the agent, unpacked, is probably
-60-90 kloc of user-mode C++, 30-40% of it inside VMProtect handlers you
-have to devirtualize before any of it reads meaningfully.
+where most of EAC's intelligence lives. The driver is ~8-10 kloc of
+kernel C. The agent, unpacked, is ~60-90 kloc of user-mode C++, 30-40%
+inside VMProtect handlers that require devirtualization before it reads
+meaningfully.
 
-getting the agent into a readable state is its own project.
-VMProtect-packed with import protection on disk. your workflow is:
+VMProtect-packed with import protection on disk. Workflow:
 
   1. dump from memory after full init inside the game
   2. scylla the dump to rebuild the IAT from resolved pointers
@@ -654,9 +615,9 @@ VMProtect-packed with import protection on disk. your workflow is:
   4. hand-lift residual handlers with unicorn-engine + VTIL
   5. label subsystems
 
-plan on a week minimum if you haven't done VMProtect devirt before.
-NoVmp covers 70-85% of handlers across most EAC builds; the rest you
-fingerprint one at a time.
+NoVmp covers 70-85% of handlers across most EAC builds; the remainder
+require per-handler fingerprinting. Budget a week minimum without prior
+VMProtect devirt experience.
 
 DllMain's init chain:
 
@@ -698,8 +659,8 @@ worker threads currently:
 
 the pipe client wraps named-pipe I/O. after HELLO the payloads are
 chacha20-poly1305 under a session ephemeral key the launcher sends in
-WELCOME (upgraded from plain chacha20 in historical builds — current
-uses the AEAD mode). frame:
+WELCOME (chacha20-poly1305 AEAD; historical builds used plain chacha20).
+frame:
 
   'EACP' u32 magic
   u16    opcode
@@ -737,13 +698,12 @@ current-build opcodes by behavior:
     REMOTE_MODULE_LOAD   — new in current builds: load a signed
                            auxiliary scanner DLL from the module CDN
 
-the REMOTE_MODULE_LOAD opcode is interesting. current-build EAC can
-push extra scanner modules down at runtime. the module is signed with
-an epic key and verified before load. this lets epic deploy new
-detections without shipping a new EAC version. when you capture a pipe
-session, you'll see these loads happen during HELLO fallout. pull the
-module bytes from the pipe + xref to the backend endpoint that served
-them (modules-cdn.eac-prod.on.epicgames.com, HTTPS with pinned cert).
+REMOTE_MODULE_LOAD lets current-build EAC push extra scanner modules at
+runtime. The module is signed with an Epic key and verified before load,
+allowing new detections without a new EAC version. In a captured pipe
+session these loads occur during HELLO fallout; pull the module bytes
+from the pipe and xref to the serving backend endpoint
+(modules-cdn.eac-prod.on.epicgames.com, HTTPS with pinned cert).
 
 driver client is a wrapper over DeviceIoControl with the XOR quirk from
 the kernel side:
@@ -776,9 +736,8 @@ key derivation:
 
 decrypt (AES-256-GCM), verify Ed25519 signature with epic pubkey (also
 baked, distinct from the driver's self-sign key). mismatch → agent
-bails. you cannot ship a modified rules.bin to the agent — but you can
-modify the agent to skip the verify, which is what researchers do to
-A/B test which rules actually fire.
+bails. A modified rules.bin fails verification; the agent itself can be
+patched to skip verification for A/B testing which rules fire.
 
 after decrypt, sections. current-build section types:
 
@@ -803,11 +762,9 @@ after decrypt, sections. current-build section types:
 
 entries are fixed-size per section-type. hash entry: 32 bytes sha256 +
 4 bytes severity. pattern entry: 4 length, length bytes pattern,
-length bytes mask, 4 severity. parsing is straightforward once you've
-seen one section.
+length bytes mask, 4 severity. parsing is straightforward.
 
-now the scanners. this is the part most writeups are hazy on because
-there are a lot of them. going through each.
+Scanners:
 
 MODULE SCANNER. on timer, also on every image-load notification piped
 from the driver. agent calls GET_MODULES for the game process. walks
@@ -820,11 +777,10 @@ that range. if not and the region is executable, flag. type of region
 determines flag: VadImageMap without LDR → "unlinked image." Vad
 Private with executable protection → "shellcode region."
 
-current builds added a transient-executable detector. the agent takes
-two VAD snapshots two seconds apart. any region that was R/W in the
-first and is R/X in the second (flipped while we weren't looking)
-gets flagged — the classic "flip executable to run, flip back"
-cheat pattern.
+Current builds have a transient-executable detector. The agent takes
+two VAD snapshots two seconds apart. Any region that was R/W in the
+first and is R/X in the second (flipped between snapshots) gets flagged —
+the classic "flip executable to run, flip back" cheat pattern.
 
 entropy check. walk executable VADs, compute Shannon entropy on a 64KB
 sample. real x86 code sits around 6.0-6.5 bits/byte. packed or
@@ -855,8 +811,8 @@ and diffs .text pages against in-memory. current-build modules checked:
   ntdll.dll, kernel32.dll, kernelbase.dll, user32.dll, win32u.dll,
   d3d11.dll, d3d12.dll, dxgi.dll, gdi32.dll, gdi32full.dll
 
-a historical trick was to modify the \KnownDlls section objects so the
-agent's "clean copy" was actually dirty. current-build EAC bundles its
+a historical trick modified the \KnownDlls section objects so the
+agent's "clean copy" was dirty. current-build EAC bundles its
 own known-good baselines (section hashes + raw bytes for the first
 ~16KB of .text of each module) instead of trusting \KnownDlls. the
 baselines are updated per windows version via telemetry.
@@ -911,9 +867,9 @@ hashes hardcoded in the DLL. pin check after cert chain parse:
       return 0;
   }
 
-to mitm: find pin function (string xref: "pin" or by cross-ref from
-TLS handshake code), patch memcmp to mov al, 1; ret. install your CA,
-mitmproxy sees cleartext.
+To MITM: find the pin function (string xref: "pin" or by cross-ref from
+TLS handshake code), patch memcmp to mov al, 1; ret, install the CA,
+and mitmproxy sees cleartext.
 
 TELEMETRY PACKET FORMAT. framed binary, protobuf-ish but not. current
 builds use zstd compression with a shared dictionary (the dictionary
@@ -961,11 +917,10 @@ current-build tag list (reconstructed, ordered by observed frequency):
 
 severity: 0 info, 1 warn, 2 suspicious, 3 fatal.
 
-getting a fatal flag does not mean instant ban. flag gets logged
-server-side, correlated across sessions. the current-build correlation
-cadence is daily (used to be weekly), with hard-correlated flag chains
-triggering near-realtime bans within hours. still: "my cheat worked for
-a week before i got banned" is a normal story.
+A fatal flag does not mean an instant ban: the flag is logged
+server-side and correlated across sessions. Current-build correlation
+cadence is daily (previously weekly), with hard-correlated flag chains
+triggering near-realtime bans within hours.
 
 flag ID space is 16-bit. current-build groupings:
 
@@ -1035,20 +990,19 @@ handshake, first few frames (unencrypted):
 
   (steady state) heartbeats + reports both directions
 
-the REMOTE_MODULE_LOAD frame contains a signed DLL blob. the agent
-verifies the signature with an epic pubkey, then does a manual map
-(not LoadLibrary — it would be hygiene-breakage to add an unsigned-
-path-looking module to LDR), builds a minimal IAT via GetProcAddress
-internally, calls the module's exported entrypoint with a pointer to
-an EAC-provided scan context. the scan module reports findings back
-via a callback in the context. the module stays resident for the
-session and is unmapped at teardown.
+The REMOTE_MODULE_LOAD frame contains a signed DLL blob. The agent
+verifies the signature with an Epic pubkey, then manual-maps it (not
+LoadLibrary, which would add an untrusted module to the LDR), builds a
+minimal IAT via GetProcAddress internally, and calls the module's
+exported entrypoint with a pointer to an EAC-provided scan context. The
+scan module reports findings back via a callback in the context. The
+module stays resident for the session and is unmapped at teardown.
 
 
 rules.bin — THE WHOLE FILE
 
-high-value asset. this is the one chunk you can extract in human-
-readable form and most of what EAC "knows about" lives here.
+High-value asset: the one chunk extractable in human-readable form; most
+of what EAC "knows about" lives here.
 
 current-build header (80 bytes):
   'EACR'     u32 magic
@@ -1125,10 +1079,10 @@ entry shapes by type:
     sha256     u8[32]
     severity   u32
 
-the python decrypt is ~40 lines once you have rootKey and the Ed25519
-pubkey. not shipping it here because the keys rotate and extraction is
-an hour in IDA. look for the 32-byte constant xref'd from the first
-function called after the "pbrules.bin" string reference.
+The Python decrypt is ~40 lines once rootKey and the Ed25519 pubkey are
+known. Keys rotate and extraction takes about an hour in IDA: look for
+the 32-byte constant xref'd from the first function called after the
+"pbrules.bin" string reference.
 
 
 FORTNITE'S OWN INTEGRITY LAYER (not EAC — epic's own)
@@ -1143,8 +1097,8 @@ interfaces. EAC implements concretes. the game registers users (session
 attendees) via RegisterUser. all anti-cheat network traffic between
 client and server goes through SendNetworkMessage and
 ReceiveNetworkMessage, which means EAC's reports tunnel through
-fortnite's own game netcode to reach epic. you can't block EAC
-telemetry at the network layer without also breaking matchmaking.
+fortnite's own game netcode to reach epic. Blocking EAC telemetry at
+the network layer also breaks matchmaking.
 
 the game calls EAC_x64.dll by ordinal, not name. ordinals rotate.
 roughly:
@@ -1162,12 +1116,12 @@ roughly:
   ord 11 Client_RemoveNetworkToken
   (and a bunch more for session events, message signing, trust state)
 
-map ordinals to names by dumping EAC_x64's exports in cff explorer
-(exports by ordinal only — you get numbers), then walking the game's
-IAT for EAC_x64 imports. the correspondence is positional. unreal's
-anti-cheat module source is public (it's in the engine); the private
-EOS sample implementation that ships with the EOS SDK gives you
-plausible name candidates for each ordinal.
+Map ordinals to names by dumping EAC_x64's exports in CFF Explorer
+(exports by ordinal only — numbers), then walking the game's IAT for
+EAC_x64 imports; the correspondence is positional. Unreal's anti-cheat
+module source is public (in the engine); the private EOS sample
+implementation in the EOS SDK provides plausible name candidates for
+each ordinal.
 
 independent of EAC, fortnite has these server-authoritative checks:
 
@@ -1192,9 +1146,7 @@ none of this is EAC. this is epic's own UE code. the kick/ban taxonomy:
   - soft ban: cooldown after match loss. triggered by server
               heuristics.
   - shadow ban: matchmaking into a queue of flagged accounts. no
-              notification. epic's cleverest mechanism and it took
-              the cheat community a long time to figure out it
-              existed.
+              notification.
   - hard ban: account termination. requires server correlation.
   - hwid ban: hard ban plus hardware fingerprint block. triggered
               when hard-banned user reappears on same hardware with
@@ -1205,8 +1157,8 @@ THE PROTECTION LAYER
 
 VMProtect-class virtualization is used on sensitive routines in the
 agent DLL and driver — the shape (entry gadget + dispatcher + opcode
-handlers) matches VMP 3.x semantics. Byte-verified clarifications
-(cycle 2 META10 TOOLCHAIN_AND_SIGCHAIN):
+handlers) matches VMP 3.x semantics. Byte-verified facts
+(META10 TOOLCHAIN_AND_SIGCHAIN):
   - ZERO VMProtect section-name hits across all 7 analyzed Epic PEs.
     Section names (.vmp0/.vmp1/etc) are stripped everywhere. Static
     "is this VMP" identification requires matching dispatcher shapes
@@ -1233,17 +1185,16 @@ devirt strategy:
   3. NoVmp each virtualized function. VTIL IL dump back.
   4. for handlers NoVmp doesn't recognize, trace them symbolically
      with triton or by hand with unicorn. identify the semantic (vAdd,
-     vXor, vShl, vReadMemQ, vCall, so on), add to your handler table,
+     vXor, vShl, vReadMemQ, vCall, so on), add to the handler table,
      re-run.
   5. VTIL C exporter. output is ugly but readable.
 
-on top of VMProtect, current-build EAC adds a second custom VM layer
+On top of VMProtect, current-build EAC adds a second custom VM layer
 around 2-4 sensitive routines (environmental fingerprint capture, pin
-check, and the session-auth signing path). spot them because they
-don't have VMProtect's entry gadget but they have a classic "fetch
-byte from table, switch on byte, execute handler" loop. easier than
-VMP — one layer, no mutation, opcode table of 30-60 entries. label
-once, dump embedded bytecode.
+check, and the session-auth signing path). They lack VMProtect's entry
+gadget but have a classic "fetch byte from table, switch on byte,
+execute handler" loop. Simpler than VMP — one layer, no mutation,
+opcode table of 30-60 entries. Label once, dump embedded bytecode.
 
 control-flow flattening on top. dispatcher state machine:
 
@@ -1305,8 +1256,8 @@ ANTI-DUMP:
     naive dumpers get garbage at the base.
   - encrypt .text pages back to packed form after sensitive functions
     execute, decrypt on demand. "snapshot of running agent" is lossy.
-  - continuous self-hash via integrity worker. if you've paused and
-    modified .text, the next self-check tick catches it.
+  - continuous self-hash via integrity worker. a paused and modified
+    .text is caught on the next self-check tick.
   - current-build: specific regions marked PAGE_EXECUTE_WRITECOPY so
     CoW breaks naive .text patches.
 
@@ -1352,30 +1303,27 @@ init rather than baked into EAC_EOS directly.
 preserved: all kernel callbacks and semantics, the handle-strip, the
 VAD walker, the module/VAD diff, the rules engine (same file format,
 different root key), the window scanner, the hook detector, the
-integrity timer. if you've reversed classic EAC, EOS is maybe 30%
-additional work for the deltas.
+integrity timer. After classic EAC, EOS is maybe 30% additional work for
+the deltas.
 
 
 =============================================================================
 PART A — BAN TRACES & MACHINE IDENTIFIERS (the cleaner surface)
 =============================================================================
 
-if you got flagged, hard-banned, or HWID-banned and you want to
-understand what's actually on your system that correlates your identity
-to the ban, this is the surface. everything in this section is based on
-what EAC + the broader windows telemetry stack can observe about your
-machine.
+The surfaces on a machine that correlate its identity to a ban: what EAC
+and the broader Windows telemetry stack can observe.
 
-there are two overlapping concerns:
+Two overlapping concerns:
 
-  (a) on-DISK traces that correlate "your machine" to "this account's
+  (a) on-DISK traces that correlate "this machine" to "this account's
       ban" via log files, caches, registry, event logs
-  (b) live-queried machine identifiers that correlate "your hardware"
+  (b) live-queried machine identifiers that correlate "this hardware"
       to "banned hardware" via hardware fingerprinting
 
-both matter. cleaning only (a) when (b) is the real binding gets you
-nowhere. cleaning only (b) when (a) still shows "this machine has run
-and been reported by EAC N times" also gets you nowhere.
+Both matter: cleaning only (a) fails when (b) is the real binding;
+cleaning only (b) fails when (a) still shows "this machine has run and
+been reported by EAC N times."
 
 
 SECTION A.1 — ON-DISK TRACES EAC AND THE SYSTEM LEAVE
@@ -1449,7 +1397,7 @@ Windows forensic artifacts that outlive EAC's own cleanup:
       FORTNITECLIENT-WIN64-SHIPPING_EAC_EOS.EXE-*.pf
       FORTNITELAUNCHER.EXE-*.pf
     prefetch records volume paths, DLLs loaded, run count, first/last
-    run time. forensic timeline gold.
+    run time (forensic timeline data).
 
   Event Logs (.evtx):
     C:\Windows\System32\winevt\Logs\System.evtx
@@ -1504,8 +1452,8 @@ Windows forensic artifacts that outlive EAC's own cleanup:
   NTFS USN Journal:
     $Extend\$UsnJrnl:$J
       — filesystem change journal. records creation/modification of
-      EAC files, log files, etc. huge, but large chunks can survive
-      long enough to matter.
+      EAC files, log files, etc.; large, but chunks can survive long
+      enough to matter.
 
   Pagefile.sys, hiberfil.sys, swapfile.sys:
     C:\pagefile.sys, C:\hiberfil.sys, C:\swapfile.sys
@@ -1528,16 +1476,16 @@ Windows forensic artifacts that outlive EAC's own cleanup:
 Epic launcher caches:
   C:\ProgramData\Epic\EpicGamesLauncher\
   %LOCALAPPDATA%\EpicGamesLauncher\
-    — contain your epic account ID, device ID cache, sessions, auth
-    tokens. tied to your account even if you log out.
+    — contain the Epic account ID, device ID cache, sessions, auth
+    tokens; tied to the account even after logout.
 
 
-SECTION A.2 — LIVE-QUERIED MACHINE IDENTIFIERS (what EAC and epic
-collect as your HWID / fingerprint)
+SECTION A.2 — LIVE-QUERIED MACHINE IDENTIFIERS (HWID / fingerprint
+fields EAC and Epic collect)
 
-these are the fields EAC reads and reports to the backend as your
-hardware fingerprint. the backend stores a hash of some combination
-of these per session. an HWID ban blacklists that hash.
+Fields EAC reads and reports to the backend as the hardware fingerprint.
+The backend stores a hash of some combination of these per session; an
+HWID ban blacklists that hash.
 
   SMBIOS (via NtQuerySystemInformation(SystemFirmwareTableInformation,
     'RSMB') or WMI Win32_BIOS / Win32_BaseBoard / Win32_ComputerSystem
@@ -1639,7 +1587,7 @@ some get weighted more heavily than others — motherboard UUID, TPM EK,
 disk serials, MAC addresses, and machine guid are the heaviest. monitor
 EDID and audio endpoints are lighter contributors.
 
-what an HWID ban actually blacklists: a combination hash across some
+What an HWID ban blacklists: a combination hash across some
 subset of these. the exact combination is epic's secret. probability of
 getting past an HWID ban by changing one field is low; the ban hash is
 tolerant to single-field drift up to a point.
@@ -1647,12 +1595,10 @@ tolerant to single-field drift up to a point.
 
 SECTION A.3 — WHAT A COMPREHENSIVE CLEANER OPERATION LOOKS LIKE
 
-if you were going to clean a machine comprehensively after a flag event,
-here's the full surface you'd need to touch. this is the inventory —
-operational steps are left to the operator (reinstalling windows is
-the "nuclear" option and cleaner than any delete script because it
-regenerates the Windows identity fields along with the forensic
-artifacts).
+Full surface to clean after a flag event (inventory only; operational
+steps are left to the operator). Reinstalling Windows is cleaner than
+any delete script because it regenerates the Windows identity fields
+along with the forensic artifacts.
 
   (1) uninstall EAC and fortnite via epic launcher (regular path)
   (2) uninstall the system-wide EAC via its uninstaller
@@ -1685,56 +1631,49 @@ artifacts).
        epic accounts
   (21) recognize that none of this touches the HWID binding; see A.4
 
-cleaning does not undo an HWID ban. the ban hash is computed from
-live-queried hardware state. new install, fresh windows, same hardware
-→ same ban hash → same ban. HWID bans are hardware-rooted and the
-mitigation is spoofing (see PART B) or new hardware.
+Cleaning does not undo an HWID ban: the ban hash is computed from
+live-queried hardware state, so a new install on the same hardware
+produces the same ban hash. Mitigation is spoofing (Part B) or new
+hardware.
 
-cleaning does make the forensic trail of "this machine ran EAC N times
-during the banned period" harder to reconstruct, which matters for
-appeal process disputes (less of a factor than people hope for) and
-for future correlation-with-newer-accounts analyses (modestly helpful).
+Cleaning does make the forensic trail of "this machine ran EAC N times
+during the banned period" harder to reconstruct, which has modest value
+for appeal disputes and future correlation with newer accounts.
 
 
 SECTION A.4 — WHY CLEANING ALONE DOESN'T BEAT HWID BANS
 
-the critical point. EAC's and Epic's backend don't need your on-disk
-forensic artifacts to re-recognize banned hardware. at next session
-start, the agent collects the live-queried identifiers in A.2, hashes
-them, sends the hash. backend compares against the ban list. match →
-ban.
+EAC's and Epic's backend do not need on-disk forensic artifacts to
+re-recognize banned hardware. At next session start, the agent collects
+the live-queried identifiers in A.2, hashes them, and sends the hash; the
+backend compares against the ban list. Match → ban.
 
-so cleaning helps:
+Cleaning helps:
   - prevent a FUTURE investigation from tying a NEW identifier to the
-    OLD ban through log correlation on your disk
+    OLD ban through log correlation on disk
   - make a disputed appeal less open-and-shut
   - reset local caches that EAC uses for drift detection (so future
     sessions start fresh)
 
-cleaning does not:
-  - unban your hardware
+Cleaning does not:
+  - unban the hardware
   - prevent the HWID hash on next launch from matching the ban list
-  - affect epic's server-side records of your ban at all
+  - affect Epic's server-side records of the ban at all
 
-the one operation that does "beat" an HWID ban on the same hardware is
-spoofing the inputs that go into the HWID hash. that's PART B.
+The only operation that beats an HWID ban on the same hardware is
+spoofing the inputs that go into the HWID hash (Part B).
 
 
 =============================================================================
 PART B — HWID CHECKS, KERNEL SPOOFERS, THE SPOOF SURFACE
 =============================================================================
 
-this section covers: every HWID source EAC reads (from PART A.2), the
-mechanism by which each source is actually read on windows, and how
-kernel-level spoofers alter each source. "spoofer" here means a
-kernel driver (or kernel-only patch set) that intercepts reads of
-the HWID fields and returns altered values, aiming to make the
-hashed fingerprint different from the banned hash.
-
-this is a map of the attack surface. understanding what EAC reads and
-how is useful for both the defender (plug the holes) and the attacker
-(know what needs patching). per sam's ask: deep coverage, no missing
-details.
+Covers every HWID source EAC reads (Part A.2), the mechanism by which
+each source is read on Windows, and how kernel-level spoofers alter each
+source. A "spoofer" is a kernel driver (or kernel-only patch set) that
+intercepts reads of HWID fields and returns altered values so the hashed
+fingerprint differs from the banned hash. Attack-surface map for both
+defenders and attackers.
 
 
 SECTION B.1 — SMBIOS: how it's read, how it's spoofed
@@ -1783,13 +1722,12 @@ SMBIOS table lives at a specific physical address recorded in the
 UEFI configuration tables; map it via MmMapIoSpace and overwrite the
 string fields.
 
-the catch: once you alter the table in memory, you have to keep it
-altered. windows caches the SMBIOS table at boot and some code paths
-read from cache rather than re-reading from physical memory. so a
-proper spoofer alters the cached copy inside ntoskrnl's data section
-too. find the cache by xrefs from ExpQuerySystemFirmwareTable in a
-kernel disassembly of your windows build, apply the alteration there,
-and now every query is consistent.
+The catch: once altered in memory, the table must stay altered. Windows
+caches the SMBIOS table at boot and some code paths read from cache
+rather than re-reading physical memory, so a proper spoofer alters the
+cached copy inside ntoskrnl's data section too. Find the cache by xrefs
+from ExpQuerySystemFirmwareTable in a kernel disassembly of the Windows
+build and apply the alteration there so every query is consistent.
 
 EAC's env_worker runs environment-consistency checks every 30s. it
 re-reads SMBIOS and compares against the session's init-time snapshot.
@@ -1897,8 +1835,8 @@ spoofing permanent MAC:
   - cleanest for "spoofing everywhere": a filter driver registered
     for the NIC's class that handles OID_802_3_PERMANENT_ADDRESS.
 
-the MAC prefix matters too. if your fake permanent MAC uses a
-prefix that doesn't match any registered OUI, EAC flags. the
+the MAC prefix matters too. if a fake permanent MAC uses a prefix that
+does not match any registered OUI, EAC flags it. the
 anomaly list in rules.bin section 0x70 (newer builds — same
 anomaly system is used for MAC prefix checks) blocks known fake
 prefixes.
@@ -1909,8 +1847,8 @@ SECTION B.4 — CPU IDENTIFIERS
 CPUID is RDTSC's cousin. a CPU instruction. the kernel can intercept
 it via VT-x / AMD-V by causing vmexits on CPUID, but that's a
 hypervisor-level spoofer, not a driver one. on bare metal, CPUID
-returns what the silicon returns — you cannot spoof CPUID via a
-kernel driver on a non-virtualized system.
+returns what the silicon returns; CPUID cannot be spoofed via a kernel
+driver on a non-virtualized system.
 
 what EAC reads:
   - CPUID 1 (signature, feature flags)
@@ -1926,8 +1864,8 @@ spoofer options:
       this triggers other flags unless the hypervisor is stealthy.
   (b) hook the user-mode agent's CPUID wrapper to return altered
       values. fragile; EAC's agent has multiple CPUID call sites,
-      some VMP'd. if you miss one, drift.
-  (c) hook ntoskrnl's CPUID helpers (KeGetCpuId or similar, if your
+      some VMP'd; missing one causes drift.
+  (c) hook ntoskrnl's CPUID helpers (KeGetCpuId or similar, if the
       windows build exposes them) — same risk.
 
 bottom line: CPUID spoofing on bare metal requires hypervisor-level
@@ -1945,10 +1883,9 @@ SMBIOS UUID but still a fingerprint contributor.
 spoofing: hook IDXGIAdapter::GetDesc1 at the user-mode level inside
 the agent, or more durably at the dxgi.dll level system-wide. EAC's
 integrity timer hashes dxgi.dll's .text, so inline-patching dxgi.dll
-in memory is caught. you need an API-hook approach that doesn't
-modify dxgi's .text — either EAT/IAT hooking (which has its own
-detection surface via EAC's export-pointer check) or
-PAGE_EXECUTE_WRITECOPY CoW tricks.
+in memory is caught. Required: an API-hook approach that does not
+modify dxgi's .text — EAT/IAT hooking (detectable via EAC's
+export-pointer check) or PAGE_EXECUTE_WRITECOPY CoW.
 
 nvidia/amd/intel driver UUIDs are read via vendor-specific APIs
 (NVAPI, ADLX, IGCL). hooking these in the vendor driver's user-mode
@@ -1972,9 +1909,9 @@ HKLM\SYSTEM\CurrentControlSet\Enum\DISPLAY\*\*\Device Parameters\EDID.
 EDID contains manufacturer ID, product code, serial number, mfg date.
 the manufacturer ID + serial is a weak fingerprint but it contributes.
 
-spoofing: write the altered EDID into the registry key. you also need
-to ensure that any code path which reads EDID directly from the display
-(bypassing the registry cache) gets intercepted. the display driver
+spoofing: write the altered EDID into the registry key, and ensure any
+code path reading EDID directly from the display (bypassing the registry
+cache) is intercepted. the display driver
 does this on hotplug; a filter driver on the display stack can
 intercept.
 
@@ -1993,15 +1930,15 @@ spoofing requires:
   (a) a virtualized TPM (fTPM / dTPM emulation in a hypervisor);
       EAC detects hypervisors so this triggers anti-VM flags
   (b) clearing the physical TPM (changes EK) — one-shot, destroys
-      your BitLocker keys among other things
+      BitLocker keys among other things
   (c) hooking TBS at the user-mode or driver level to return altered
       EK public; fragile, EAC's env_worker re-reads
 
 most current spoofers either skip TPM entirely and accept the TPM-
-hash contribution to their ban hash (hoping the backend weighs it
-with enough slack) or require you to clear the TPM before use. there
-is no general-purpose durable TPM EK spoofer that is robust against
-re-read drift.
+hash contribution to the ban hash (hoping the backend weighs it
+with enough slack) or require clearing the TPM before use. There is
+no general-purpose durable TPM EK spoofer robust against re-read
+drift.
 
 
 SECTION B.8 — WINDOWS IDENTITY FIELDS
@@ -2013,9 +1950,9 @@ via registry write.
 ProductId, DigitalProductId, SQMClient MachineId — all registry
 writes. spoofable trivially but EAC's env_worker re-reads at the
 30s cadence; so long as the spoofer altered the registry before
-session start AND the values remain altered (nothing's regenerating
-them), you're fine. windows itself doesn't regenerate these except
-at reinstall/sysprep.
+session start and the values remain altered (nothing regenerates
+them), the spoof holds. Windows does not regenerate these except at
+reinstall/sysprep.
 
 user SID — tied to the local user account. new user account → new
 SID. not spoofable at the SID itself, but the fingerprint reads the
@@ -2198,8 +2135,8 @@ cheats attempt to counter by:
   - using existing executable VADs (hollowing a legit module) —
     integrity timer catches the .text hash change
   - running the cheat code from pure data references with return-
-    oriented programming (expensive, slow, limited in what you can
-    actually do, mostly research territory)
+    oriented programming (expensive, slow, limited in practical
+    capability, mostly research territory)
 
 
 SECTION C.3 — HOOKING PATTERNS
@@ -2327,27 +2264,25 @@ it's running a few hundred patterns against each executable region.
 PART D — EAC EMULATION
 =============================================================================
 
-this section covers: what emulating EAC actually means, why you'd do
-it (offline / private-server / mod-platform legitimate uses), and a
-working-shape PoC of a stub EAC client that satisfies a game's
-integration contract without actually running anti-cheat checks.
+What emulating EAC means: its offline / private-server / mod-platform
+uses, and a working-shape PoC of a stub EAC client that satisfies a
+game's integration contract without running anti-cheat checks.
 
-the use case: fortnite's current live multiplayer requires EAC to
-reach the real EAC backend (api.epicgames.dev) and be acknowledged.
-emulating EAC on the client-only side cannot defeat server-side
-attestation — the backend verifies session signatures from a private
-key EAC holds, which is not in the client. so a client-side EAC
-emulator does NOT let you play against epic's live servers.
+Fortnite's live multiplayer requires EAC to reach the real EAC backend
+(api.epicgames.dev) and be acknowledged. A client-side EAC emulator
+cannot defeat server-side attestation — the backend verifies session
+signatures from a private key held by EAC, not present in the client —
+so it does not enable play on Epic's live servers.
 
-it DOES:
-  - let a game that integrates EAC start up and run its own code
-    path without EAC blocking it, which is useful for offline/
-    single-player modes, private server implementations (OG
-    emulations like fortnite's early seasons on private servers),
-    research / modding work, UE5 integration debugging without
-    touching EAC's live telemetry.
+It does let a game that integrates EAC start up and run its own code
+path without EAC blocking it, which is useful for:
+  - offline / single-player modes
+  - private-server implementations (OG emulations like Fortnite's early
+    seasons on private servers)
+  - research / modding work
+  - UE5 integration debugging without touching EAC's live telemetry
 
-the conceptual emulator has two halves:
+The conceptual emulator has two halves:
 
   (1) a stub EAC_x64.dll replacing the real one — same export
       table, same ordinals, same function signatures, all exported
@@ -2358,20 +2293,17 @@ the conceptual emulator has two halves:
       emulator controls, which the game's local EAC client (whether
       real or stubbed) accepts.
 
-for the PoC i'll ship here, i'm doing (1) only. (2) is private-
-server territory — the server side signs tokens the client
-verifies, so you need corresponding pubkeys on the client side. the
-mechanics are the same as what i'm about to describe for (1),
-inverted.
+The PoC here implements (1) only. (2) is private-server territory — the
+server side signs tokens the client verifies, requiring corresponding
+public keys on the client side. The mechanics mirror (1), inverted.
 
 the architecture of the stubbed EAC_x64.dll:
 
   - match the real EAC_x64's export table ordinal-by-ordinal. the
-    game imports by ordinal, so ordinal 5 in your stub must be
-    whatever ordinal 5 means in the real EAC (Client_Init,
-    whatever). if the game calls your stub expecting
-    Client_RegisterPeer but your stub's ordinal N is Client_
-    PollStatus, the game crashes or malfunctions.
+    game imports by ordinal, so ordinal 5 in the stub must match
+    ordinal 5 in the real EAC (Client_Init, whatever it is). If the
+    game calls the stub expecting Client_RegisterPeer but the stub's
+    ordinal N is Client_PollStatus, the game crashes or malfunctions.
   - each stubbed function takes the same parameters as the real one
     and returns a value the game will interpret as "fine, move on."
     for status-returning functions, that's typically
@@ -2386,15 +2318,13 @@ exports are a superset of those on top of the EOS base — the
 additional exports mostly cover features like protected network
 messages, trust level queries, and multi-peer session handling.
 
-here's a PoC in C. this is "working shape" — it compiles, produces
-a DLL with the right export signatures per the public EOS SDK
-headers, and fulfills the "stub everything to success" contract. to
-actually drop-in-replace fortnite's real EAC_x64.dll you'd need to
-match the exact ordinal table of whatever EAC build fortnite
-currently ships (which you lift from CFF Explorer off the real
-DLL). the code below handles the core EOS Anti-Cheat Client
-interface. for drop-in replacement you'd add export aliases and
-ordinal reservations matching the specific build.
+PoC in C, working shape: compiles and produces a DLL with export
+signatures per the public EOS SDK headers, fulfilling the "stub
+everything to success" contract. Drop-in replacement for Fortnite's
+EAC_x64.dll requires matching the exact ordinal table of the shipping
+EAC build (lift it from CFF Explorer off the real DLL): the code below
+handles the core EOS Anti-Cheat Client interface; add export aliases
+and ordinal reservations matching the specific build.
 
 ------------------------- eac_emu_stub.c -------------------------
 
@@ -2643,11 +2573,11 @@ build with MSVC: open a Developer Command Prompt and run
 
 output: EasyAntiCheat_x64.dll, plus a .lib and .exp.
 
-to use: rename the real EasyAntiCheat_x64.dll in your fortnite install
+to use: rename the real EasyAntiCheat_x64.dll in the Fortnite install
 to something like EasyAntiCheat_x64.dll.bak, drop the stub in its
 place. launch the game via FortniteClient-Win64-Shipping.exe (NOT
 the _EAC wrapper, which runs integrity checks on EAC itself). the
-game's IAT resolves against your stub, your stub returns success
+game's IAT resolves against the stub, the stub returns success
 everywhere, the game proceeds as if EAC said OK.
 
 limits of this approach:
@@ -2657,12 +2587,12 @@ limits of this approach:
     gets kicked at matchmaking time. this stub is ONLY useful for:
       * offline single-player / sandbox / creative modes that don't
         require matchmaking
-      * private-server implementations where you control both ends
+      * private-server implementations where both ends are controlled
       * research/modding where the game's EAC integration otherwise
         prevents loading
   - launcher wrapper. FortniteClient-Win64-Shipping_EAC.exe loads
     EasyAntiCheat.exe first which verifies the on-disk hash of
-    EAC_x64.dll BEFORE injection. your stub has a different hash,
+    EAC_x64.dll BEFORE injection. the stub has a different hash,
     the launcher refuses. bypass: launch the base
     FortniteClient-Win64-Shipping.exe directly, which doesn't do
     this check. the game's own argv-parsing recognizes it's been
@@ -2677,42 +2607,40 @@ limits of this approach:
     current fortnite will exit at startup even when launched
     directly.
 
-for private-server emulation of fortnite OG, the full picture is:
+For private-server emulation of Fortnite OG, the full picture:
 
   (a) stub EAC_x64.dll on the client (as above) OR patch the
       shipping exe to skip the EAC init check
   (b) private server that implements fortnite's game protocol
   (c) backend emulation that stands in for epic's matchmaking,
       leaderboards, and critically the EAC backend session-signing
-  (d) client patched to accept your emulated backend's signature
+  (d) client patched to accept the emulated backend's signature
       (replacing the pinned pubkey in the shipping exe or in EAC_x64
       with yours)
 
-the community-maintained projects doing this openly (project reboot
-and similar efforts) have implemented all four. detailed implementation
-is out of scope for this document but the shape is above.
+Community-maintained projects doing this openly (Project Reboot and
+similar efforts) have implemented all four. Implementation detail is out
+of scope; the shape is above.
 
-there are legitimate historical analogies: EmuWarface for warface,
-various EAC-less private servers for games that have gone offline,
-the UDK-era unreal games with EAC stubs for modding. nothing novel in
-the architecture — the specific implementation against current
-fortnite is just more work than against older games because current-
-build EAC verifies signatures the stub can't produce.
+Historical analogies: EmuWarface for Warface, EAC-less private servers for
+games that have gone offline, UDK-era Unreal games with EAC stubs for
+modding. Nothing novel in the architecture — implementation against
+current Fortnite is more work than against older games because
+current-build EAC verifies signatures the stub cannot produce.
 
 
 =============================================================================
 PART E — WORKFLOW
 =============================================================================
 
-there's no magic. plan on 2-3 weeks of focused work for a specific
-EAC version. my preferred order:
+Plan on 2-3 weeks of focused work for a specific EAC version. Work order:
 
-  week 1, days 1-2: file acquisition. pull everything. hash it all.
-  snapshot copies that you never touch, work on the copies.
+  week 1, days 1-2: file acquisition. pull everything, hash it all,
+  snapshot untouched copies, work on the copies.
 
   week 1, days 3-4: kernel driver. static pass in IDA. identify all
   callback registrations, document the IOCTL dispatcher, enumerate
-  every IOCTL semantics. this is the foundation; everything else
+  every IOCTL semantic. this is the foundation; everything else
   depends on understanding what services the driver provides.
 
   week 1-2, days 5-9: user-mode agent. dump from memory, fix IAT,
@@ -2722,8 +2650,8 @@ EAC version. my preferred order:
   week 2, day 10: rules.bin. find the root key, implement decrypt,
   dump the plaintext. biggest-payoff-for-smallest-effort.
 
-  week 2, day 11: pipe protocol. short, since you already understand
-  most of it from reversing the agent.
+  week 2, day 11: pipe protocol. short, since most of it follows from
+  reversing the agent.
 
   week 2, days 12-13: network layer. find the pin, patch it, mitm a
   session, decode telemetry packets.
@@ -2733,44 +2661,40 @@ EAC version. my preferred order:
   first, then focused reversing on IOnlineAntiCheatCommon and the
   movement/weapon validation code.
 
-  week 3, day 17: EOS variant delta pass. if you did classic EAC
-  first this is quick.
+  week 3, day 17: EOS variant delta pass. quick if classic EAC was done
+  first.
 
   week 3, day 18: writeup. consolidate IDBs, notes, extracted
   artifacts into a single document.
 
-double the time estimates if you've never done kernel RE or
-VMProtect devirt. triple them, honestly.
+Double the estimates without prior kernel RE or VMProtect devirt
+experience; triple for both.
 
-environment notes. do not reverse on your gaming machine. EAC
-telemetry is continuous even when fortnite isn't running (the
-service stays up, the driver keeps its callbacks installed).
-running IDA alongside fortnite will not immediately ban you, but
-having the EAC backend observe IDA's process tree on the same
-hardware ID that plays fortnite is a data point they can use.
+Environment notes. Do not reverse on a gaming machine: EAC telemetry is
+continuous even when Fortnite is not running (the service stays up and
+the driver keeps its callbacks installed). Running IDA alongside Fortnite
+is not an immediate ban, but the EAC backend observing IDA's process tree
+on the same hardware ID that plays Fortnite is a data point.
 
-dedicated VM, snapshots before every run, second NIC for isolation.
-don't run fortnite inside the VM unless you have a hidden-
-hypervisor build of your hypervisor — EAC's anti-VM flags will
-surface and your account's fingerprint will tie to that VM's
+Dedicated VM, snapshots before every run, second NIC for isolation. Do
+not run Fortnite inside the VM without a hidden-hypervisor build — EAC's
+anti-VM flags surface and the account fingerprint ties to that VM's
 "hardware."
 
-kernel driver work needs test-signing-mode or a DSE bypass. do that
-on a machine you don't care about. HVCI will fight you, disable it
-on your research VM. secure boot same.
+Kernel driver work needs test-signing mode or a DSE bypass on a disposable
+machine. HVCI and Secure Boot block it; disable both on the research VM.
 
-keep two copies of everything. EAC updates overwrite the on-disk
-files silently if the service runs. one copy you work on, one copy
-you never touch so you always have a known-good version.
+Keep two copies of everything: EAC updates overwrite on-disk files
+silently if the service runs. Keep one working copy and one untouched
+known-good copy.
 
 
 =============================================================================
 PART F — VERIFICATION CHECKLIST
 =============================================================================
 
-everything above is a map. the specific values you MUST pull from
-your own pulled binaries before treating any of this as "my reversed
-constants":
+Everything above is a map. Values that must be pulled from the target
+binaries before treating any of this as reversed constants:
 
   [ ] device name (random suffix)
   [ ] symbolic link name
@@ -2783,7 +2707,7 @@ constants":
   [ ] TLS pin set: how many pins, each SPKI sha256
   [ ] pipe magic
   [ ] pipe opcode numeric values
-  [ ] telemetry endpoint hostnames for your version
+  [ ] telemetry endpoint hostnames for the target version
   [ ] flag id numeric values
   [ ] EAC_x64.dll export ordinals
   [ ] list of modules the integrity timer hashes
@@ -2792,23 +2716,16 @@ constants":
   [ ] SMBIOS tables the env_worker captures and compares on drift
   [ ] current rules.bin content (plaintext)
 
-when every item above has a specific value from YOUR pulled binaries,
-you have a complete reversed internals document for YOUR version of
-EAC. this file plus your constants table is the artifact.
+When every item above has a specific value from the target binaries,
+the reversed internals document is complete for that EAC version; this
+file plus the constants table is the artifact.
 
-anything less is approximation — useful approximation, tells you what
-to look for, where to look, how to interpret what you find — but not
-reversing. reversing means your constants match the binary's
-constants byte-for-byte. the structure above is scaffold. filling in
-specific values is the work.
+Anything less is approximation — useful for knowing what to look for,
+where, and how to interpret it, but not reversing. Reversing means
+constants match the binary's constants byte-for-byte; the structure above
+is scaffold, filling in specific values is the work.
 
-
-that's it. this was compiled from a lot of years of IDA sessions and
-a running pile of public prior art. treat anything in this document
-older than six months as a starting hypothesis, not gospel. EAC is a
-moving target, windows is a moving target, and the intersection is a
-constantly-shifting surface.
-
-the three focused sections at the back (A: cleaner, B: spoofer, C:
-cheat detection) and the EAC emulation PoC (part D) are the parts
-sam specifically asked for. the rest is context for those.
+Anything in this document older than six months is a starting
+hypothesis. EAC and Windows both change continuously. Parts A (cleaner),
+B (spoofer), C (cheat detection), and D (EAC emulation PoC) are the
+focused sections; the rest is context.

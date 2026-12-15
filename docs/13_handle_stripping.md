@@ -1,7 +1,6 @@
 ---
 title: Handle Stripping
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Handle Stripping
@@ -9,17 +8,15 @@ last_updated: 2026-12-05
 ## Overview
 
 > **Build-specific evidence boundary (pinned EAC-EOS driver).**
-> The former claim of a byte-proven identity access-rights transform is
-> retracted. `extract/probe_ob_preop.py` rejects the old pre/post labels as
-> valid entries and finds a pre-op status-ABI mismatch in the containing
-> function's early returns. Under explicit models that function leaves
-> create/duplicate masks unchanged, but live registration was not reacquired.
-> Therefore **neither stripping nor identity transformation is proven** for
-> this build. The rest of this document is the generic public model, not a
-> description of verified Fortnite behavior. See
+> **Neither stripping nor identity transformation is proven** for this build.
+> `extract/probe_ob_preop.py` rejects the old pre/post labels as valid entries
+> and finds a pre-op status-ABI mismatch in the containing function's early
+> returns. Under explicit models that function leaves create/duplicate masks
+> unchanged, but live registration was not reacquired. The rest of this
+> document is the generic public model, not verified Fortnite behavior. See
 > `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md` and `CORRECTIONS.md` §4.
 
-Handle stripping is the blunt and (where deployed) extremely effective
+Handle stripping is the blunt and (where deployed) effective
 defence against the easiest cheat pattern: a user-mode tool opening a
 handle to the game process with `PROCESS_VM_READ` / `PROCESS_VM_WRITE` /
 `PROCESS_VM_OPERATION` and reading/writing memory. The published model
@@ -106,21 +103,20 @@ section, the native security descriptor on the section does the work.
   and host-side protections, not the strip itself.
 - **Signed-driver handle broker.** Load a benign-looking signed driver,
   use `ObOpenObjectByPointer` to get a kernel handle, duplicate to
-  user-mode: the duplicate IS pre-op intercepted, so this doesn't work
+  user-mode: the duplicate IS pre-op intercepted, so this does not work
   cleanly; most variants used direct physical-memory routes instead.
 
 ## References
 
-- **Local corpus (current controlled evidence; live Ob registration not reacquired):**
-  `CORRECTIONS.md` §4 and `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md` retract the
-  former identity-transform claim. The 37/37-check probe covers only the
-  containing function under explicit models; neither stripping nor identity
-  transformation is asserted for this build.
+- **Local corpus (controlled evidence; live Ob registration not reacquired):**
+  `CORRECTIONS.md` §4 and `OBJECT_CALLBACK_EVIDENCE_BOUNDARY.md`. The
+  37/37-check probe covers only the containing function under explicit models;
+  neither stripping nor identity transformation is asserted for this build.
 - Microsoft Docs — `ObRegisterCallbacks`, `OB_PRE_OPERATION_INFORMATION`,
   `OB_OPERATION_REGISTRATION`.
 - Microsoft Docs — `OBJECT_TYPE` filtering sample.
 - vmcall, "CVEAC-2020: Bypassing EasyAntiCheat integrity checks"
-  (secret.club, 2020-04-08) — the authoritative public write-up
+  (secret.club, 2020-04-08) — public write-up
   touching EAC's `ObRegisterCallbacks` pre-operation callbacks,
   including the ObCallback-side patch to allow new handles to the
   protected process: <https://secret.club/2020/04/08/eac_integrity_check_bypass.html>

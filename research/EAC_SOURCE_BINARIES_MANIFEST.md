@@ -1,12 +1,12 @@
 # EAC_SOURCE_BINARIES_MANIFEST.md
 
 **Role:** authoritative file-level manifest of every EAC binary on disk in
-`./`. Every number below is re-derived from
+`./`. Every number below is derived from
 `manifest_probe.py` (pefile 2024.8.26, Python 3.11) + PowerShell
-`Get-AuthenticodeSignature` in this pass. Timestamps re-decoded from the raw
+`Get-AuthenticodeSignature`. Timestamps re-decoded from the raw
 32-bit COFF `TimeDateStamp` hex via `datetime.fromtimestamp(ts, tz=UTC)`.
-This file is the source of truth for every other dossier's VA + timestamp +
-size claim. Where a prior dossier diverges, this file wins.
+Authoritative for VA, timestamp, and size claims; where another dossier
+diverges, this file wins.
 
 Date of re-derivation: **2026-12-07**.
 Probe host: Windows 10 Pro 10.0.19045, `C:/Program Files/Python311/python`.
@@ -20,8 +20,8 @@ Tool: `scratchpad/manifest_probe.py` (pefile + hashlib SHA-256 +
 
 | Tag | Meaning |
 |-----|---------|
-| `[byte]` | Fact re-derived in this pass from the PE bytes on disk. |
-| `[sig]` | Fact re-derived in this pass from the Authenticode blob via Windows CryptoAPI. |
+| `[byte]` | Fact re-derived from the PE bytes on disk. |
+| `[sig]` | Fact re-derived from the Authenticode blob via Windows CryptoAPI. |
 | `[net]` | Fact that would require a live network or driver service and is NOT on this disk — flagged as a gap. |
 | `[gap]` | Claim in another dossier that cannot be reconciled with disk reality. |
 
@@ -118,14 +118,14 @@ Sections [byte]:
 **Note (unsigned on disk):** `b.dll` is the **decrypted** output of the
 `a.dll` packer. Signatures live on `a.dll`; once `a.dll` decrypts into the
 runtime image, the resulting `b.dll` byte stream has no Authenticode blob
-of its own. Prior dossier EAC_BINARY_ARCHITECTURE.md §2 confirms the same
+of its own. `EAC_BINARY_ARCHITECTURE.md §2` confirms the same
 observation independently.
 
 **Empty IAT fact:** b.dll imports **zero** functions. All Win32
 resolution happens via `GetModuleHandleW`/`GetProcAddress` through
 pointers rebuilt by the packer at load time (see EAC_OBFUSCATION_LAYERS.md
-for the dispatcher). This is why static analysis of the raw DLL is
-useless without the packer's resolver running.
+for the dispatcher). Static analysis of the raw DLL therefore requires
+the packer's resolver running.
 
 ---
 
@@ -370,8 +370,8 @@ else on disk — this is the legacy signer:
 - Signer CN: `EasyAntiCheat Oy` (O=EasyAntiCheat Oy, STREET=Arkadiankatu
   6 A 6, L=Helsinki, S=Uusimaa, C=FI, SERIAL=2585063-4)
 - Signer thumbprint: `32D373ED2CCFCC3C6C5BEE747BE93D53877AB1DC`
-- Signer validity: `2023-08-02 10:11:36 → 2026-10-29 10:11:36` (**now
-  expired** — cert expired 39 days before this manifest was written)
+- Signer validity: `2023-08-02 10:11:36 → 2026-10-29 10:11:36` (**expired**
+  39 days before the 2026-12-07 re-derivation)
 - Issuing CA: `GlobalSign GCC R45 EV CodeSigning CA 2020` (O=GlobalSign
   nv-sa, C=BE)
 - Timestamp signer: `DigiCert SHA256 RSA4096 Timestamp Responder 2025 1`
@@ -543,7 +543,7 @@ ImageBase `0x180000000`. §3.7 is the pinned image BAN_PIPELINE refers to.
 | §395 a.dll size | 36,403,128 B | ✅ confirmed §2.4 |
 | §398 a.dll ImageBase | `0x180000000` (collides with b.dll) | ✅ confirmed |
 | §472 launcher size | 5,210,040 B | ✅ confirmed §3.2-3.4 |
-| §559 EOSSDK new size | 47,839,632 B (cites §3.7 as "new build") | ✅ confirmed — but note `binaries/eossdk/` holds the **actually newer** 47,891,344 B image (§3.6) |
+| §559 EOSSDK new size | 47,839,632 B (cites §3.7 as "new build") | ✅ confirmed — but note `binaries/eossdk/` holds the **newer** 47,891,344 B image (§3.6) |
 | §562 EOSSDK ImageBase | `0x180000000` | ✅ confirmed |
 | §565 EOSSDK Linker | 14.51 | ✅ confirmed |
 | §594 EOSSDK "newer build" delta | +51,712 B vs pinned | ✅ confirmed (47,891,344 − 47,839,632 = 51,712 exactly) |
@@ -558,8 +558,8 @@ ImageBase `0x180000000`. §3.7 is the pinned image BAN_PIPELINE refers to.
 ### §6.3 HANDBOOK_INVENTORY_FACTSHEET.md
 
 All rows in §3 of the factsheet (lines 36–45) match this manifest
-bit-for-bit. Prior factsheet uses prefix-truncated SHA-256 (e.g.
-`3EABCFE9…5C5D2B`) — each prefix matches the full hashes recomputed here.
+bit-for-bit. The factsheet uses prefix-truncated SHA-256 (e.g.
+`3EABCFE9…5C5D2B`); each prefix matches the full hashes recomputed here.
 
 ---
 
@@ -575,11 +575,11 @@ decrypted) but that diff is a runtime artifact, not a dossier gap. [net]
 as the "newer build" (47,891,344 B / SHA `35d96029…`). Confirmed present
 in this manifest as §3.6. **No gap.**
 
-### 7.3 Prior dossiers reference the CDN `easyanticheat_x64.eac` module
-The on-disk copy exists at §4.9. But its **decrypted** PE form (post-EAC
-loader envelope) is **not** separately on disk. Prior dossiers conjecture
-it decrypts to byte-equal `EasyAntiCheat.packed (1).dll` (§2.4) based on
-both being 36,403,128 B. **Open: SHA-256 of decrypted body not computed.**
+### 7.3 CDN `easyanticheat_x64.eac` module
+The on-disk copy exists at §4.9, but its **decrypted** PE form (post-EAC
+loader envelope) is **not** separately on disk. It likely decrypts to
+byte-equal `EasyAntiCheat.packed (1).dll` (§2.4) based on both being
+36,403,128 B. **Open: SHA-256 of decrypted body not computed.**
 [gap — would require executing the loader to decrypt the envelope]
 
 ### 7.4 PDB / symbol files
@@ -590,8 +590,8 @@ debug-symbol server, which is not public]
 ### 7.5 Fortnite game binary itself
 `FortniteClient-Win64-Shipping.exe` (the actual game, not the
 `_EAC_EOS.exe` launcher shim) is **not** in this workspace — only the EAC
-launcher pair. This is expected because the workspace is the EAC analysis
-corpus, not a Fortnite install. [gap — intentional, out of scope]
+launcher pair. The workspace is the EAC analysis corpus, not a Fortnite
+install. [gap — intentional, out of scope]
 
 ### 7.6 Older driver image
 EAC_RESEARCH_ARC.md notes the driver has rotated builds over time; only
@@ -682,7 +682,7 @@ still carries the legacy Finnish-entity GlobalSign EV cert.
 ## §10 — Appendix: raw PE/hash data
 
 Full JSON dump of every binary's `pefile` output: `scratchpad/manifest.json`
-(this session, ephemeral).
+(ephemeral).
 
 Reproduction script: `scratchpad/manifest_probe.py`.
 
@@ -713,11 +713,10 @@ Get-AuthenticodeSignature -FilePath <path>
 
 ---
 
-## §11 — Final authoritative numbers (overrides any prior stale value)
+## §11 — Final authoritative numbers
 
 Every number below is sourced from the 2026-12-07 re-derivation in this
-manifest. Prior dossiers that cite a different value for any of these
-fields are **stale** and should be read against this file.
+manifest. Any different value cited for these fields elsewhere is stale.
 
 | Binary | Size (B) | SHA-256 (full) | Linker | ImageBase | TimeDateStamp UTC |
 |--------|----------|----------------|--------|-----------|-------------------|
@@ -737,6 +736,4 @@ fields are **stale** and should be read against this file.
 
 ---
 
-*End of manifest. This file is the source of truth for file-level facts
-across the EAC analysis corpus. Downstream dossiers should cite into this
-file by section number.*
+*End of manifest. Cite by section number.*

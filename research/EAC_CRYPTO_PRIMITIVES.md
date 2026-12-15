@@ -13,38 +13,23 @@ sources:
                                          sequence verification)
   - scratchpad/k_sanity_check.py        (named-object K context dumps)
   - scratchpad/misc_crypto_strings.py   (ASCII literal hunt + PE layouts)
-  - scratchpad/f2_crypto_verify.py      (Pass C re-verifier — byte-authoritative
+  - scratchpad/f2_crypto_verify.py      (re-verifier — byte-authoritative
                                          offsets + VA translation for every
                                          row in §D..§D3, §G; writes
                                          scratchpad/f2_crypto_results.json)
-  - EAC_HASH_DISPATCH_CATALOG.md (upstream — §A / §B sites belong there;
-                                  this file only byte-anchors the
+  - EAC_HASH_DISPATCH_CATALOG.md (§A / §B sites; this file byte-anchors the
                                   finalizer constants + per-site counts)
-  - ADLL_NAMEDOBJ_INVENTORY.md   (upstream — §G sites; this file adds the
+  - ADLL_NAMEDOBJ_INVENTORY.md   (§G sites; this file adds the
                                   byte-anchored confirmation that 5 of
                                   the 11 K imm64s are re-used as generic
                                   dispatch salts elsewhere)
-pass_c_corrections:
-  - "SHA-1 IV adll: 0x0f7200 (WRONG) -> 0xf7140 (VA 0x1800f8740)"
-  - "SHA-1 IV drv:  0x311cc4 (WRONG) -> 0x311b84 (VA 0x140313184)"
-  - "SHA-256 K drv hit2: 0x3123c0 (WRONG) -> 0x311d00 (VA 0x140313300)"
-  - "SHA-256 H bdll 1 of 4: 0x2995c0 (WRONG) -> 0x293240 (VA 0x180294240);
-     real 4 hits 0x293240, 0x2e55f0, 0x2e67a0, 0x2f09c0"
-  - "SHA-256 H drv hit: 0x3122b8 (WRONG) -> 0x311bb8 (VA 0x1403131b8)"
-  - "MD5 IV adll (non-overlap): 0x0f2c50 (WRONG) -> 0xf2b10 (VA 0x1800f4110)"
-  - "MD5 IV bdll (non-overlap): 0x2e75e0 (WRONG) -> 0x2e7060 (VA 0x1802e8060)"
-  - "MD5 IV drv  (non-overlap): 0x2d9bf0 (WRONG) -> 0x2d9c30 (VA 0x1402db230)"
-  - "SplitMix64 m2 LE hex typo in §B: EB 11 31 33 ... (WRONG) ->
-     EB 11 31 13 BB 49 D0 94 (correct LE of 0x94d049bb133111eb)"
-  - "ADLL §G.4 adll-side RVAs offset by +0x23800 from reality; correct
-     file-off-to-RVA delta for adll .data is +0x1E00"
 evidence_tier:
   [byte] every count in §A..§J is a `data.find()` loop over the raw file
          bytes; every VA cited resolves through the PE section table in
          §0.1 (file-off → RVA → VA).
   [inf]  the per-primitive "usage" cell is inferred from surrounding
          code shape (REX.W + movabs prefix, enclosing `.pdata` function,
-         prior dossier attribution).
+         dossier attribution).
 confidence: high for the counts (reproducible to the byte); medium for
             the usage inference (tracked as "[inf]" where only the
             constant is in evidence and no call site is attributed).
@@ -196,14 +181,13 @@ sequence so the 8-byte LE literal never appears contiguous. Only the
 **high-32 half `BB 49 D0 94`** is directly byte-matchable.
 
 *Note:* `source_mds/25_splitmix64_clustering_bdll.md` labels this
-constant "SplitMix64 m1", which was a prior-pass misread — `0x94d049bb133111eb`
-is Vigna's **m2**. This catalog carries the corrected label.
+constant "SplitMix64 m1"; `0x94d049bb133111eb` is Vigna's **m2**.
 
 ### B.2 Byte-anchored counts
 
-Correct LE encoding of `0x94d049bb133111eb` is `EB 11 31 13 BB 49 D0
-94` — NOT `EB 11 31 33 BB 49 D0 94` (a prior-pass typo; `33` for
-`13` in byte 3). Verified via `python -c "import struct;
+LE encoding of `0x94d049bb133111eb` is `EB 11 31 13 BB 49 D0
+94` (not `EB 11 31 33 BB 49 D0 94`; byte 3 is `13`, not `33`).
+Verified via `python -c "import struct;
 print(struct.pack('<Q', 0x94d049bb133111eb).hex())"` →
 `eb113113bb49d094`.
 
@@ -246,7 +230,7 @@ python -c "d=open(r'./EasyAntiCheat_EOS.sys','rb').read(); \
 
 Full 1,973-row table lives in `pocs/hash_dispatch/bdll_splitmix64_sites.csv`.
 
-**adll** (first 5 of 565 — new byte-anchored observation this pass):
+**adll** (first 5 of 565):
 
 | File off | VA of imm32 | Section |
 |---|---|---|
@@ -256,12 +240,12 @@ Full 1,973-row table lives in `pocs/hash_dispatch/bdll_splitmix64_sites.csv`.
 | `0x02f38` | `0x180003b38` | `.text` |
 | `0x0387b` | `0x18000447b` | `.text` |
 
-**Finding not previously catalogued:** adll (the packed/launcher-side
+**Finding:** adll (the packed/launcher-side
 EAC component) also ships the SplitMix64-M2 dispatcher. 565 high-32
 occurrences in adll `.text` — scaled against bdll's 1,973 (~29%) —
 suggests adll has a proportionally sized resolver layer, consistent
-with adll being the preflight runtime host. This expands the "b.dll
-only splitmix" claim from the upstream catalog to **"b.dll + adll"**.
+with adll being the preflight runtime host. This extends the upstream
+catalog's b.dll-only splitmix scope to **b.dll + adll**.
 
 **drv** (1 full-64 hit, co-located hi-32): full-64 at file off
 `0x265b972`, hi-32 at file off `0x265b976` (= full-64 start + 4
@@ -339,10 +323,10 @@ anywhere**. If EAC is doing AES-NI AES-GCM inside svc.exe's libcurl
 glue it does so via Schannel (§J), not via a code path with that
 magic literal.
 
-### C.4 Honest gap
+### C.4 Open gap
 
 The `"AES-128"` / `"AES-256"` strings in adll/bdll `.rdata` are
-algorithm-registry labels, not evidence that AES is actually invoked at
+algorithm-registry labels, not evidence that AES is invoked at
 runtime. No byte-anchored AES primitive site exists in this binary set.
 Confirming whether a statically-linked AES implementation (table-less,
 bit-sliced, or constant-time fused-multiply) is present would require
@@ -396,8 +380,8 @@ F1 11 F1 59 A4 82 3F 92 D5 5E 1C AB`:
 | drv  | `0x311d00` | `.rdata` | `0x140313300` | `xxd -s 0x311d00 -l 32 EasyAntiCheat_EOS.sys` |
 
 Driver has **exactly 2** K[0..7] hits: `0x2d94a0` and `0x311d00`.
-The previously-claimed `0x3123c0` is 0x2C0 past the second real hit
-and holds unrelated `.rdata` bytes (`af2dc8a66965c915...`).
+Offset `0x3123c0` is 0x2C0 past the second hit and holds unrelated
+`.rdata` bytes (`af2dc8a66965c915...`).
 
 H[0..7] 32-byte witness — every byte-contiguous occurrence of
 `67 E6 09 6A 85 AE 67 BB 72 F3 6E 3C 3A F5 4F A5 7F 52 0E 51 8C 68
@@ -413,13 +397,11 @@ H[0..7] 32-byte witness — every byte-contiguous occurrence of
 | drv  | `0x311bb8` | `.rdata` | `0x1403131b8` | `xxd -s 0x311bb8 -l 32 EasyAntiCheat_EOS.sys` |
 
 bdll has **exactly 4** H[0..7] hits, confirming the §D.2 count.
-The previously-claimed bdll first-hit `0x2995c0` is wrong — the
-bytes there are zero-run + relocation stubs (`00000000...000000
-0897030898...`). bdll's first real H[0..7] hit is `0x293240`.
-Driver's previously-claimed `0x3122b8` is 0x100 past the real hit
-at `0x311bb8`.
+Offset `0x2995c0` holds zero-run + relocation stubs (`00000000...000000
+0897030898...`), not the table; bdll's first H[0..7] hit is `0x293240`.
+Offset `0x3122b8` is 0x100 past the real driver hit at `0x311bb8`.
 
-Scan command (verified above; see §X for the full one-liner set):
+Scan command (see §X for the full one-liner set):
 
 ```
 python -c "import struct; \
@@ -491,10 +473,10 @@ word `0xC3D2E1F0` disambiguates — only SHA-1 has it. See §D3.
 | bdll | `0x2f4194` | `.rdata` | `0x1802f5194` | `xxd -s 0x2f4194 -l 20 EasyAntiCheat_EOS.dll` |
 | drv  | `0x311b84` | `.rdata` | `0x140313184` | `xxd -s 0x311b84 -l 20 EasyAntiCheat_EOS.sys` |
 
-Previously-claimed adll `0x0f7200` is 0xC0 past the real IV hit
-(bytes there are `806ae5b9dc0c57414cf7b282...`, not the IV).
-Previously-claimed drv `0x311cc4` is 0x140 past the real IV hit
-(bytes there are `1c29ad443ddb523c2175bbcb...`, not the IV).
+Offset `0x0f7200` is 0xC0 past the adll IV hit (bytes there:
+`806ae5b9dc0c57414cf7b282...`, not the IV). Offset `0x311cc4` is
+0x140 past the drv IV hit (bytes there:
+`1c29ad443ddb523c2175bbcb...`, not the IV).
 Every row above was dumped and byte-matched `01 23 45 67 89 AB CD EF
 FE DC BA 98 76 54 32 10 F0 E1 D2 C3`.
 
@@ -502,7 +484,7 @@ FE DC BA 98 76 54 32 10 F0 E1 D2 C3`.
 
 A full 20-byte SHA-1 IV literal is the standard byte-signature of a
 SHA-1 hash-context initializer. **But no SHA-1 K literal is present**
-(0 hits across every binary) — if SHA-1 is actually invoked at
+(0 hits across every binary) — if SHA-1 is invoked at
 runtime, it either:
 
 - uses the inline-computed K values (SHA-1's 4 K values are small enough
@@ -515,8 +497,8 @@ The adll/bdll `"SHA1"` ASCII strings (1 hit each — hex `53 48 41 31` at
 adll `0xfde70`, bdll `0x30321f`) are library-registry label strings
 and do not prove runtime use.
 
-**Honest gap:** without a runtime trace it is not resolvable from
-byte signatures alone whether SHA-1 is live or dead-weight.
+**Open gap:** without a runtime trace, byte signatures alone cannot
+resolve whether SHA-1 is live or dead-weight.
 
 ---
 
@@ -540,7 +522,7 @@ byte signatures alone whether SHA-1 is live or dead-weight.
 
 In every binary one of the two MD5 16B IV hits is at the **same**
 offset as the SHA-1 20B IV hit (adll `0xf7140`, bdll `0x2f4194`, drv
-`0x311b84`) — so that's actually SHA-1. The **second** MD5 IV hit is
+`0x311b84`) — so that hit is SHA-1. The **second** MD5 IV hit is
 at a different offset — the real MD5-only IV literal:
 
 | Bin | Non-overlapping MD5 IV file off | Section | VA | `xxd` verify |
@@ -549,18 +531,17 @@ at a different offset — the real MD5-only IV literal:
 | bdll | `0x2e7060` | `.rdata` | `0x1802e8060` | `xxd -s 0x2e7060 -l 16 EasyAntiCheat_EOS.dll` |
 | drv  | `0x2d9c30` | `.rdata` | `0x1402db230` | `xxd -s 0x2d9c30 -l 16 EasyAntiCheat_EOS.sys` |
 
-Previously-claimed adll `0x0f2c50`, bdll `0x2e75e0`, drv `0x2d9bf0`
-all read non-IV bytes when dumped (adll: `58819d8c2e7d2600...`;
-bdll: all zeroes; drv: `99cbcf6b8c70d719...`). Rows above were
-every one dumped and byte-matched `01 23 45 67 89 AB CD EF FE DC BA
-98 76 54 32 10`.
+Offsets `0x0f2c50`, `0x2e75e0`, `0x2d9bf0` read non-IV bytes
+(adll: `58819d8c2e7d2600...`; bdll: all zeroes; drv:
+`99cbcf6b8c70d719...`). Every row above was dumped and byte-matched
+`01 23 45 67 89 AB CD EF FE DC BA 98 76 54 32 10`.
 
-**MD5 T[1] not found anywhere.** If MD5 is actually called, it is
+**MD5 T[1] not found anywhere.** If MD5 is called, it is
 **not** using a T-table literal — it would be using 64 inline-added
 T constants as instruction immediates (common pattern). The IV hit
 alone is weak evidence.
 
-### D3.4 Honest gap
+### D3.4 Open gap
 
 Like SHA-1, byte-signature evidence for MD5 is weak (IV only, no
 round-constant table literal). Confirming MD5 presence requires
@@ -615,7 +596,7 @@ and for the ban-report HMAC — but that is via BCrypt
 (`BCryptCreateHash` with `BCRYPT_HMAC_SHA256_ALGORITHM`), not via a
 pad-literal path.
 
-### E.4 Honest gap
+### E.4 Open gap
 
 HMAC usage cannot be confirmed from byte-signatures. The svc.exe
 ASCII hit is suggestive but not sufficient; the only concrete anchor
@@ -716,7 +697,7 @@ object probe inventory labels them "K imm64s" because that's what they
 are **at the probe site**, but 5 of them are also compile-time salts
 in the broader `movabs r*, imm64 ; mul-hash-folded` code idiom.
 
-This is **new information** for `ADLL_NAMEDOBJ_INVENTORY.md`:
+Consequences for `ADLL_NAMEDOBJ_INVENTORY.md`:
 
 - 6 K's are probe-local (bytes K1/K3/K6/K8/K9/K11, byte-fingerprint
   for named-object probes alone).
@@ -762,10 +743,9 @@ decryption-site VAs byte-for-byte.
 
 Every row verified by dumping 8 bytes at the file-off and byte-
 matching the little-endian K literal (see §X for the per-row
-`xxd` one-liners). Previously-cited adll RVAs in this row set
-(`0x171948f..0x171b503`) were offset by a consistent +0x23800 from
-reality — the correct file-off-to-RVA delta for adll `.data` is
-+0x1E00 (section `raw_off 0x101200` ↔ `RVA 0x103000`), not +0x23800.
+`xxd` one-liners). The adll RVAs `0x171948f..0x171b503` are offset
+by +0x23800; the correct file-off-to-RVA delta for adll `.data` is
++0x1E00 (section `raw_off 0x101200` ↔ `RVA 0x103000`).
 Raw adll `.data` section geometry is verified in §X.
 
 The same probe decryptor is compiled into **both** adll (split-load
@@ -773,7 +753,7 @@ immediates + `.data` K-table) and bdll (contiguous imm64s at the
 call sites). i.e. the same 4 named-object sync primitives are probed
 from two separate EAC runtime layers, not one.
 
-### G.5 Honest gap
+### G.5 Open gap
 
 The decryption recipe needs a runtime `r11` seed (`§5` of the
 named-object inventory). Static bytes alone do not recover the 4
@@ -834,7 +814,7 @@ pass-through literal.
 
 Not separately byte-scanned beyond a false-positive-prone 4-byte LE
 (`05 15 00 00`). The 4-byte pattern is too short / common for a
-meaningful count — honest gap.
+meaningful count — open gap.
 
 ### H.5 Interpretation
 
@@ -887,7 +867,7 @@ Hash dispatch per `EAC_HASH_DISPATCH_CATALOG.md §5`: svc has **zero**
 hash-dispatch sites; all crypto imports resolve via plaintext PE
 import table. That is the designed high-trust boundary surface.
 
-### I.3 Honest gap
+### I.3 Open gap
 
 Only the ASCII literals are byte-anchored here; the actual import-
 table entries (`DIRECTORY_ENTRY_IMPORT` rows) are cross-referenced
@@ -953,7 +933,7 @@ Cipher suite list (`CURLOPT_SSL_CIPHER_LIST`): not scanned as a
 specific literal but `CURLOPT_SSL` substring would match it if
 present (only 2 hits total → likely just `CURLOPT_SSLVERSION`).
 
-### J.4 Honest gap
+### J.4 Open gap
 
 The actual PEM public-key bytes between the two `-----BEGIN…` /
 `-----END…` sentinels at svc `0x4c4aec..` are not disassembled in this
@@ -1000,7 +980,7 @@ witness (see note).
 
 ---
 
-## §X Verifier commands — one-liners a reader can re-run
+## §X Verifier commands — reproducible one-liners
 
 Every row cited in §D, §D2, §D3, §G is reproducible with the
 following `xxd` / `python` one-liners. All paths relative to
@@ -1072,9 +1052,8 @@ Per-binary summary (confirmed in `scratchpad/f2_crypto_results.json`):
 | SplitMix64 m2 `0x94d049bb133111eb` full64 | 0 | 0 | 0 | **1** |
 | SplitMix64 m2 hi32 | **565** | **1,973** | 0 | **1** |
 
-The Pass C verifier note that fmix64 M1 (`0xff51afd7ed558ccd`) is
-sometimes misattributed as "VMP K0" in neighbouring documents is
-**confirmed** by the count distribution: the constant is exclusive
+The count distribution refutes the "VMP K0" attribution sometimes
+given to fmix64 M1 (`0xff51afd7ed558ccd`): the constant is exclusive
 to the driver (1,176 hits, all in `.text`) and has no occurrence in
 adll/bdll/svc — consistent with the Murmur3-fmix64 hash-dispatch
 role documented in §A, not with a VMP mixer (which would appear in
@@ -1115,10 +1094,9 @@ python scratchpad/f2_crypto_verify.py --json scratchpad/f2_crypto_results.json
 # translation used throughout §D..§G.
 ```
 
-### §X.8 Historical / incorrect offsets (verify they read non-matching bytes)
+### §X.8 Non-matching offsets (verify they read non-matching bytes)
 
-For every corrected row above, the previously-claimed offset
-reads non-matching bytes. Each is dumpable:
+Each offset below reads non-matching bytes:
 
 ```bash
 xxd -s 0xf7200 -l 20 "EasyAntiCheat.packed (1).dll"   # OLD SHA-1 IV adll -> 806ae5b9dc0c57414cf7b282... (no match)
@@ -1131,12 +1109,12 @@ xxd -s 0x2e75e0 -l 16 EasyAntiCheat_EOS.dll           # OLD MD5 IV bdll -> 00000
 xxd -s 0x2d9bf0 -l 16 EasyAntiCheat_EOS.sys           # OLD MD5 IV drv  -> 99cbcf6b8c70d719... (no match)
 ```
 
-All 8 old offsets fail the byte-match test; the corrected offsets
-in §D..§D3 are byte-anchored replacements.
+All 8 offsets fail the byte-match test; the offsets in §D..§D3 are
+byte-anchored.
 
 ---
 
-## 11. Honest gaps (what this catalog does not establish)
+## 11. Open gaps (what this catalog does not establish)
 
 1. **AES implementation is absent, not provably unused.** Zero S-box
    and zero AES-NI opcode is strong evidence AES is not statically
@@ -1162,8 +1140,8 @@ in §D..§D3 are byte-anchored replacements.
    instrumentation + xref walk.
 8. **Named-object K2/K4/K5/K7/K10 shared-salt attribution** (§G.3):
    this catalog proves they are used across many dispatch sites but
-   does not enumerate those sites. A follow-up pass would need to
-   grep each of 17–54 occurrences and attribute each to its enclosing
+   does not enumerate those sites. Full attribution would need to
+   grep each of the 17–54 occurrences and attribute each to its enclosing
    `.pdata` function.
 9. **RSA / ECDSA key material** at driver `0x14260f9b8..0x142613d17`
    (12 RSA SPKI + 2 ECDSA-P256 per upstream) is not included here —

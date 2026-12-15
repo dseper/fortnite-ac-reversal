@@ -1,6 +1,6 @@
 # Analysis — three real-world EAC bypass / emulation artifacts
 
-Three different approaches to defeating EAC, each analyzed from actual binaries + source. Each represents a distinct architecture.
+Three approaches to defeating EAC, each analyzed from binaries and source, each representing a distinct architecture.
 
 | | Approach | Scope | Required capability |
 |-|-|-|-|
@@ -22,7 +22,7 @@ Each is covered in its own doc. This index page orients between them.
 - Replaces the `EasyAntiCheat` directory via a bundled `eac_pack.zip`.
 - Target: run a locally-built "protected game" that the real EOS backend will acknowledge as a session, because the product and credentials are legitimate (just not Fortnite's).
 
-Not a Fortnite bypass. **It's a toolkit to build your own EAC-protected game using EAC's infrastructure.**
+Not a Fortnite bypass: **a toolkit to build an EAC-protected game using EAC's infrastructure.**
 
 ### Linux proxy ([02 UC emulator](02-uc-linux-proxy-emulator.md))
 
@@ -44,25 +44,25 @@ The simplest and most fragile of the three — requires per-build RVA knowledge,
 
 ---
 
-## What each tells you
+## What each architecture shows
 
-### desire_market tells you
+### desire_market
 
-**EAC is provisionable.** Epic sells EAC as a service through the EOS developer portal. Any dev can provision an EAC-protected product with their own credentials. The emulator uses this: it registers its own "eacemu" product, gets real credentials, and uses them to mint real EAC sessions. The "spoof" part (the bundled driver) is for *protecting* that product's test games against external cheat tools, but structurally everything else is above-board.
+**EAC is provisionable.** Epic sells EAC as a service through the EOS developer portal. Any developer can provision an EAC-protected product with their own credentials. The emulator registers its own "eacemu" product, gets real credentials, and uses them to mint real EAC sessions. The "spoof" part (the bundled driver) is for *protecting* that product's test games against external cheat tools; structurally everything else is standard integration.
 
-Implication for Fortnite: you can't use desire_market to play Fortnite — Fortnite's product_id / sandbox_id are Epic's, and you don't have Epic's client_secret. But the architecture shows that **the EAC protocol is well-documented when you're inside the SDK**. The emulator didn't reverse the protocol — it uses the official SDK against infrastructure it owns.
+Implication for Fortnite: desire_market cannot be used to play Fortnite — Fortnite's product_id / sandbox_id are Epic's and the client_secret is not public. The architecture shows that **the EAC protocol is well-documented inside the SDK**; the emulator uses the official SDK against infrastructure it owns rather than reversing the protocol.
 
-### UC emulator tells you
+### UC emulator
 
-**EAC on Linux/Proton is weaker than on Windows.** The Linux variant of EAC exists (for Steam Deck + Proton compatibility) but it runs in a Wine environment without real Windows kernel callbacks. The user-mode integrity checks can be subverted. The "trick" is: let the Linux EAC client do its (weak) integrity checks on the Linux side where you control the environment, let it talk to Epic's backend and get a valid session, then relay session state back to the Windows game client via WebSocket.
+**EAC on Linux/Proton is weaker than on Windows.** The Linux variant of EAC exists (for Steam Deck + Proton compatibility) but it runs in a Wine environment without real Windows kernel callbacks. The user-mode integrity checks can be subverted. The method: the Linux EAC client performs its (weaker) integrity checks on the Linux side, talks to Epic's backend for a valid session, and relays session state back to the Windows game client via WebSocket.
 
-Implication for Fortnite: **doesn't work for Fortnite specifically.** Fortnite doesn't have a Linux build, so there's no Linux EAC session to proxy to. But works for Unity-based EOS titles that do have Linux Proton support (VRChat, SpiritVale, others listed in the UC thread).
+Implication for Fortnite: **does not apply to Fortnite specifically.** Fortnite has no Linux build, so there is no Linux EAC session to proxy to. It works for Unity-based EOS titles with Linux Proton support (VRChat, SpiritVale, others listed in the UC thread).
 
-### MCC bypass tells you
+### MCC bypass
 
-**EOS integrity validation is a user-mode function in `EOSSDK-Win64-Shipping.dll` that can be short-circuited with a RET.** Specific to EOS SDK (not EAC-protected titles that use the full EAC kernel driver stack). MCC uses EOS for matchmaking but doesn't have EAC's kernel driver component, which is why the bypass works.
+**EOS integrity validation is a user-mode function in `EOSSDK-Win64-Shipping.dll` that can be short-circuited with a RET.** Specific to EOS SDK (not EAC-protected titles that use the full EAC kernel driver stack). MCC uses EOS for matchmaking but does not have EAC's kernel driver component, which is why the bypass works.
 
-Implication for Fortnite: doesn't apply — Fortnite ships EAC's full kernel driver stack, not just the EOS SDK. The equivalent function in current Fortnite EAC would be the RSA signature check on EAC init (per [13 — EAC emulation](../13-eac-emulation.md)), which has to not just return "success" but produce a cryptographically-valid signature. (The master dossier refuted the earlier public claim that this used Ed25519 — see `FORTNITE_EAC_COMPLETE.md` §25 "Corrected from prior public docs".)
+Implication for Fortnite: does not apply — Fortnite ships EAC's full kernel driver stack, not just the EOS SDK. The equivalent function in current Fortnite EAC is the RSA signature check on EAC init (per [13 — EAC emulation](../13-eac-emulation.md)), which must not just return "success" but produce a cryptographically valid signature (RSA, not Ed25519); see `FORTNITE_EAC_COMPLETE.md` §25.
 
 ---
 
@@ -72,7 +72,7 @@ Implication for Fortnite: doesn't apply — Fortnite ships EAC's full kernel dri
 - **None defeat current-build Fortnite's RSA signature check on EAC init.**
 - **None spoof Fortnite's HWID binding to the backend ban list.**
 
-The pattern: **full Fortnite live-server bypass requires Epic's private keys**, which nobody has. What the real projects do is either run a parallel infrastructure (Project Reboot style private servers) or target games where the client's own integrity check can be short-circuited (MCC).
+Pattern: **full Fortnite live-server bypass requires Epic's private keys**, which are not available. Real projects either run parallel infrastructure (Project Reboot-style private servers) or target games where the client's own integrity check can be short-circuited (MCC).
 
 ---
 

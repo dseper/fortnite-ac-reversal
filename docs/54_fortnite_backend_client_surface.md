@@ -1,7 +1,6 @@
 ---
 title: Fortnite Backend Client Surface
 layer: backend
-status: draft
 last_updated: 2026-12-07
 extends: 37_eos_sdk_touchpoints
 ---
@@ -15,19 +14,17 @@ counterpart to the EAC/EOS kernel-and-SDK surface already documented in
 
 **Extends:** `37_eos_sdk_touchpoints`.
 
-**Why it exists:** The existing corpus covers EAC kernel/usermode (10-35),
+**Context:** The existing corpus covers EAC kernel/usermode (10-35),
 launcher/EasyAntiCheat services (36, 46), the EOSSDK C-API and ban
 payload carve (37, 47), the datarouter telemetry channel (39), and the
-backend verdict pipeline (40) — but every single one of those sits on
-the **anti-cheat** side of the house. The Fortnite game itself talks to
-a second, entirely separate cluster of Epic services (`account-public`,
-`fortnite-public`, `party-service`, `lightswitch`, `eulatracking`,
-`statsproxy`, `graphql`, `xmpp.prod.ol.epicgames.com`) that EAC does
-*not* mediate. Terbau/fortnitepy is the cleanest public reversal of
-those endpoints and of the XMPP party protocol layered on top. It's the
-only piece of the Fortnite client stack whose protocol is not already
-pinned in 00-49, and it's the surface that gates almost every
-"non-EAC" soft-ban, shadow-mute, or account-level action Epic ships.
+backend verdict pipeline (40) — all on the **anti-cheat** side. The
+Fortnite game itself talks to a separate cluster of Epic services
+(`account-public`, `fortnite-public`, `party-service`, `lightswitch`,
+`eulatracking`, `statsproxy`, `graphql`, `xmpp.prod.ol.epicgames.com`)
+that EAC does *not* mediate. Terbau/fortnitepy is the cleanest public
+reversal of those endpoints and of the XMPP party protocol layered on
+top; it is the surface that gates most "non-EAC" soft-bans,
+shadow-mutes, and account-level actions.
 
 ## Repos covered
 
@@ -39,9 +36,8 @@ pinned in 00-49, and it's the surface that gates almost every
   against `fortnite-public-service-prod11.ol.epicgames.com` and its
   siblings, Mumble-free presence/parties over
   `xmpp-service-prod.ol.epicgames.com` via `aioxmpp`, and GraphQL
-  against `graphql.epicgames.com/graphql`. Treat it as a reference
-  implementation — the endpoints are production, the headers are
-  production, the body shapes are production.
+  against `graphql.epicgames.com/graphql`. Reference implementation:
+  the endpoints, headers, and body shapes are production.
 
 - **Unique contribution.** First: the OAuth token roles. fortnitepy
   posts to `/account/api/oauth/token` with Basic auth constructed from
@@ -66,8 +62,8 @@ pinned in 00-49, and it's the surface that gates almost every
   (service-up / service-down / maintenance banner),
   `/statsproxy/api/statsv2/account/{id}` (BR stat rollups), and
   `/eulatracking/api/public/agreements/fn/version/{v}/account/{id}/accept`
-  (the EULA gate that blocks matchmaking until re-accepted). Fourth,
-  and the heaviest: the XMPP party protocol. The wrapper opens a
+  (the EULA gate that blocks matchmaking until re-accepted). Fourth:
+  the XMPP party protocol. The wrapper opens a
   TLS WebSocket to `wss://xmpp-service-prod.ol.epicgames.com` with
   `Sec-WebSocket-Protocol: xmpp`, SASL-PLAIN auth under `aioxmpp`
   (TLS verify disabled on the socket, keepalive ping every 60s), JID
@@ -127,7 +123,7 @@ pinned in 00-49, and it's the surface that gates almost every
 
 ## Synthesis — what emerges across these repos
 
-A single clean pattern falls out: **Epic's Fortnite account lives on
+A single pattern: **Epic's Fortnite account lives on
 two parallel wires that both terminate at the same account_id**. Wire
 one is the EAC/EOS plane — kernel driver, EAC module, EOSSDK, ban
 verdict queue, telemetry channel — all pinned in 10-49. Wire two is
@@ -138,7 +134,7 @@ re-accept, device-auth revocation, grant_access denial) rides wire
 two and never touches EAC; a hard action (anti-cheat verdict) rides
 wire one and lands in 40. A "ban" in colloquial usage is usually a
 wire-one event, but observed-in-the-wild "silent bans" — the account
-boots, launches, and simply cannot matchmake — are overwhelmingly
+boots, launches, and cannot matchmake — are overwhelmingly
 wire-two: `grant_access` returns 403, or the token issues under a
 degraded role, or a party notification of `MEMBER_KICKED` fires with
 reason `connection_lost` against a stable socket. Any instrumentation
@@ -154,11 +150,11 @@ against the datarouter fingerprint (39) and against the EAC-provided
 module hash. A bypass that spoofs the local HWID sources but leaks
 the original `X-Epic-Device-ID` through a stale cookies jar or an
 unflushed OAuth refresh token is correlatable at the backend without
-EAC ever reporting a mismatch — the Python wrapper is where to go
-to see the device-ID lifecycle in the clear.
+EAC ever reporting a mismatch — the Python wrapper exposes the
+device-ID lifecycle in the clear.
 
 Third emergent pattern: **the XMPP meta URN namespace is the party
-protocol's schema and it's effectively unversioned**. The `_s` /
+protocol's schema and it is effectively unversioned**. The `_s` /
 `_i` / `_u` / `_j` suffix convention lets the server extend the
 party state without a client-side protocol bump. New flags Epic
 ships (e.g. test-queue markers, cohort assignments, server region
@@ -176,9 +172,8 @@ the authenticator; the iOS game clientId accepts raw
 with `client_service=fortnite` and roles
 `IOS,FORTNITE_BASIC,FORTNITE_ACCESS`. Every public Fortnite bot,
 every impersonation tool, every "friend requester" spammer depends
-on that clientId not being revoked. It's a soft spot in Epic's
-auth story that has survived the entire EAC/BattlEye/EOS
-replatforming documented in 38 and 43.
+on that clientId not being revoked. The clientId has survived the
+EAC/BattlEye/EOS replatforming documented in 38 and 43.
 
 Fifth: **the error-code taxonomy is dotted-reverse-domain and
 stable**. Strings like
@@ -191,45 +186,42 @@ exception table as a starting dictionary rather than reinventing it.
 
 ## Cross-reference to existing corpus
 
-- If you care about the launcher-side OAuth flow and
-  EasyAntiCheat.Services.exe, see `36_launcher_and_easy_services`
-  (different clientId, same oauth/token endpoint).
-- If you care about the EAC/EOS C-API that runs parallel to this
-  REST plane, see `37_eos_sdk_touchpoints` and
-  `47_eossdk_full_export_walk`.
-- If you care about the UE5 tamper integration that fires
-  independent of either plane, see `38_ue5_antitamper_integration`.
-- If you care about the telemetry POST shape that the game emits
-  alongside these REST calls, see `39_telemetry_channel`.
-- If you care about what the backend does with the joined
-  `X-Epic-Device-ID` + datarouter + EAC fingerprint, see
-  `40_backend_verdict_pipeline`.
-- If you care about the enum of hard-action reasons, see
-  `41_ban_taxonomy` — note the soft-action reasons described here
-  are *not* in that enum, which is EAC-only.
-- If you care about the local HWID sources that get folded into
-  `X-Epic-Device-ID`, see `42_hwid_fingerprinting`.
-- If you care about the launcher strings/errors that mirror this
-  taxonomy for the launcher plane, see `48_launcher_strings_and_errors`.
+- Launcher-side OAuth flow and EasyAntiCheat.Services.exe:
+  `36_launcher_and_easy_services` (different clientId, same
+  oauth/token endpoint).
+- EAC/EOS C-API running parallel to this REST plane:
+  `37_eos_sdk_touchpoints` and `47_eossdk_full_export_walk`.
+- UE5 tamper integration independent of either plane:
+  `38_ue5_antitamper_integration`.
+- Telemetry POST shape emitted alongside these REST calls:
+  `39_telemetry_channel`.
+- Backend handling of the joined `X-Epic-Device-ID` + datarouter + EAC
+  fingerprint: `40_backend_verdict_pipeline`.
+- Enum of hard-action reasons: `41_ban_taxonomy` — the soft-action
+  reasons described here are *not* in that EAC-only enum.
+- Local HWID sources folded into `X-Epic-Device-ID`:
+  `42_hwid_fingerprinting`.
+- Launcher strings/errors mirroring this taxonomy:
+  `48_launcher_strings_and_errors`.
 
-## What to extract if you want to go deeper
+## Extraction notes
 
-- Terbau/fortnitepy — pull `fortnitepy/http.py` for the full REST
-  endpoint catalogue (search for every `self.get`, `self.post`,
-  `self.delete` method — each is a live Epic route) and `fortnitepy/xmpp.py`
-  for the complete party-notification verb list and meta-URN parser.
-- Terbau/fortnitepy — `fortnitepy/party.py` is the canonical
+- Terbau/fortnitepy — `fortnitepy/http.py` holds the full REST
+  endpoint catalogue (every `self.get`, `self.post`, `self.delete`
+  method is a live Epic route) and `fortnitepy/xmpp.py` the complete
+  party-notification verb list and meta-URN parser.
+- `fortnitepy/party.py` is the canonical
   reference for the `urn:epic:*` meta key catalogue; diff that
   allowlist against live captures to detect new backend experiments.
-- Terbau/fortnitepy — `fortnitepy/auth.py` for the device-auth
-  lifecycle (create / rotate / revoke), the exchange-code dance,
+- `fortnitepy/auth.py` covers the device-auth
+  lifecycle (create / rotate / revoke), the exchange-code flow,
   and the iOS clientId constant.
-- Terbau/fortnitepy — `fortnitepy/errors.py` for the full
-  dotted-reverse-domain Epic error taxonomy; harvest as a starting
+- `fortnitepy/errors.py` covers the full
+  dotted-reverse-domain Epic error taxonomy; a starting
   dictionary for 40.
-- Commit history (pre-archive) is worth a `git log -- fortnitepy/http.py`
-  to see how Epic has moved routes between `fortnite-public-service-prod*`
-  shards over time — the shard number is part of the URL and does drift.
+- Commit history (pre-archive): `git log -- fortnitepy/http.py`
+  shows how Epic has moved routes between `fortnite-public-service-prod*`
+  shards over time — the shard number is part of the URL and drifts.
 
 ## References
 

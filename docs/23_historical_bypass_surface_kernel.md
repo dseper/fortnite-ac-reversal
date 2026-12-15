@@ -1,7 +1,6 @@
 ---
 title: Historical / Public Bypass Surface (Kernel)
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Historical / Public Bypass Surface (Kernel)
@@ -10,9 +9,8 @@ last_updated: 2026-12-05
 
 This doc catalogues the kernel-side bypass categories that have appeared
 in public research and forum discussion over the lifetime of EAC's
-deployment on Fortnite. It is a reference for what the defender has
-historically had to design around; it is not a how-to. Each entry gives
-category, era, status (open / closed / partial), and the EAC counter.
+deployment on Fortnite, with category, era, status (open / closed /
+partial), and the EAC counter for each.
 
 ## Internals
 
@@ -33,7 +31,7 @@ category, era, status (open / closed / partial), and the EAC counter.
 - **Era:** pre-Windows 7 x64 (effectively dead on x64 since 2008).
 - **Mechanism:** Classic Vista-era rootkit. Hook `NtOpenProcess` etc.
 - **Status:** Killed by PatchGuard.
-- **EAC counter:** Doesn't need one — PatchGuard BSODs.
+- **EAC counter:** None needed — PatchGuard BSODs.
 - **See:** [`./17_patchguard_interaction.md`](./17_patchguard_interaction.md).
 
 ### 3. DKOM unlink of callbacks
@@ -58,7 +56,7 @@ category, era, status (open / closed / partial), and the EAC counter.
   bypass categories.
 - **EAC counter:** Big-pool scan, VAD/PTE cross-check, signed-driver
   revocation list (because the staging driver is still visible), plus
-  cross-correlation with user-mode signals from partner docs.
+  cross-correlation with user-mode signals from companion docs.
 
 ### 5. BYOVD — IOCTL abuse
 
@@ -80,7 +78,7 @@ category, era, status (open / closed / partial), and the EAC counter.
   un-queue them so KPP never fires.
 - **Status:** Repeatedly re-architected by Microsoft; current public
   suppression methods are old and partial.
-- **EAC counter:** Doesn't suppress KPP itself, but relies on the
+- **EAC counter:** Does not suppress KPP itself, but relies on the
   cross-fleet absence of KPP-triggered events for a specific user as a
   secondary signal.
 
@@ -102,10 +100,10 @@ category, era, status (open / closed / partial), and the EAC counter.
   Cursor/input via a separate device.
 - **Status:** Host-side detection is inherently limited; mitigations
   are IOMMU / Kernel DMA Protection + cross-correlation with
-  input-side signals (partner).
+  input-side signals (see companion docs).
 - **EAC counter:** Posture flagging (DMA protection off),
   cross-correlation with `./33_input_device_integrity.md` /
-  `./34_overlay_and_window_detection.md` (partner), + partially-public
+  `./34_overlay_and_window_detection.md`, plus partially-public
   heuristics around novel PCIe device enumeration.
 
 ### 9. Handle brokers
@@ -155,8 +153,7 @@ anti-signal-leak (blocking tells the cheat it was seen).
 
 ## Known Bypass Surface (historical/public)
 
-This whole document IS the surface. The open categories as of the
-public state of the art circa 2024-2026:
+The open categories circa 2024-2026:
 
 - Well-crafted manual-map kernel drivers (category 4).
 - Well-tuned custom hypervisors (category 7).
@@ -194,7 +191,7 @@ signals that end in a ban.
   <https://secret.club/2021/01/12/callout.html>
 - vmcall, "Hypervisors for Memory Introspection and Reverse
   Engineering" (secret.club, 2025-06-02) — category-7 (custom-HV
-  stealth) current state of the art:
+  stealth) current public work:
   <https://secret.club/2025/06/02/hypervisors-for-memory-introspection-and-reverse-engineering.html>
 - jrmillin / vmcall, "Why anti-cheat software utilize kernel drivers"
   (secret.club, 2020-04-17) — category-8 (DMA) background:
@@ -203,6 +200,6 @@ signals that end in a ban.
   (secret.club, 2019-11-06) — category-adjacent kernel-code-alignment
   / blind-integrity-check write-up:
   <https://secret.club/2019/11/06/kernel-code-alignment.html>
-- UnknownCheats — EAC and kernel-cheat subforums (indexed partner-side
-  at [`./45_references_and_sources.md`](./45_references_and_sources.md)).
+- UnknownCheats — EAC and kernel-cheat subforums (indexed at
+  [`./45_references_and_sources.md`](./45_references_and_sources.md)).
 - `loldrivers.io` — vulnerable-driver index (category 5).

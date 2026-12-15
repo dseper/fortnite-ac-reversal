@@ -1,7 +1,6 @@
 ---
 title: Memory Integrity Scans
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Memory Integrity Scans
@@ -22,7 +21,7 @@ signals they produce.
 
 - A system worker thread runs at `PASSIVE_LEVEL`, wakes on a jittered
   periodic timer (nominal period in low-tens-of-seconds range, with a
-  per-session random offset so cheats can't align against a fixed phase).
+  per-session random offset so cheats cannot align against a fixed phase).
 - Additional scans are triggered by:
   - Image-load callbacks (post-load, walk the loaded range).
   - Handle-table changes on the game process.
@@ -50,7 +49,7 @@ signals they produce.
    compare against the current in-memory bytes.
 4. **Non-paged pool scans.** Opportunistic. Walk the big-pool allocation
    tracker (`MmBigPoolTable` + friends, resolved by pattern), looking
-   for `PAGE_EXECUTE` non-paged allocations that don't correspond to
+   for `PAGE_EXECUTE` non-paged allocations that do not correspond to
    any known driver image.
 5. **Hardware breakpoint register inspection.** Each context-switched
    thread in the game has its DR0-3 / DR7 snapshotted periodically via
@@ -84,21 +83,20 @@ signals they produce.
 - A watchdog in a second kernel thread verifies the scan worker is making
   progress (counter incrementing). Worker stalls are themselves a signal.
 
-## Expansion (deep pass 2026-12-05) — scan-worker state readers
+## Scan-worker state readers
 
 The scan worker is the primary **reader** of both the per-thread
 shadow table and the 14-slot callback-context table. It takes no
 locks — it re-reads the shadow-table publication slot at offset
 `+0x4e8` each pass via a pointer load (producers publish via
-`lock cmpxchg`). Full byte-anchored layout of both tables lives in
+`lock cmpxchg`). Full byte-anchored layout of both tables is in
 [`./29_per_thread_context_table.md`](./29_per_thread_context_table.md).
 
-Why this matters for scan cadence: a transient suspicious state
-observed by one callback may disappear by the time the scan worker
-reads the context table. That's the architectural reason EAC's
-detection bias is **record-and-correlate-at-backend** rather than
-**block-at-kernel** — the worker intentionally observes rather than
-reacts synchronously, and the backend consolidates across sessions.
+A transient suspicious state observed by one callback may disappear by
+the time the scan worker reads the context table. EAC's detection bias
+is therefore **record-and-correlate-at-backend** rather than
+**block-at-kernel**: the worker observes rather than reacts
+synchronously, and the backend consolidates across sessions.
 
 ## Detection Vectors
 
@@ -140,5 +138,5 @@ reacts synchronously, and the backend consolidates across sessions.
   (secret.club, 2021-01-12) — the companion write-up on kernel
   system-thread stack-trace detection of manually-mapped drivers:
   <https://secret.club/2021/01/12/callout.html>
-- UnknownCheats — scan-timing threads (indexed in partner
+- UnknownCheats — scan-timing threads (indexed in
   [`./45_references_and_sources.md`](./45_references_and_sources.md)).

@@ -1,26 +1,23 @@
 ---
 title: "EAC reversal toolkit"
-status: final
 last_updated: 2026-12-08
 ---
 
 # EAC reversal toolkit
 
-Every tool the reversal pass runs on, grouped by static vs dynamic.
-Pair with `docs/61_reversal_workflow.md` for day-by-day usage.
+Tools used across static and dynamic analysis, grouped by static vs
+dynamic. Pair with `docs/61_reversal_workflow.md` for workflow usage.
 
 
 ---
 
 ## A. Static tooling — Ghidra, NoVmp, capa, pefile, RE scripts
 
-*Source: originally `research/EAC_STATIC_TOOLKIT.md`.*
-
-**Title:** Complete inventory of static-analysis / recon / dynamic-attach tooling shipped across `pocs/` and the current session scratchpad.
+**Title:** Complete inventory of static-analysis / recon / dynamic-attach tooling across `pocs/` and the scratchpad.
 
 **Scope:** All `*.py` / `*.js` / `*.sh` files under
 - `./pocs/` (durable, checked-in PoCs)
-- `research/_scripts/` (current session per-run artifacts — flagged `[SESSION]`)
+- `research/_scripts/` (per-run scratch artifacts — flagged `[SESSION]`)
 
 No shell scripts (`.sh`) exist in either tree; the `pocs/eac-blinder-integrated/` and `pocs/eac-*` trees carry only `.bat` build shims plus C sources, which fall outside this toolkit's declared file-type filter.
 
@@ -61,7 +58,7 @@ No shell scripts (`.sh`) exist in either tree; the `pocs/eac-blinder-integrated/
 - Byte-anchors: `Curl_pin_peer_pubkey @ 0x42a900`, wrapper CALL `@ 0x43f885`, pin-arg PUSH `@ 0x43f87e`
 - Run: `python -I ./pocs/tls_pin/setup_wrapper_callers.py`
 
-### Scratchpad [SESSION — per-run, may churn]
+### Scratchpad [SESSION]
 
 Prefix (all): `research/_scripts/`
 
@@ -136,7 +133,7 @@ All in scratchpad.
 
 **`fmix64_resolver.py`** — Enumerate hash-dispatch call-sites across driver/bdll/adll-dump/svc; precompute 10 hash families (std_fmix64, eac_variant, splitmix64_m2, fnv1a_64, crc64_ecma, djb2_64, sdbm_64, +case variants) over every export of 14 system DLLs; build reverse-hash multimap; emit resolved API hits + miss histogram. Deps: `pefile`, `capstone`. Output dir: `./pocs/hash_dispatch/`.
 
-**`hash_table_full.py`** — Emit `hash_table.csv` as full imm64 census (unique hash × freq ≥ 2) across driver+bdll+svc `.text`, resolved-API columns + first-5 VAs + category hint. Supersedes empty-post-header output of `fmix64_resolver.py`. Deps: `pefile`. Byte-anchors: `M1=0xff51afd7ed558ccd`, `M2=0xc4ceb9fe1a85ec53`, `SPLITMIX_M2=0x94d049bb133111eb`.
+**`hash_table_full.py`** — Emit `hash_table.csv` as full imm64 census (unique hash × freq ≥ 2) across driver+bdll+svc `.text`, resolved-API columns + first-5 VAs + category hint. Replaces the header-only output of `fmix64_resolver.py`. Deps: `pefile`. Byte-anchors: `M1=0xff51afd7ed558ccd`, `M2=0xc4ceb9fe1a85ec53`, `SPLITMIX_M2=0x94d049bb133111eb`.
 
 **`m1_site_catalog.py`** — For every Murmur3-M1 occurrence in driver/bdll/svc `.text`, record per-site salts in ±64-byte window + per-binary M1/M2 counts. Deps: `pefile`.
 
@@ -164,7 +161,7 @@ All in scratchpad. Hard rules enforced per-script: benign UA, no auth/cookies, G
 - **`probe_credentialdirectory.py`** — Passive OSINT probe for `credentialdirectory.unrealengine.com`. Deps: `mmh3` (optional). Output: `credentialdirectory_osint.json`.
 - **`probe_credential_sibling.py`** — Passive vendor-id probe for `credential.unrealengine.com` (sibling of credentialdirectory). Output: `credential_sibling_osint.json`.
 - **`fleet_identity.py`** — Passive infra inventory across `leela`/`collab`/`collabhub.on.epicgames.com` — DNS A/AAAA/CNAME, reverse-PTR, TLS cert (subject/issuer/SAN/SPKI pin), WHOIS via raw TCP to `whois.arin.net:43`. Output: `fleet_identity.json`.
-- **`dig.py` / `dig2.py`** — Instruction dump + sentinel offset hunts in packed adll. (Namesake aside, these are binary-analysis helpers; listed here because their output feeds the clientid/network dossier.) *Note: misnamed — these are BINARY_ANALYSIS in function.*
+- **`dig.py` / `dig2.py`** — Instruction dump + sentinel offset hunts in packed adll (binary-analysis helpers; listed here because their output feeds the clientid/network dossier).
 - **`0oa3_byte_audit.py`** — Byte-level forensic audit of the `0oa3RMCBGBxL4qOsYvlp` Okta hit in `okta_deep_results.json`: field path + byte offset + context window. Output: `0oa3_byte_audit.json` + `0oa3_byte_audit.md`.
 - **`0oa3_inspect_leela5.py`** — Pull parent dict hosting the 0oa3 hit so URL/status/response_body can be read. Input: `okta_deep_results.json`.
 
@@ -182,7 +179,7 @@ Run (any): `python -I <script>.py`.
 
 **`./pocs/adll_namedobj/adll_namedobj_frida.js`**
 - Purpose: Capture 4 lpName arguments of EAC's adll named-object probes (`OpenEventW` ×3, `OpenFileMappingW` ×1) by hooking each CALL VA and reading R8 at onEnter (Win64 ABI: `lpName` is the 3rd arg).
-- Byte-anchors (REWRITTEN 2026-12-07 after prior RCA miscast): RVAs `0x9bd6d`, `0x9bd89`, `0x9bdc0`, `0x9bea2`; IAT slots `0x180100b20` (OpenEventW), `0x180100b28` (OpenFileMappingW).
+- Byte-anchors: RVAs `0x9bd6d`, `0x9bd89`, `0x9bdc0`, `0x9bea2`; IAT slots `0x180100b20` (OpenEventW), `0x180100b28` (OpenFileMappingW).
 - Run: `frida -f FortniteClient-Win64-Shipping.exe --no-pause -l adll_namedobj_frida.js` OR run in sandbox VM where EAC's kernel driver isn't loaded.
 
 ---
@@ -218,14 +215,14 @@ Covered under NETWORK above; the recon-specific scripts (`fleet_identity.py`, `a
 
 ### Scratchpad [SESSION]
 
-- `dig.py` / `dig2.py` — Instruction dumps around 11-imm64 cluster in packed adll (actually binary-analysis helpers — cross-listed under NETWORK index for historical reasons).
+- `dig.py` / `dig2.py` — Instruction dumps around the 11-imm64 cluster in packed adll (binary-analysis helpers; also listed under NETWORK above).
 
 ---
 
 ## STUB / INCOMPLETE FLAGS
 
-- No script in the inventory is a pure TODO stub. All `scan_*.py` / `verify_*.py` are complete-but-narrow one-shot scratch tools scoped to a single byte-anchor claim or dossier assertion.
-- `fmix64_resolver.py` emitted `hash_table.csv` as header-only (zero resolved rows across 10 families × 9,265 APIs × 108,546 imm64 candidates) — behavior is correct (reflects hash-dispatch not being direct-fmix64-of-API-name); `hash_table_full.py` was written specifically to supersede its CSV output with the frequency-ranked imm64 census.
+- No script in the inventory is a pure stub. All `scan_*.py` / `verify_*.py` are complete-but-narrow one-shot scratch tools scoped to a single byte-anchor claim or dossier assertion.
+- `fmix64_resolver.py` emitted `hash_table.csv` as header-only (zero resolved rows across 10 families × 9,265 APIs × 108,546 imm64 candidates) — behavior is correct (reflects hash-dispatch not being direct-fmix64-of-API-name); `hash_table_full.py` replaces that CSV output with the frequency-ranked imm64 census.
 
 ---
 
@@ -239,7 +236,7 @@ Covered under NETWORK above; the recon-specific scripts (`fleet_identity.py`, `a
 5. `./pocs/tls_pin/pin_static_xref.py` — BINARY_ANALYSIS
 6. `./pocs/tls_pin/setup_wrapper_callers.py` — BINARY_ANALYSIS
 
-### scratchpad/ [SESSION — path prefix: `research/_scripts/`]
+### scratchpad/ [SESSION; path prefix: `research/_scripts/`]
 1. `0oa3_byte_audit.py` — NETWORK
 2. `0oa3_inspect_leela5.py` — NETWORK
 3. `accredible_favicon.py` — NETWORK/RECON
@@ -372,10 +369,7 @@ python ./pocs\eac-blinder-integrated\strip_pdata.py path\to\blinder.sys
 
 ## B. Dynamic tooling — Frida, Unicorn, ETW, ProcMon, mitm captures
 
-*Source: originally `research/EAC_DYNAMIC_TOOLKIT.md`.*
-
-**Title:** EAC Dynamic Analysis Toolkit — Frida + Unicorn Inventory + Coverage Gaps
-# EAC_DYNAMIC_TOOLKIT.md
+**Title:** EAC dynamic analysis toolkit — Frida + Unicorn inventory + coverage gaps
 
 Date: 2026-12-07
 Scope: every artifact in `./` that either (a) runs
@@ -394,11 +388,11 @@ Index:
 6. Cross-cutting prerequisites and limitations
 
 ═══════════════════════════════════════════════════════════════════════
-## 1. Frida scripts (actual, byte-verified)
+## 1. Frida scripts (byte-verified)
 ═══════════════════════════════════════════════════════════════════════
 
 Enumerated via `find pocs -name '*.js'` plus the two Frida payloads under
-`dynamic_capture/` that the task scope covers.
+`dynamic_capture/`.
 
 ### 1.1 `pocs/adll_namedobj/adll_namedobj_frida.js`
 
@@ -431,17 +425,16 @@ Enumerated via `find pocs -name '*.js'` plus the two Frida payloads under
     (early-inject before EAC kernel driver arms OpenProcess strip) or
     attach inside a sandbox VM that is not running the EAC service/driver.
   - SeDebugPrivilege + Admin shell.
-- **Known limitations (honest):**
-  - The script's own header annotates a prior false-positive: the earlier
-    three "pre-call" RVAs `0x9bd93 / 0x9be4f / 0x9beb3` disassembled as
-    post-call bytes and would read dwAccess into R8. Fixed in this file.
-  - The persistent seed `r11` that drives the on-the-fly name decryption
-    is loaded in a stack slot earlier in the enclosing function
-    (`bdll+0x9bb6e..0xa0b7d`). The seed-load VA is TBD — the file's
-    footer says `0x18009b98b` did not reproduce from its own bytes. Any
-    attempt to recover the pre-decryption cleartext without that seed
-    hook will only see the post-decryption lpName (which is enough for
-    catalogue purposes, but not for reversing the decrypt itself).
+- **Known limitations:**
+  - The RVAs `0x9bd93 / 0x9be4f / 0x9beb3` disassemble as post-call
+    bytes and would read dwAccess into R8; the script hooks the call-site
+    RVAs listed above.
+  - The persistent seed `r11` that drives the name decryption
+    is loaded from a stack slot earlier in the enclosing function
+    (`bdll+0x9bb6e..0xa0b7d`). The seed-load VA is unresolved; the file's
+    footer notes `0x18009b98b` did not reproduce from its own bytes.
+    Without a seed hook, only the post-decryption lpName is observable —
+    enough for cataloguing, not for reversing the decrypt itself.
   - If EAC's kernel driver is loaded on the host, cross-PID attach to
     the game process fails; the only reliable path is `-f` spawn.
 
@@ -526,7 +519,7 @@ Enumerated via `find pocs -name '*.js'` plus the two Frida payloads under
 - **Path on disk:** `./dynamic_capture\G020_hook_resolver_frida.js` (176 lines).
 - **Target process / module:** any process that loads an
   `eac_usermode_<digits>.dll` stub (regex `/eac_usermode_\d+\.dll/i`).
-  Observed on this box: five rotating copies under
+  Observed on the probe host: five rotating copies under
   `C:\Windows\System32\eac_usermode_{167843594496242, 2969293106727,
   359545614811, 458736112379, 485212454814}.dll`, all byte-identical
   (SHA256 `052C169C1F7384E119A75CA02E12E808237647076AC2522D0487E0A0FC527112`
@@ -585,10 +578,10 @@ preserved from the script bodies.
     `OpenFileMappingW`, reads RCX (named-arg after decrypt) and skips
     the call by bumping RIP and setting RAX=0.
   - Seed sweep: tries `r11 ∈ {image_base, 0, 1, ~image_base}` because
-    the real seed load site is still TBD (mirrors the gap in 1.1).
+    the real seed load site is still unresolved (mirrors the gap in 1.1).
   - Lazy-maps unmapped pages via `UC_HOOK_MEM_UNMAPPED`.
   - Expected output: `adll_namedobj_recovered.json` with up to 4 decoded
-    LPWSTR names. On failure, instructs user to run the Frida hook in
+    LPWSTR names. On failure, instructs the operator to run the Frida hook in
     1.1 to capture r11 live, then re-run.
   - Limitation: without the correct seed, the script's own exit path
     writes "no named-object strings recovered" — it depends on 1.1 for
@@ -701,7 +694,7 @@ stages 6/7/12/13):
   register at the `imul`, then computes
   `real_ptr = base_tbl - (K * seed)` and derefs. Runs across `adll`
   (packed) and `bdll` (`EasyAntiCheat_EOS.dll`); driver excluded (its
-  PE+ quirks need a separate pass). Outputs
+  PE+ quirks need separate handling). Outputs
   `extract/obf_resolved/{adll,bdll}_resolved.json`.
 - **`extract/stage21_syscall_resolver.py`** — targets the 106 syscall
   sites in `bdll`'s `.text`. For each `0F 05` byte pattern, disassembles
@@ -727,8 +720,8 @@ stages 6/7/12/13):
 Path prefix: `external_research\eac-eos-fortnite-analysis-UC\scripts\emulation\`.
 13 scripts, imported verbatim from an UnknownCheats-origin analysis. Each
 hardcodes `T:\EAC Reversal\samples\...` paths and will not run in this tree
-without path rewrite. Treated as reference, not as runnable harnesses in
-this box. Byte-anchored highlights:
+without path rewrite. Treated as reference, not as runnable harnesses here.
+Byte-anchored highlights:
 
 - `debug_eac_div.py` — unpacked `easyanticheat_x64.unpacked.dll`, builds
   TEB/PEB/LDR/TLS at `0x500000..0x540000`, pins ImageBase, demos the
@@ -749,9 +742,9 @@ run until paths are rewritten.
 ## 4. Coverage gaps (static dossier exists, no dynamic harness)
 ═══════════════════════════════════════════════════════════════════════
 
-Honest list — each named static dossier has thorough byte-level claims
-but no corresponding `.js`/`.py` that exercises those bytes against a
-live process or emulator.
+Each dossier listed below has byte-level claims but no corresponding
+`.js`/`.py` that exercises those bytes against a live process or
+emulator.
 
 ### 4.1 BAN_PIPELINE_WALKTHROUGH event dispatcher
 - Static artifact: `BAN_PIPELINE_WALKTHROUGH.md §3.3` describes the
@@ -833,9 +826,9 @@ map each case fire to the static walkthrough.
 (function () {
   const bdll = Process.findModuleByName("EasyAntiCheat_EOS.dll");
   if (!bdll) { send({tag:"fatal"}); return; }
-  // Resolver entry RVA — replace with the correct one from
+  // Resolver entry RVA — not implemented: fill from
   // pocs/hash_dispatch/bdll_splitmix64_sites.csv (per-function row 1).
-  const RESOLVER_RVA = 0x000000;   // TBD from csv
+  const RESOLVER_RVA = 0x000000;   // placeholder
   const site = bdll.base.add(RESOLVER_RVA);
   Interceptor.attach(site, {
     onEnter() {
@@ -890,8 +883,8 @@ matching `\Device\EasyAntiCheat_EOS` or `\\.\pipe\EasyAntiCheat*`.
   // Here: hook libcurl's internal `Curl_send` / `Curl_recv` wrappers
   // at the two offsets exported by pin_static_xref.py's sibling scan.
   const exe = Process.findModuleByName("EasyAntiCheat_EOS.exe");
-  const SEND_RVA = 0x00000;  // TBD — pin_static_xref sibling table
-  const RECV_RVA = 0x00000;
+  const SEND_RVA = 0x00000;  // not implemented: RVA from pin_static_xref sibling table
+  const RECV_RVA = 0x00000;  // not implemented: RVA from pin_static_xref sibling table
   Interceptor.attach(exe.base.add(SEND_RVA), {
     onEnter() {
       const buf = this.context.esp.add(8).readPointer();
@@ -911,7 +904,7 @@ Pairs with a `scripts/` runner that launches mitmproxy with the pin bypass
 already shipped in `dynamic_capture/G026_mitmproxy_pinbypass.ps1`.
 
 ═══════════════════════════════════════════════════════════════════════
-## 6. Cross-cutting prerequisites + limitations (honest)
+## 6. Cross-cutting prerequisites + limitations
 ═══════════════════════════════════════════════════════════════════════
 
 Prereqs common to every Frida hook above:
@@ -939,7 +932,7 @@ Limitations common to all Unicorn work in this tree:
   walk emulates against synthetic data.
 - Driver emulation treats `ntoskrnl.exe` as a map of zeros; any direct
   Nt*/Zw* / IoXxx call behaves as a no-op returning 0. For paths that
-  gate on NTSTATUS, this is a meaningful lie.
+  gate on NTSTATUS, results are therefore unreliable.
 - Max-insn caps (100 K .. 2 M depending on stage) guarantee incomplete
   traces on deeply virtualised dispatchers.
 

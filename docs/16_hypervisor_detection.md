@@ -1,7 +1,6 @@
 ---
 title: Hypervisor Detection
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Hypervisor Detection
@@ -11,7 +10,7 @@ last_updated: 2026-12-05
 Cheats increasingly ship a thin type-1 (or type-1.5) hypervisor as the
 substrate for stealth: the hypervisor intercepts memory reads to the
 game, hides mapped pages, and drops the "visible" bytes to EAC while the
-cheat happily reads the real bytes. EAC's counter is a set of heuristics
+cheat reads the real bytes. EAC's counter is a set of heuristics
 that try to distinguish "this box is running Hyper-V / VBS" from "this
 box is running a cheat's custom hypervisor." Microsoft's hypervisor is
 fingerprintable in standard ways; a cheat hypervisor is not, which is
@@ -100,8 +99,8 @@ interesting than the policy layer (backend decides based on identity).
 - Rutkowska — "Red Pill" CPUID/RDTSC HV detection (historical;
   site: `invisiblethings.org` / archived).
 - Alex Ionescu, "Battle of SKM and IUM" (BlackHat 2015) — Secure
-  Kernel / HVCI architecture + VBS/EPT interaction, essential
-  background for any custom-HV detection scheme:
+  Kernel / HVCI architecture + VBS/EPT interaction, background
+  for custom-HV detection schemes:
   <http://publications.alex-ionescu.com/BlackHat/BlackHat%202015%20-%20Battle%20of%20SKM%20and%20IUM.pdf>
 - Alex Ionescu, "Advancing the State of UEFI Boot Kits"
   (OffensiveCon 2018) — PatchGuard + HyperGuard + Device Guard in
@@ -116,8 +115,8 @@ interesting than the policy layer (backend decides based on identity).
   (analogous model):
   <https://secret.club/2020/01/12/battleye-hypervisor-detection.html>
 - vmcall, "Hypervisors for Memory Introspection and Reverse
-  Engineering" (secret.club, 2025-06-02) — current public state of
-  the art for EPT-hooking stealth hypervisors:
+  Engineering" (secret.club, 2025-06-02) — current public work on
+  EPT-hooking stealth hypervisors:
   <https://secret.club/2025/06/02/hypervisors-for-memory-introspection-and-reverse-engineering.html>
-- UnknownCheats — HV detection discussions (see partner
+- UnknownCheats — HV detection discussions (see
   [`./45_references_and_sources.md`](./45_references_and_sources.md)).

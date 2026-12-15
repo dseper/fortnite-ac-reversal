@@ -1,6 +1,6 @@
 # Analysis 02 — UC Linux-proxy EAC/EOS emulator
 
-**Last audit:** 2026-12-05. Byte-verified corpus is Fortnite-Windows-side (driver TDS 2026-11-20, FortniteClient re-sign 2026-11-26); this document describes a *third-party* emulator that does **not** target Fortnite — Fortnite ships no Linux/Proton build, so the proxy pattern has no reachable Linux EAC endpoint for that title. See the "Does not work for Fortnite" section for the byte-verified reason this is not applicable to the live Fortnite build. Characterizes an EOS-SDK-shaped proxy that forwards SDK calls between two hosts so that a Linux-side EOS/EAC runtime handles the backend handshake. Published publicly by a third party; this file documents the design to inform defender-side telemetry (e.g. cross-platform session anomalies) — not to reproduce the behaviour.
+**Last updated:** 2026-12-05. Byte-verified corpus is Fortnite Windows-side (driver TDS 2026-11-20, FortniteClient re-sign 2026-11-26); this document describes a *third-party* emulator that does **not** target Fortnite — Fortnite ships no Linux/Proton build, so the proxy pattern has no reachable Linux EAC endpoint for that title (see "Does not work for Fortnite" below). It characterizes an EOS-SDK-shaped proxy that forwards SDK calls between two hosts so a Linux-side EOS/EAC runtime handles the backend handshake, as defender-side telemetry context (e.g. cross-platform session anomalies).
 
 Source: `eac-emulator_[unknowncheats.me]_.zip`. Third-party author handles preserved only where the upstream README exposes them: `mrdhanz` / `@ShimadaNanaki`.
 
@@ -8,11 +8,11 @@ Source: `eac-emulator_[unknowncheats.me]_.zip`. Third-party author handles prese
 
 ## What the emulator is
 
-**Not a stub.** A genuine proxy that forwards every EOS SDK call across a WebSocket, so the real EOS SDK + real EAC Linux client can process it in a Wine/Proton environment, talk to Epic's backend, and produce a legitimate session. The Windows game thinks it's talking to its local EOS SDK; it's actually talking to EOS SDK running on a Linux VM / WSL instance.
+**Not a stub.** A genuine proxy that forwards every EOS SDK call across a WebSocket, so the real EOS SDK + real EAC Linux client can process it in a Wine/Proton environment, talk to Epic's backend, and produce a legitimate session. The Windows game believes it is talking to its local EOS SDK; it is instead talking to the EOS SDK running on a Linux VM / WSL instance.
 
 ### Why this design exists
 
-EAC has three target platforms: Windows native, Linux native, and Linux-via-Proton. The Linux-under-Proton variant exists for Steam Deck compatibility. **It runs without a kernel-mode component** — Wine does not expose a real Windows kernel to load drivers into, so the Linux EAC client is a user-mode integrity checker rather than the Windows minifilter + driver surface we characterize elsewhere in this repo (see `03-driver-fingerprint.md` for the current Windows driver, TimeDateStamp 0x6AFBE7DD = 2026-11-17 05:36:29 UTC, FLT_REGISTRATION at 0x140311e00, DllCharacteristics 0x01E0).
+EAC has three target platforms: Windows native, Linux native, and Linux-via-Proton. The Linux-under-Proton variant exists for Steam Deck compatibility. **It runs without a kernel-mode component** — Wine does not expose a real Windows kernel to load drivers into, so the Linux EAC client is a user-mode integrity checker rather than the Windows minifilter + driver surface described elsewhere (see `03-driver-fingerprint.md` for the current Windows driver, TimeDateStamp 0x6AFBE7DD = 2026-11-17 05:36:29 UTC, FLT_REGISTRATION at 0x140311e00, DllCharacteristics 0x01E0).
 
 Defender-relevant consequence: titles that ship *both* a Windows kernel-driver EAC target *and* a Proton user-mode EAC target have an integrity asymmetry across their own platforms. The emulator described here is one public exploitation of that asymmetry; telemetry teams on affected titles typically address it via session/platform correlation on the backend rather than on either client.
 
@@ -43,7 +43,7 @@ Defender-relevant consequence: titles that ship *both* a Windows kernel-driver E
 +-------------------------------------------------------------+
 ```
 
-Note: the "real" Fortnite EOS SDK on Windows is `EOSSDK-Win64-Shipping.dll` — pinned in this repo at SHA256 `7c3310271c39c19b140554f7263813853ce3c116636f7cb1c85ba35c056811e2` (pre-Nov-26 build; live-installed binaries drift to subsequent Epic re-signs — latest observed signed 2026-11-09, SHA256 `35D96029...635B60`, 47,891,344 B). Those are the bytes a Fortnite-targeting proxy would have to impersonate; the public emulator described here impersonates a different title's EOS SDK (see "Target titles" below).
+The "real" Fortnite EOS SDK on Windows is `EOSSDK-Win64-Shipping.dll` — pinned at SHA256 `7c3310271c39c19b140554f7263813853ce3c116636f7cb1c85ba35c056811e2` (pre-Nov-26 build; live-installed binaries drift to subsequent Epic re-signs — latest observed signed 2026-11-09, SHA256 `35D96029...635B60`, 47,891,344 B). Those are the bytes a Fortnite-targeting proxy would have to impersonate; this public emulator impersonates a different title's EOS SDK (see "Target titles" below).
 
 ---
 
@@ -284,7 +284,7 @@ Short version of `SETUP_GUIDE_WSL.md`:
    ```bash
    WINEDLLOVERRIDES="version.dll=n,b" ~/proton.sh ~/.steam/steam/steamapps/common/<GameFolder>/<GameExecutable>.exe
    ```
-   The `n,b` flag means "native before builtin" — Wine loads the attacker's `version.dll` first.
+   The `n,b` flag means "native before builtin" — Wine loads the emulator's `version.dll` first.
 5. On Windows: copy `EOSSDK-Win64-Shipping.dll` into `<Game>_Data\Plugins\x86_64\`.
 6. Edit `config.json` on Windows side to point at WSL's IP (default 127.0.0.1 with WSL2 localhost forwarding).
 7. Launch Proton game first (starts the proxy servers), then launch the Windows game client.
@@ -311,7 +311,7 @@ This is a *platform-correlation* detection problem on the backend side, not a cl
 
 - **Does not apply to Fortnite.** Fortnite ships no Linux/Proton build — the live Windows build (CL-60803671, FortniteClient-Win64-Shipping_EAC_EOS.exe pinned SHA256 `ece78de48adf5793902f312ea520822530120c2ab240e016531daab21024283b`, latest signed 2026-11-26 as SHA256 `623C2D5A...2E02`) is distributed only via Epic's Windows launcher, and the Linux EAC client exists for Linux-native EOS titles only. There is no Linux EAC endpoint to forward Fortnite's EOS traffic to.
 - **Does not defeat server-side platform correlation.** The emulator produces a valid Linux-platform session, but backend account correlation across devices is unaffected.
-- **Does not modify or disable the Windows-side EAC driver.** The characterized design sidesteps running the Windows EAC stack by shaping the DLL surface on the Windows host; nothing here constitutes a kernel-driver bypass of the current Windows EAC driver documented elsewhere in this repo.
+- **Does not modify or disable the Windows-side EAC driver.** The characterized design sidesteps running the Windows EAC stack by shaping the DLL surface on the Windows host; nothing here constitutes a kernel-driver bypass of the current Windows EAC driver documented elsewhere.
 
 ---
 

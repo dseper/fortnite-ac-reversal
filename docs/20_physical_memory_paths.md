@@ -1,7 +1,6 @@
 ---
 title: Physical Memory Acquisition Paths
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Physical Memory Acquisition Paths
@@ -53,7 +52,7 @@ watches for them, and what the public bypass surface looks like.
 - **IOCTL surface fingerprint.** Vulnerable drivers' IOCTL codes are
   known; EAC can issue a non-destructive `DeviceIoControl` probe against
   known device-object names (`\\.\<driver>`) to detect the presence of
-  the vulnerable IOCTL surface. Doesn't exploit — only confirms shape.
+  the vulnerable IOCTL surface. Does not exploit — only confirms shape.
 - **Kernel DMA Protection posture.** Read via
   `SystemDmaGuardPolicyInformation`; a host with `DmaGuardPolicy = Off`
   AND an active USB4/Thunderbolt controller AND a cheat-aligned verdict
@@ -68,13 +67,13 @@ watches for them, and what the public bypass surface looks like.
   PML4 → ... → PT), that disagreement indicates an in-flight modifying
   layer.
 
-### DMA detection — what actually works
+### DMA detection — practical host-side signals
 
-Host-side DMA detection has well-known limits. Realistically-exploitable
+Host-side DMA detection has well-known limits. Practical
 signals include:
 
 - **Novel PCIe device enumerated.** If a new device appears at a `0x0000`
-  / `0x0001` vendor-ID or spoofed-vendor-ID that doesn't match a
+  / `0x0001` vendor-ID or spoofed-vendor-ID that does not match a
   shipped-system part list → suspicious.
 - **Device enumerated post-boot.** A PCIe device appearing during a
   gameplay session (as opposed to at boot) is highly unusual.
@@ -83,8 +82,8 @@ signals include:
   can observe via WHEA.
 - **Cursor jitter / input-correlation anomalies.** A cheat that uses DMA
   for memory and an external device for input has a cross-correlation
-  signature that is more in partner's lane (`./33_input_device_integrity.md`
-  / `./34_overlay_and_window_detection.md`).
+  signature covered in `./33_input_device_integrity.md` and
+  `./34_overlay_and_window_detection.md`.
 
 ## Detection Vectors
 
@@ -126,5 +125,5 @@ signals include:
   hardware-port monitoring for PCIe-Screamer-class DMA devices and
   why the counter has to be kernel-side:
   <https://secret.club/2020/04/17/kernel-anticheats.html>
-- UnknownCheats — DMA subforum (indexed partner-side at
+- UnknownCheats — DMA subforum (indexed at
   [`./45_references_and_sources.md`](./45_references_and_sources.md)).

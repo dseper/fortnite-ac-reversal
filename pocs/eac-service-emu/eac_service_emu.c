@@ -22,13 +22,11 @@
  *   sc create EasyAntiCheat_EOS binPath= "<fullpath>\EasyAntiCheat_EOS.exe"
  *   sc start EasyAntiCheat_EOS
  *
- * Service-identity note (review round 5): `EasyAntiCheat_EOS` is the
- * user-mode service name in the real product architecture.
- * `EasyAntiCheat_EOSSys` is the *kernel-driver* service name (transient,
- * loaded via NtLoadDriver at game launch — see docs/63 line 75). Prior
- * drafts of this file registered the SCM name `EasyAntiCheat_EOSSys`,
- * which is wrong: this is a user-mode WIN32_OWN_PROCESS emulator, not a
- * kernel driver. Fixed to `EasyAntiCheat_EOS` to match the architecture.
+ * Service-identity note: `EasyAntiCheat_EOS` is the user-mode service name
+ * in the real product architecture. `EasyAntiCheat_EOSSys` is the
+ * kernel-driver service name (transient, loaded via NtLoadDriver at game
+ * launch — see docs/63 line 75). This is a user-mode WIN32_OWN_PROCESS
+ * emulator, not a kernel driver, so it registers as `EasyAntiCheat_EOS`.
  *
  * Install CLI mode (matches real EasyAntiCheat_EOS_Setup.exe):
  *   EasyAntiCheat_EOS.exe install <productId>
@@ -141,8 +139,8 @@ static LONG probe_value(HKEY root, const wchar_t* subkey, const wchar_t* name)
 
 /* Write the 30 ErrRpt_* values (25 byte-confirmed + 5 inferred) + 2 TPM-attestation
  * status values. Returns the number of registry writes that failed; 0 means every
- * write succeeded. Review round 5 — previously `void`; callers (install, repair,
- * service start-up) could report success after partial failure. */
+ * write succeeded. Callers (install, repair, service start-up) use the return
+ * value so partial failures are not reported as success. */
 static int seed_registry_baseline(void)
 {
     int fail = 0;
@@ -161,13 +159,11 @@ static int seed_registry_baseline(void)
     SB_QW(REG_ROOT, L"ErrRpt_LastInitTime",       now);
     SB_QW(REG_ROOT, L"ErrRpt_LastUnloadDuration", 0);
 
-    /* Last-session identifiers — synthetic placeholders, review round 5.
+    /* Last-session identifiers — synthetic placeholders.
        The ProductId is the Fortnite anti-cheat product ID commonly reported
        in public EOS SDK traces; DeploymentId / SandboxId / BuildId are
        deliberate `"stub"` / `"0.0.0.0"` placeholders so a reader scanning
-       the registry can see at a glance that this is not a live installation
-       baseline. Prior drafts omitted this distinction and could be misread
-       as fingerprinted values from a real host. */
+       the registry can see this is not a live installation baseline. */
     SB_SZ(REG_ROOT, L"ErrRpt_LastInitProductId",
               L"95e760e6a6a447c28dc50db3e78d060f");
     SB_SZ(REG_ROOT, L"ErrRpt_LastInitDeploymentId", L"stub");
@@ -226,7 +222,7 @@ static int create_ipc_objects(void)
 {
     SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, FALSE };
     PSECURITY_DESCRIPTOR psd = NULL;
-    /* DACL design (tightened 2026-12-05 after external review round 3):
+    /* DACL design:
          O:SY       owner = LocalSystem
          G:SY       group = LocalSystem
          D:         DACL
@@ -234,17 +230,15 @@ static int create_ipc_objects(void)
            (A;;GA;;;BA)                  BUILTIN\Admins : GENERIC_ALL
            (A;;GRGWSYNC;;;IU)            Interactive    : GenericRead + GenericWrite + SYNCHRONIZE
            (A;;GRGWSYNC;;;AC)            AppContainer   : GenericRead + GenericWrite + SYNCHRONIZE
-       Prior drafts used "D:(A;;GA;;;WD)" (GENERIC_ALL to Everyone / World),
-       which is unsafe when the service runs as SYSTEM — any local user,
-       including unprivileged sandbox processes, could open the shared memory
-       and events and tamper with the emulator's state. The real EAC service
-       grants the game process (running as the interactive user) just enough
-       rights to open and map/signal the objects; we approximate that by
-       limiting non-SYSTEM/non-admin access to the Interactive logon SID
-       with explicit GR|GW|SYNC bits (no DELETE, no WRITE_DAC, no CHANGE_NOTIFY
-       on the SACL). AppContainer is included so a sandboxed EAC agent
-       (WIN32_OWN_PROCESS running as LocalService in low-integrity containers)
-       can still connect. */
+       Do not grant Everyone GENERIC_ALL ("D:(A;;GA;;;WD)"): with the service
+       running as SYSTEM any local user could open the shared memory and events
+       and tamper with emulator state. The real EAC service grants the game
+       process (interactive user) just enough rights to open and map/signal the
+       objects; this DACL limits non-SYSTEM/non-admin access to the Interactive
+       logon SID with explicit GR|GW|SYNC bits (no DELETE, no WRITE_DAC, no
+       CHANGE_NOTIFY on the SACL). AppContainer is included so a sandboxed EAC
+       agent (WIN32_OWN_PROCESS running as LocalService in low-integrity
+       containers) can still connect. */
     static const wchar_t SDDL_IPC_DACL[] =
         L"O:SYG:SYD:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGWSYNC;;;IU)(A;;GRGWSYNC;;;AC)";
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -263,9 +257,9 @@ static int create_ipc_objects(void)
         return 0;
     }
     /* Detect an already-existing named mapping and refuse to overwrite it.
-       Without this check (review round 5), a second emu instance — or the
-       real EAC service running concurrently — would have its shared-memory
-       header silently zeroed by ZeroMemory below. */
+       Without this check a second emu instance — or the real EAC service
+       running concurrently — would have its shared-memory header silently
+       zeroed by ZeroMemory below. */
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         fprintf(stderr,
                 "CreateFileMapping: Global\\EasyAntiCheat_EOSBin already exists. "
@@ -307,7 +301,7 @@ static int create_ipc_objects(void)
     return 1;
 }
 
-/* Worker-thread tracking ring — review round 5.
+/* Worker-thread tracking ring.
    Bounded slot count keeps memory and handle usage predictable. 64 is an
    overprovision for a PoC; real EAC's pipe handler fan-out rarely exceeds
    a few. Slots are CAS-free because the pipe_server loop is the only
@@ -424,11 +418,11 @@ static DWORD WINAPI pipe_worker(LPVOID param)
 static DWORD WINAPI pipe_server(LPVOID unused)
 {
     (void)unused;
-    /* Pipe DACL — review round 5. Prior drafts passed `NULL` for the pipe's
-       SECURITY_ATTRIBUTES, which gives the default DACL (process token owner
-       only). That's inconsistent with the shared-memory + event DACL
-       (LocalSystem + Admins full; Interactive + AC minimum bits). Use the
-       same SDDL + add PIPE_REJECT_REMOTE_CLIENTS at CreateNamedPipeW below. */
+    /* Pipe DACL: pass the same SDDL as the shared-memory + event DACL
+       (LocalSystem + Admins full; Interactive + AC minimum bits) and add
+       PIPE_REJECT_REMOTE_CLIENTS at CreateNamedPipeW below. A NULL
+       SECURITY_ATTRIBUTES would give the default DACL (process token owner
+       only), inconsistent with the other IPC objects. */
     PSECURITY_DESCRIPTOR pipe_psd = NULL;
     SECURITY_ATTRIBUTES  pipe_sa  = { sizeof(pipe_sa), NULL, FALSE };
     static const wchar_t SDDL_PIPE_DACL[] =
@@ -473,20 +467,19 @@ static DWORD WINAPI pipe_server(LPVOID unused)
         }
         HANDLE t = CreateThread(NULL, 0, pipe_worker, pipe, 0, NULL);
         if (!t) {
-            /* Review round 5: CreateThread failure path previously leaked
-               the connected pipe. Disconnect and close explicitly. */
+            /* CreateThread failure path: disconnect and close the connected
+               pipe explicitly. */
             fprintf(stderr, "worker CreateThread failed: %lu\n", GetLastError());
             DisconnectNamedPipe(pipe);
             CloseHandle(pipe);
             Sleep(100);
             continue;
         }
-        /* Track the worker-thread handle so shutdown can wait on it.
-           Prior drafts closed the handle here, leaving workers untracked —
-           the service's teardown then destroyed shared IPC objects while
-           workers could still be mid-ReadFile. g_worker_slots is a small
-           ring; full ring reclaims completed workers via WaitForSingleObject
-           with a 0 timeout before taking an open slot. */
+        /* Track the worker-thread handle so shutdown can wait on it;
+           otherwise teardown would destroy shared IPC objects while workers
+           are still mid-ReadFile. g_worker_slots is a small ring; a full ring
+           reclaims completed workers via WaitForSingleObject with a 0 timeout
+           before taking an open slot. */
         if (!track_worker(t)) {
             /* Ring full and no workers finished yet — detach and close the
                handle (worst-case regression to pre-fix behaviour, but we
@@ -594,11 +587,10 @@ static void WINAPI svc_main(DWORD argc, LPWSTR* argv)
         t = NULL;
     }
 
-    /* Review round 5: now wait on every tracked worker thread too, so
-       destroy_ipc_objects() below doesn't free shared-mem / events while a
-       worker is still mid-ReadFile. Bounded 5s + 1s cancel/wait budget per
-       slot. If any worker refuses to exit, report it via dwWin32ExitCode
-       below instead of claiming clean shutdown. */
+    /* Wait on every tracked worker thread too, so destroy_ipc_objects()
+       below doesn't free shared-mem / events while a worker is still
+       mid-ReadFile. Bounded 5s + 1s cancel/wait budget per slot. If any
+       worker refuses to exit, report it via dwWin32ExitCode below. */
     all_workers_exited = join_workers(5000, 1000);
 
 fail:
@@ -622,7 +614,7 @@ fail:
  * actually tell success from failure.
  */
 
-/* cli_install / cli_uninstall — SCOPE WARNING (review round 4):
+/* cli_install / cli_uninstall — SCOPE NOTE:
  *
  * The real EasyAntiCheat_EOS_Setup.exe performs a full two-service install:
  *   1. CreateServiceW("EasyAntiCheat_EOS")     — user-mode service (SERVICE_WIN32_OWN_PROCESS, LocalSystem)
@@ -672,13 +664,12 @@ static int cli_uninstall(const wchar_t* pid)
        DeleteService("EasyAntiCheat_EOS") + DeleteService("EasyAntiCheat_EOSSys")
        and unlinks the dropped PEs under C:\Program Files (x86)\EasyAntiCheat_EOS\.
 
-       Registry-view fix (review round 5): the set and probe_value helpers
-       all use KEY_WOW64_32KEY (REG_ACCESS_WOW32 / REG_READ_WOW32) because
-       the real service is 32-bit. RegDeleteTreeW does not accept a
-       KEY_WOW64_32KEY flag directly -- we must RegOpenKeyExW the view
-       first, then delete everything under the open handle. Prior drafts
-       called RegDeleteTreeW on HKEY_LOCAL_MACHINE directly and left the
-       32-bit subtree behind. */
+       Registry-view note: the set and probe_value helpers all use
+       KEY_WOW64_32KEY (REG_ACCESS_WOW32 / REG_READ_WOW32) because the real
+       service is 32-bit. RegDeleteTreeW does not accept a KEY_WOW64_32KEY
+       flag directly -- open the view with RegOpenKeyExW first, then delete
+       everything under the open handle. Calling RegDeleteTreeW on
+       HKEY_LOCAL_MACHINE directly leaves the 32-bit subtree behind. */
     int err = 0;
     HKEY h;
     LONG r;
@@ -722,7 +713,7 @@ static int cli_uninstall(const wchar_t* pid)
     return 0;
 }
 
-/* cli_repair — SCOPE WARNING (review round 5):
+/* cli_repair — SCOPE NOTE:
  * This command *does not* validate or repair the installed SCM services,
  * driver image, service executable, Authenticode signature, TPM key
  * provisioning, or any run-time state. It re-seeds the ErrRpt_* / TPM
@@ -741,11 +732,9 @@ static int cli_repair(void)
     return 0;
 }
 
-/* cli_verify_and_install — review round 5 real semantics.
- * Prior drafts dispatched this directly to cli_install, regardless of whether
- * a prior install existed. The documented upstream verb runs verification
- * first and only invokes install when verification reports a missing or
- * inconsistent state. Match that now:
+/* cli_verify_and_install semantics.
+ * The documented upstream verb runs verification first and only invokes
+ * install when verification reports a missing or inconsistent state:
  *   1. cli_verify(pid) — real registry-state check (exit codes 4-8).
  *   2. If verify returns 0 → nothing to do; echo "already-installed ok".
  *   3. Otherwise → cli_install(pid) and report its exit code. */

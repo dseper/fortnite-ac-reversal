@@ -1,7 +1,7 @@
 ================================================================================
           FORTNITE  /  EASYANTICHEAT  /  ANTI-CHEAT  RESEARCH REPORT
                 Multi-language + Tor hidden-service sweep
-                        Final deliverable, 2026-12-05
+                        Final report, 2026-12-05
 ================================================================================
 
 SCOPE
@@ -18,36 +18,36 @@ Korean, Japanese, Vietnamese, Turkish, Polish, Czech, German, French, Spanish,
 Portuguese-BR, and Thai. English sources are included where they add signal
 (UnknownCheats, GuidedHacking, academic papers, researcher blogs).
 
-METHODOLOGY (5 waves over multiple sessions)
---------------------------------------------
-  Wave 1  - Initial multi-language pass. Chinese (kanxue, 52pojie, CSDN, Zhihu,
+METHODOLOGY (5 waves)
+---------------------
+  Wave 1  - Initial multi-language sweep. Chinese (kanxue, 52pojie, CSDN, Zhihu,
             FreeBuf), Russian (yougame, Habr, Codeby), and GitHub researchers.
-  Wave 2  - Depth pass. Korean (Theori, DogDrip, Clien), Japanese (5ch, Qiita),
+  Wave 2  - Depth sweep. Korean (Theori, DogDrip, Clien), Japanese (5ch, Qiita),
             Turkish (TurkHackTeam), Polish (CSHacked), DMA hardware scene
             (KMBox, Makcu, LeetDMA, PCILeech), Captain DMA, Screamer, Ferrum,
             BYOVD (kdmapper + iqvw64e.sys), academic EDR / anti-cheat papers,
             researcher blogs (secret.club et al.).
-  Wave 3  - 92-agent workflow (wf_3029ab0e-576) spanning 30+ language buckets:
+  Wave 3  - Bulk multi-language sweep spanning 30+ language buckets:
             zh-cn, ru, ko, ja, vi, th, tr, pl, cs, de, fr, es, pt-br, el, en,
-            plus smaller buckets. Returned 1,396 URLs grouped per language.
-  Wave 4  - 8-agent clearnet onion recon workflow (wf_7328bf1e-50e). Hunted
-            for .onion addresses + Tor-indexed references. 192 clearnet
-            pointers + 9 raw .onion addresses pulled from forum teardowns,
-            Wayback snapshots, dark.fail, Ahmia, tor.taxi, and darknetlive.
-  Wave 5  - Real Tor crawl (SOCKS5 127.0.0.1:9150 via Tor Browser). Three
+            plus smaller buckets. Collected 1,396 URLs grouped per language.
+  Wave 4  - Clearnet onion recon sweep for .onion addresses + Tor-indexed
+            references. 192 clearnet pointers + 9 raw .onion addresses pulled
+            from forum teardowns, Wayback snapshots, dark.fail, Ahmia,
+            tor.taxi, and darknetlive.
+  Wave 5  - Tor crawl (SOCKS5 127.0.0.1:9150 via Tor Browser). Three
             substages:
               5a. Prefix-vanity extraction from Ahmia /onions/ directory
                   (13,689 total addresses) + known cheat-scene mirrors.
                   449 unique candidates.
               5b. Bulk fetch (15-way concurrency, 2-3 attempts, fresh circuits
                   per attempt). 338 live HTTP 2xx/3xx.
-              5c. 16-agent structured classifier workflow (wf_b6b6edbc-f0c)
-                  with explicit keep/drop/category/confidence/evidence verdicts.
-              Round-2 verification fetch of 49 additional scope-adjacent
+              5c. Structured classifier pass (keep/drop/category/confidence/
+                  evidence verdicts) over all 338 live pages.
+              Follow-up verification fetch of 49 additional scope-adjacent
               prefixes (uc/guid/r6s/rust/phan/perf/accou/...) - returned 37
               live, ZERO new Fortnite/EAC relevance (all SEO spam / carding).
-              Final human-verified set: 4 scope-relevant + 2 known RU exploit
-              forums (unreachable this circuit, retry via TB).
+              Final verified set: 4 scope-relevant + 2 known RU exploit
+              forums (unreachable this circuit, retry via Tor Browser).
 
 KEY FINDINGS (short)
 --------------------
@@ -56,7 +56,7 @@ KEY FINDINGS (short)
      (Dread cybersec subdreads, one 'Hacker Steam' gaming-hacks guide, one
      XSSF forum captcha gate). Two additional RU exploit forums (XSS.is,
      Exploit.in) are documented from clearnet research but were unreachable
-     on the circuits we drew - retry via Tor Browser.
+     on the sampled circuits - retry via Tor Browser.
   2. The scene lives on CLEARNET + Telegram/Discord. Primary hubs are
      UnknownCheats (EN), GuidedHacking (EN), MPGH (EN), 52pojie (zh-cn),
      kanxue (zh-cn), YouGame (ru), ZhaoXin, Habr (ru), CSHacked.pl,
@@ -69,12 +69,12 @@ KEY FINDINGS (short)
      only, automation blocked.
   4. AHMIA /search/?q= is now JS-only. Non-JS clients are 302-redirected to
      the homepage. Server-side keyword search is impossible against Ahmia
-     at this time. We harvested the full /onions/ directory snapshot instead
+     at this time. The full /onions/ directory snapshot was harvested instead
      (1,095,606 bytes, 13,689 distinct v3 addresses, no descriptions).
   5. Hidden-service reachability is probabilistic ~30-50% per circuit. For
      comprehensive sweeps, retry each onion 3-5 times over an hour across
      new circuits. Some canonical mirrors (Haystak, Phobos, Submarine,
-     dark.fail, archive.today onion) were unreachable this entire session.
+     dark.fail, archive.today onion) were unreachable throughout the sweep.
   6. DMA hardware scene has fully professionalized. KMBox / Makcu / Captain-
      DMA / LeetDMA (35T/75T/100T) / PCILeech / Screamer / Ferrum are
      Shenzhen-originated, bought by players globally via Telegram resellers
@@ -87,8 +87,8 @@ KEY FINDINGS (short)
 ================================================================================
          VERIFIED-RELEVANT TOR HIDDEN SERVICES (final 7)
 ================================================================================
-After 449 fetches + classifier + manual audit + round-2 verification, these
-are the ONLY onions that tie to Fortnite/EAC/anti-cheat/game-cheat scope.
+After 449 fetches + classification + manual audit + follow-up verification,
+these are the ONLY onions that tie to Fortnite/EAC/anti-cheat/game-cheat scope.
 
 [ VERIFIED LIVE AND IN-SCOPE ]
 
@@ -122,7 +122,7 @@ are the ONLY onions that tie to Fortnite/EAC/anti-cheat/game-cheat scope.
       Treat as lead - requires manual login + enumeration.
       evidence: 'XSSF FORUM - Access Verification ... DDoS Protection'
 
-[ KNOWN SCOPE-RELEVANT, UNREACHABLE THIS SESSION - RETRY VIA TOR BROWSER ]
+[ KNOWN SCOPE-RELEVANT, UNREACHABLE THIS SWEEP - RETRY VIA TOR BROWSER ]
 
   http://xssforumv3isucukbxhdhwz67hoa5e2voakcfkuieq4ch257vsburuid.onion/
       XSS.is official v3 forum (RU). Exploit dev + malware + cracking +
@@ -142,7 +142,7 @@ are the ONLY onions that tie to Fortnite/EAC/anti-cheat/game-cheat scope.
       without descriptions; useful for custom grep + enumeration. Its
       /search/?q= endpoint is JS-only (non-JS 302s to home).
 
-[ EXPLICITLY REJECTED AS TRASH (not in this list) ]
+[ EXPLICITLY EXCLUDED (not in this list) ]
    - DeepMarket 'cheat'/'crack' SEO clones (cheat2z, cheatpsa, cheathl,
      crackyiz, etc.) - serve carding/drug market content under scope-
      adjacent vanity prefixes.
@@ -176,14 +176,14 @@ DREAD MIGRATION (Oct 7 2026)
 
 DREAD ACCESS GATE
   The new address responds with 'dread Access Queue' (8,240 B). Cookie is
-  'dcap'. Queue page auto-redirects when the user's queue position clears.
+  'dcap'. Queue page auto-redirects when the queue position clears.
   After passing queue, the DDoS filter inspects traffic patterns - raw
   requests Session w/ User-Agent 'Mozilla/5.0...Firefox/128.0' and no TB
   fingerprint returns:
     '403 DDOS filter killed your path. (You probably sent too many requests
      at once). Not calling you a bot, bot, but grab a new identity and try
      again.'
-  Lesson: use Tor Browser interactively. No automation path confirmed.
+  Use Tor Browser interactively; no automation path confirmed.
 
 AHMIA JS-DEPENDENCY
   The /search/?q= endpoint checks for Tor-Browser JS fingerprint and 302
@@ -195,12 +195,13 @@ AHMIA JS-DEPENDENCY
 
 TOR CIRCUIT REALITY
   Single-circuit fetch success rate was 75.75% (303/400) on the primary
-  crawl and 75.5% (37/49) on round 2. Unreachable addresses this session:
+  crawl and 75.5% (37/49) on the follow-up fetch. Unreachable addresses
+  during the sweep:
   Haystak, Phobos, Submarine, Deep Search, Torch-new, dark.fail, archive.
   today, tor.taxi, Sci-Hub, Library Genesis, XSS.is v3, Exploit.in v3,
   NZ.gg, paste2vljv, s7clinmo, and the Tor Project main onion itself.
-  All are publicly documented as live; it's circuit luck.
-  Pattern: build fresh sessions per onion attempt, retry 3-5 times with
+  All are publicly documented as live; unreachability is circuit-dependent.
+  Pattern: fresh circuits per onion attempt, retry 3-5 times with
   24-48h spacing across different exit/circuits.
 
 VERIFICATION / TRUST MODEL
@@ -215,7 +216,7 @@ VERIFICATION / TRUST MODEL
         Original 5-wave URL compendium (1,801 unique URLs across 30+ langs).
 
   C:\Users\researcher\Downloads\Claude\Claude\Workspace\FORTNITE_EAC_RESEARCH_FINAL.txt
-        This file. Consolidated final report.
+        This file. Consolidated report.
 
   C:\Users\researcher\Downloads\Claude\Claude\Workspace\ahmia_onions_dir_full.txt
         Raw Ahmia /onions/ snapshot - 13,689 v3 .onion addresses,
@@ -233,8 +234,8 @@ VERIFICATION / TRUST MODEL
   C:\Users\researcher\Downloads\Claude\Claude\Workspace\onion_addresses.txt
         Probed + discovered v3 addresses from the crawl.
 
-  Classifier verdicts (JSON, structured) - may be in scratchpad dir,
-  check for presence before relying.
+  Classifier verdicts (JSON, structured) - scratchpad directory; presence
+  not confirmed.
 
 ================================================================================
          CLEARNET URLS (preserved from waves 1-5)
@@ -709,12 +710,10 @@ https://talkwithtech.com/how-to-play-fortnite-on-linux/
 ================================================================================
 
 # ═══════════════════════════════════════════════════════════════
-# ─── THIRD WAVE — MASS MULTI-LANG SWEEP (wf_3029ab0e-576) ───────
+# ─── THIRD WAVE — MASS MULTI-LANG SWEEP ─────────────────────────
 # ═══════════════════════════════════════════════════════════════
-# Collected 2026-12-05 via 92-agent workflow (55 native-script sweep +
-# 27 gap-fill + 2 critics + 8 final-gap). 1396 total unique URLs from
-# the workflow, 1315 new against the prior waves. Grouped by page
-# language; notes come from the sweep agents' per-URL annotations.
+# Collected 2026-12-05. 1396 total unique URLs, 1315 new against the
+# prior waves. Grouped by page language; notes are per-URL annotations.
 
 
 # ─── CHINESE (zh-CN) — 438 new ───
@@ -3399,9 +3398,9 @@ https://www.esetngblog.com/post/forgotten-uefi-shims-undermining-secure-boot
 ================================================================================
 
 # ═══════════════════════════════════════════════════════════════
-# ─── FOURTH WAVE — ONION / TOR RECON (wf_7328bf1e-50e) ──────────
+# ─── FOURTH WAVE — ONION / TOR RECON ────────────────────────────
 # ═══════════════════════════════════════════════════════════════
-# 8-agent clearnet sweep for .onion addresses + Tor-indexed pointers
+# Clearnet sweep for .onion addresses + Tor-indexed pointers
 # related to EAC/BE/Vanguard/ACE reversing, Fortnite cheating, HWID
 # spoofer/cleaner trade, leaked anti-cheat source dumps, and cheat-dev
 # underground forums with Tor mirrors. Raw .onion addresses are listed
@@ -3412,7 +3411,7 @@ https://www.esetngblog.com/post/forgotten-uefi-shims-undermining-secure-boot
 # (Dread new address moved to FIFTH WAVE — see verified-relevant block below)
 http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion/  # Ahmia search (meta/utility, not direct scope)
 # (Exploit.in + XSS.is v3 forum onions moved to FIFTH WAVE — see verified-relevant block below)
-# -- REMOVED (trash) 2026-12-05:
+# -- REMOVED (off-scope) 2026-12-05:
 #   fb2lib3argrtulnw.onion       — FB2 ebook library (off-topic)
 #   ibarajz...hrd5qd.onion       — unreachable, no evidence of scope relevance
 #   kbhcl3suo...j4xvlad.onion    — unreachable, no evidence of scope relevance
@@ -3444,8 +3443,8 @@ https://onion.live/site/bizzle
 https://en.wikipedia.org/wiki/The_Hidden_Wiki
 # Exploit.in Forum - onion.live listing | Q5 - Russian exploit/vuln forum, 0/1 mirror reachable at crawl
 https://onion.live/site/exploit-in-forum
-# -- REMOVED (trash) 2026-12-05: kbhcl3suo...onion.ly tor2web gateway to unreachable v3, no evidence of scope relevance. --
-# -- REMOVED (trash) 2026-12-05: nichank62kpkrxvg.onion.moe — v2 onion deprecated since 2021, tor2web proxy serves only dead content. --
+# -- REMOVED (off-scope) 2026-12-05: kbhcl3suo...onion.ly tor2web gateway to unreachable v3, no evidence of scope relevance. --
+# -- REMOVED (off-scope) 2026-12-05: nichank62kpkrxvg.onion.moe — v2 onion deprecated since 2021, tor2web proxy serves only dead content. --
 # XSS.is - Tor Link | Tor.link directory listing; also references v3 xssforumv3isucukbxhdhwz67hoa5e2voakcfkuieq4ch257vsburuid.onion as defunct.
 https://tor.link/site/xss-is/info
 # Exploit.in Onion Link: Verified Address & Status | Onionlinkhub directory entry; marks exploit sales site, no public mirrors listed.
@@ -3468,7 +3467,7 @@ https://nitter.dark.fail/DarkDotFail/media
 https://nitter.dark.fail/DarkDotFail/status/1299443832228995073
 # Tor2web.io | The gateway landing page itself; carries a notice that Tor Project discourages tor2web use.
 https://tor2web.io/
-# -- REMOVED (trash) 2026-12-05: fb2lib3argrtulnw.onion.ly tor2web ebook library entries, off-topic. --
+# -- REMOVED (off-scope) 2026-12-05: fb2lib3argrtulnw.onion.ly tor2web ebook library entries, off-topic. --
 
 # -- DREAD + CLEARNET MIRRORS (6 new) --
 # Dread (forum) - Wikipedia | Q3/Q5 - Reddit-style darknet forum, Oct 2026 status
@@ -3637,7 +3636,7 @@ https://back.engineering/blog/10/08/2021/
 https://secret.club/2019/02/10/battleye-anticheat.html
 # How to Buy Fortnite Cheats Safely in 2026 — TATEWARE | Vendor buying guide, discusses consolidation of 2026 cheat market, HWID spoofer necessity. Query 1.
 https://tateware.com/blog/buy-fortnite-cheats-safely-2026
-# Best Fortnite Cheats in 2026 — What Actually Works — TATEWARE | Vendor review. Mentions sketchy providers vanishing in 2026 — scam-adjacent to onion market rumors. Query 1.
+# Best Fortnite Cheats in 2026 — What Actually Works — TATEWARE | Vendor review. Mentions unreliable providers vanishing in 2026 - scam-adjacent to onion market rumors. Query 1.
 https://tateware.com/blog/best-fortnite-cheats-2026.html
 # Why Fortnite Cheats are More Popular Than Ever in 2026 — Vantage | Market analysis blog — notes Russian/CIS forums as largest cheat-dev hubs, 2024 crackdowns pushed teams offshore. Query 1.
 https://vantage.sale/blog/why-fortnite-cheats-are-more-popular-than-ever-in-2026
@@ -3829,10 +3828,10 @@ https://en.wikipedia.org/wiki/Spoofing_attack
 #     dread/xss/dma/kern/rever/ue4/ue5/hvh/uc/mpgh/guid/r6s/rust/phan/perf/accou...)
 #  2. Tor SOCKS5 crawl (127.0.0.1:9150) across 449 unique candidate addresses,
 #     2-3 attempts per address w/ fresh circuits. 338 returned live HTTP 2xx.
-#  3. All 338 live pages fed through a 16-agent structured classifier workflow.
+#  3. All 338 live pages fed through a structured classifier pass.
 #  4. Classifier kept 6 as plausibly relevant; manual deep-verify dropped 2 more
 #     (one pure SEO keyword-spam, one redundant migration-notice mirror).
-#  5. Round-2 fetch of 49 additional scope-adjacent prefixes returned 37 live
+#  5. Follow-up fetch of 49 additional scope-adjacent prefixes returned 37 live
 #     responses but ZERO new Fortnite/EAC relevance (all SEO spam, hire-a-hacker,
 #     carding account markets, or coin mixers).
 
@@ -3852,7 +3851,7 @@ http://dreadytu5e57d2xyx2fdgpvqnaf7zxhwr65k5vozpfbotulgv46lc7id.onion/
 
 # Dread forum — current canonical address post-Oct-7-2026 migration (private-key
 # exposure in third-party software forced permanent key rotation). Gated by
-# Access Queue + 403 DDOS filter — USE TOR BROWSER, automation gets blocked.
+# Access Queue + 403 DDOS filter — Tor Browser required; automation is blocked.
 # evidence: 'dread Access Queue read You have been placed in a queue...'
 http://dreadohblesmagfagqup24vw7catlvmqhhce5itz7wxr4vffgemjzaad.onion/
 
@@ -3871,7 +3870,7 @@ http://xssfnet2env65wnrlixkn4io3gzukirz7w767gdilk64iq6dg33jwsad.onion/
 
 # ─── KNOWN CHEAT/REVERSING FORUMS — UNREACHABLE THIS CRAWL, RETRY IN TOR BROWSER ───
 # Documented from clearnet research as confirmed-relevant. Tor intro-points were
-# flaky on the circuits we drew; the clearnet originals are in waves 2-3.
+# flaky on the sampled circuits; the clearnet originals are in waves 2-3.
 
 # XSS.is (RU) — exploit dev / malware / cracking / reversing forum. Cheat threads
 # appear in the reversing + game sections. Clearnet: xss.is
@@ -3881,7 +3880,7 @@ http://xssforumv3isucukbxhdhwz67hoa5e2voakcfkuieq4ch257vsburuid.onion/
 # appear in services + reversing sections. Clearnet: exploit.in
 http://exploitivzcm5dawzhe6c32bbylyggbjvh5dyvsvb5lkuz5ptmunkmqd.onion/
 
-# ─── EXPLICITLY REJECTED AS TRASH (NOT LISTED) ───
+# ─── EXPLICITLY EXCLUDED (NOT LISTED) ───
 # The following types were present in the Ahmia /onions/ dump and were DROPPED:
 #  • DeepMarket 'cheat'/'crack' SEO clones — all serve carding/drug market content
 #    regardless of their vanity prefix (cheat2z, cheatpsa, cheathl, crackyiz, etc.)

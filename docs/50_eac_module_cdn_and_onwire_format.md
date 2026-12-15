@@ -1,7 +1,6 @@
 ---
 title: EAC Module CDN, On-Wire Format, and Cross-AC Update Pipelines
 layer: user / acquisition
-status: initial
 last_updated: 2026-12-07
 ---
 
@@ -11,11 +10,11 @@ last_updated: 2026-12-07
 keyless on-wire byte-transform, in-proc launcher carve recipes — and how
 BattlEye / EA-AC / Vanguard / EQU8 compare on the same axis.
 **Extends:** `36_launcher_and_easy_services`.
-**Why it exists:** the repo's 00-49 corpus is runtime-focused (loaded driver,
-callbacks, IOCTLs, HWID, backend). Nothing in it covers how fresh EAC
-samples are *fetched* from Epic's CDN, how the blob is obfuscated at rest
-on the wire, or how the other majors solve the same problem. This doc
-closes that gap and anchors a reusable fetch-and-unpack primitive.
+**Context:** the 00-49 corpus is runtime-focused (loaded driver, callbacks,
+IOCTLs, HWID, backend) and does not cover how fresh EAC samples are
+fetched from Epic's CDN, how the blob is obfuscated on the wire, or how
+the other majors solve the same problem. This doc covers those and the
+fetch-and-unpack primitive.
 
 ## Repos covered
 
@@ -43,8 +42,8 @@ closes that gap and anchors a reusable fetch-and-unpack primitive.
   `out[i] += (byte)(-3*i - out[i+1])`, finally `out[0] -= out[1]`;
   short-circuit if `len < 2`. No key material, no handshake — just
   position-and-neighbor arithmetic.
-- Cross-ref: direct extension of `36_launcher_and_easy_services`; we have
-  the launcher's module-acquisition URL templates
+- Cross-ref: direct extension of `36_launcher_and_easy_services`; the
+  corpus has the launcher's module-acquisition URL templates
   (`modules-cdn.eac-gamedev.on.epicgames.com` and `...eac-prod...`) but
   nothing about the blob format itself.
 
@@ -52,8 +51,8 @@ closes that gap and anchors a reusable fetch-and-unpack primitive.
 - Personal blog (static site, Zola/Hugo-style, `config.toml` + templates);
   the relevant post is `anticheat-update-tracking`, documenting module
   update pipelines across EAC / BE / EA-AC / Vanguard / EQU8.
-- Unique contribution: this is the *comparative* acquisition map the repo does
-  not have. For **BattlEye** it names the timestamp-keyed URL scheme —
+- Unique contribution: the *comparative* acquisition map absent from the corpus.
+  For **BattlEye** it names the timestamp-keyed URL scheme —
   hit the version endpoint, take the returned Unix timestamp, use it as
   the key in the module download URL template; the blob has leading
   non-PE bytes prepended to the raw PE header which must be stripped
@@ -84,14 +83,14 @@ closes that gap and anchors a reusable fetch-and-unpack primitive.
 ### `lguilhermee/EAC-Extractor-Utility` — https://github.com/lguilhermee/EAC-Extractor-Utility
 <!-- 21 commits total at time of fetch. -->
 - C++17/20 Windows util (MSVC) — `EACExtractor.*`, `CryptoUtils.*`, `GameConfig.*`, `Log.*`, plus vendored `miniz/` and a Kraken decompressor. CLI: `-d/--download`, `-e/--extract`, `-l/--list`, driven by `games.json` v1.1 (top-level `config.baseUrl` + `config.defaultPlatform`). Pipeline: HTTPS GET against `https://modules-cdn.eac-prod.on.epicgames.com/modules/{productId}/{deploymentId}/{platform}` → chain-cipher inverse → MZ-probe branch (Oodle Kraken vs. raw deflate) → `LoadLibraryA` → `MemoryDumper::DumpModuleFromMemory` → AOB-scan for embedded driver + usermode blobs. Output tree `C:\EAC_Dumps\<Game>_<ts>\`: `original_eac.bin`, `EAC_Launcher_decrypted.dll`, `EAC_Launcher_memory_dump.dll`, `EAC_UserMode.dll`, `EAC_Driver.sys`.
-- Unique contribution: third independent re-implementation of the same keyless transform (`CryptoUtils`) — `endBuffer[-1] += 3 - 3*moduleSize`, then `p[i] += -3*i - p[i+1]` walked tail-to-head, then `p[0] -= p[1]` — term-for-term identical to `eac_xtract`'s C# (same `(3 - 3*len)` seed, same `(-3*i - out[i+1])` chain, same `out[0] -= out[1]` head pin, same `len < 2` gate). Cross-verification against two independent C++ sources on top of the original C# is now in place. The deltas are *stage-2.5* and the identifier table. Stage-2.5: after the chain-cipher inverse, util probes `buf+12 == 0x5A4D` — if the MZ magic is present it treats the payload as Oodle Kraken (with a 4-byte LE `decompressedSize` prefix), otherwise raw deflate via `tinfl_decompress_mem_to_heap(…, -MZ_DEFAULT_WINDOW_BITS)`; sanity-gated at `>0 && <100 MiB` (`<10 MiB` for x86 driver). That decompression branch exists in neither `eac_xtract` (deflate-only era) nor `imunproductive/eac-extractor` (no post-decrypt decompression at all). Platform tokens widen to `win64`, `win64_wow64`, `linux64`, `linux32`, `mac64`, `mac_arm64` — note `win64_wow64` vs. `eac_xtract`'s `wow64_win64` (slug-order inversion worth probing against the live CDN) and absence of `winarm_x64_x64`. Current x64 launcher AOBs ship inline: usermode ptr `48 8D 05 ? ? ? ? 89 54 24` with `ResolveRelative(hit, 3, 7)` for the ptr and `(hit, 2, 6)` for the size; driver-size variants `44 8B 35 ? ? ? ? 41 8B CE` | `… 33 D2` | `44 8B 3D ? ? ? ? 49 3B 40`; x86 usermode `8B 93 ? 00 00 00 8B 0D`. PE-section-walking driver-ptr fallback: resolve `.data` VA, scan `.text` (`BaseOfCode .. +SizeOfCode`) for `48 8D (0D|15) ?? ?? ?? ??` whose RIP target equals the `.data` ptr, then back-scan `8B 15 ?? ?? ?? ??` for size. Identifier table ships hex productIds for Fortnite `b2504259773b40e3a818f820e31979ca` / `47b56979fab54704970a6b1331d1e291`, Gray Zone Warfare `320d5d3f30f5495ebae73a8c74bc349d` / `5844bb109c5343f78b8f76f604ae3569`, Arc Raiders `9e8b37541e614575b4de303d2c2e44cf` / `35e06571d8ab4de4b98519b624125459`, and a Throne & Liberty README sample (`21bf5373a3f1ebc9d1cbe14de40871b0` / `278b7d6708d198db6305102c77abdf50`, `sandboxid = 9e11c91c1a3047c8e03369eb271f6f50`). The Fortnite pair **differs** from imun's (`prod-fn` / `62a9...` vs. util's `b250...` / `47b5...`), which is the single biggest reconciliation item flagged below. Settings.json keys tracked: `deploymentid`, `executable`, `hide_bootstrapper`, `hide_gui`, `productid`, `requested_splash`, `sandboxid`, `title`, `wait_for_game_process_exit` — same superset the researcher lifted from `eac_xtract`.
+- Unique contribution: third independent re-implementation of the same keyless transform (`CryptoUtils`) — `endBuffer[-1] += 3 - 3*moduleSize`, then `p[i] += -3*i - p[i+1]` walked tail-to-head, then `p[0] -= p[1]` — term-for-term identical to `eac_xtract`'s C# (same `(3 - 3*len)` seed, same `(-3*i - out[i+1])` chain, same `out[0] -= out[1]` head pin, same `len < 2` gate). Cross-verified against two independent C++ sources plus the original C#. The deltas are *stage-2.5* and the identifier table. Stage-2.5: after the chain-cipher inverse, util probes `buf+12 == 0x5A4D` — if the MZ magic is present it treats the payload as Oodle Kraken (with a 4-byte LE `decompressedSize` prefix), otherwise raw deflate via `tinfl_decompress_mem_to_heap(…, -MZ_DEFAULT_WINDOW_BITS)`; sanity-gated at `>0 && <100 MiB` (`<10 MiB` for x86 driver). That decompression branch exists in neither `eac_xtract` (deflate-only era) nor `imunproductive/eac-extractor` (no post-decrypt decompression at all). Platform tokens widen to `win64`, `win64_wow64`, `linux64`, `linux32`, `mac64`, `mac_arm64` — note `win64_wow64` vs. `eac_xtract`'s `wow64_win64` (slug-order inversion worth probing against the live CDN) and absence of `winarm_x64_x64`. Current x64 launcher AOBs ship inline: usermode ptr `48 8D 05 ? ? ? ? 89 54 24` with `ResolveRelative(hit, 3, 7)` for the ptr and `(hit, 2, 6)` for the size; driver-size variants `44 8B 35 ? ? ? ? 41 8B CE` | `… 33 D2` | `44 8B 3D ? ? ? ? 49 3B 40`; x86 usermode `8B 93 ? 00 00 00 8B 0D`. PE-section-walking driver-ptr fallback: resolve `.data` VA, scan `.text` (`BaseOfCode .. +SizeOfCode`) for `48 8D (0D|15) ?? ?? ?? ??` whose RIP target equals the `.data` ptr, then back-scan `8B 15 ?? ?? ?? ??` for size. Identifier table ships hex productIds for Fortnite `b2504259773b40e3a818f820e31979ca` / `47b56979fab54704970a6b1331d1e291`, Gray Zone Warfare `320d5d3f30f5495ebae73a8c74bc349d` / `5844bb109c5343f78b8f76f604ae3569`, Arc Raiders `9e8b37541e614575b4de303d2c2e44cf` / `35e06571d8ab4de4b98519b624125459`, and a Throne & Liberty README sample (`21bf5373a3f1ebc9d1cbe14de40871b0` / `278b7d6708d198db6305102c77abdf50`, `sandboxid = 9e11c91c1a3047c8e03369eb271f6f50`). The Fortnite pair **differs** from imun's (`prod-fn` / `62a9...` vs. util's `b250...` / `47b5...`), which is the single biggest reconciliation item flagged below. Settings.json keys tracked: `deploymentid`, `executable`, `hide_bootstrapper`, `hide_gui`, `productid`, `requested_splash`, `sandboxid`, `title`, `wait_for_game_process_exit` — same superset extracted from `eac_xtract`.
 - Cross-ref: secondary source for the transform documented in `InvoxiPlayGames/eac_xtract` above. Stage-2.5 (Oodle Kraken vs. deflate) is the on-ramp into `49_vmp_themida_coverage_map` from the acquisition side; the AOB table is the live-launcher hook into `36_launcher_and_easy_services` step 3.
 
-**Cross-validation note.** Three independent implementations of the keyless byte transform now exist in public: `InvoxiPlayGames/eac_xtract` (C#), `imunproductive/eac-extractor` (C++17/20 MSVC, CMake), and `lguilhermee/EAC-Extractor-Utility` (C++17/20 MSVC, with vendored `miniz/` + Kraken). The math agrees on all three terms — tail seed `out[len-1] += (3 - 3*len)`, chain `out[i] += (-3*i - out[i+1])` walked tail-to-head, head pin `out[0] -= out[1]`, and the `len < 2` short-circuit — with constants `+3`, `-3` and the length-and-index-only dependency identical across all three sources. Framing differs cosmetically: `eac_xtract` and `lguilhermee/EAC-Extractor-Utility` write three explicit statements, `imunproductive/eac-extractor` folds the chain into a single index-expression (`out[i] = in[i] + (-3*i) + 3 - 3*size`), but the algebra reduces to the same keyless position-dependent cipher — no key material, no handshake, self-reversible given only the length. Coverage deltas are complementary rather than contradictory: `imunproductive/eac-extractor` ships a productId / deploymentId table for Fortnite (non-hex `prod-fn`), Apex, Rust, Rage MP, and Squad with driver `__try/__except` and `a`-export usermode sig-scans the Python flow never produced; `lguilhermee/EAC-Extractor-Utility` ships hex productIds for Fortnite, Gray Zone Warfare, Arc Raiders, and Throne & Liberty plus an MZ-probe-at-offset-12 Oodle-Kraken-vs-deflate branch and current x64 launcher AOBs with a PE-section-walking `.data`-ptr fallback. The Fortnite productId specifically differs between imun (`prod-fn` / `<redacted-deployment-id>`) and util (`b2504259773b40e3a818f820e31979ca` / `47b56979fab54704970a6b1331d1e291`) — probe both against the live CDN with a `HEAD` and the required header triple before trusting either as canonical; one is likely a legacy or alternate deployment. Platform slug set also disagrees slightly — util carries `win64_wow64` where `eac_xtract` has `wow64_win64`, and neither of the two C++ sources lists `winarm_x64_x64` (confirmed live only in `eac_xtract`). This elevates the transform spec from single-source to cross-verified, and gives the researcher three distinct reference points — one C#, two C++, each with a different stage-2 posture (nothing / sig-scan / Oodle-or-deflate) — to diff against when probing live-serve builds.
+**Cross-validation note.** Three independent public implementations of the keyless byte transform exist: `InvoxiPlayGames/eac_xtract` (C#), `imunproductive/eac-extractor` (C++17/20 MSVC, CMake), and `lguilhermee/EAC-Extractor-Utility` (C++17/20 MSVC, with vendored `miniz/` + Kraken). The math agrees on all three terms — tail seed `out[len-1] += (3 - 3*len)`, chain `out[i] += (-3*i - out[i+1])` walked tail-to-head, head pin `out[0] -= out[1]`, and the `len < 2` short-circuit — with constants `+3`, `-3` and the length-and-index-only dependency identical across all three sources. Form differs: `eac_xtract` and `lguilhermee/EAC-Extractor-Utility` write three explicit statements, `imunproductive/eac-extractor` folds the chain into a single index-expression (`out[i] = in[i] + (-3*i) + 3 - 3*size`), the algebra reduces to the same keyless position-dependent cipher — no key material, no handshake, self-reversible given only the length. Coverage is complementary: `imunproductive/eac-extractor` ships a productId / deploymentId table for Fortnite (non-hex `prod-fn`), Apex, Rust, Rage MP, and Squad with driver `__try/__except` and `a`-export usermode sig-scans the Python flow never produced; `lguilhermee/EAC-Extractor-Utility` ships hex productIds for Fortnite, Gray Zone Warfare, Arc Raiders, and Throne & Liberty plus an MZ-probe-at-offset-12 Oodle-Kraken-vs-deflate branch and current x64 launcher AOBs with a PE-section-walking `.data`-ptr fallback. The Fortnite productId differs between imun (`prod-fn` / `<redacted-deployment-id>`) and util (`b2504259773b40e3a818f820e31979ca` / `47b56979fab54704970a6b1331d1e291`) — probe both against the live CDN with a `HEAD` and the required header triple before trusting either as canonical; one is likely a legacy or alternate deployment. Platform slug sets also disagree slightly — util carries `win64_wow64` where `eac_xtract` has `wow64_win64`, and neither of the two C++ sources lists `winarm_x64_x64` (confirmed live only in `eac_xtract`). The transform spec is cross-verified with three reference points — one C#, two C++, with stage-2 posture of none / sig-scan / Oodle-or-deflate — to diff against when probing live-serve builds.
 
 ## Synthesis — what emerges across these repos
 
-A clean two-stage model. **Stage one** is the fetch: an unauthenticated
+A two-stage model. **Stage one** is the fetch: an unauthenticated
 HTTPS GET against a vendor CDN keyed on identifiers that are already
 shipped inside every integrated title's config. For EAC the identifiers
 are `productId` and `deploymentId` lifted straight out of `Settings.json`
@@ -127,7 +126,7 @@ capture at network-pipeline time or dump from a live installation.
 Vanguard and EQU8 ship plain files, so stage two is just archive
 extraction.
 
-The **net-new primitives** we gain: (1) a complete, byte-reproducible
+**Primitives:** (1) a complete, byte-reproducible
 specification of the EAC on-wire blob format (tail-to-head three-term
 recurrence, constants `3` and `-3`, validity gate `len > 2`); (2) the
 production host and path (`modules-cdn.eac-prod.on.epicgames.com/modules/{productId}/{deploymentId}/{platform}`)
@@ -139,42 +138,39 @@ offline sample-corpus pipeline.
 
 ## Cross-reference to existing corpus
 
-- If you care about the EAC launcher boot pipeline that *consumes* a
-  freshly-pulled module, see `36_launcher_and_easy_services` (steps 2-3,
-  `Settings.json` parse + CDN acquisition URL templates).
-- If you care about the VMP container that appears **after** the on-wire
-  transform is undone, see `49_vmp_themida_coverage_map`.
-- If you care about module signature verification that fires on the
-  unpacked PE, see `36_launcher_and_easy_services` step 4 and
-  `22_kernel_module_integrity`.
-- If you care about the EOS SDK plumbing that ties `deploymentId` to
-  backend verdicts, see `37_eos_sdk_touchpoints` and `47_eossdk_full_export_walk`.
-- If you care about BattlEye runtime coexistence (now informed by the BE
-  module-fetch scheme), see `43_battleye_coexistence`.
-- If you care about the launcher strings/errors surfaced when a module
-  fetch fails, see `48_launcher_strings_and_errors`.
-- If you care about where a captured EAC module is hashed into the
-  verdict stream, see `39_telemetry_channel` and `40_backend_verdict_pipeline`.
+- EAC launcher boot pipeline consuming a freshly-pulled module:
+  `36_launcher_and_easy_services` (steps 2-3, `Settings.json` parse + CDN
+  acquisition URL templates).
+- VMP container appearing after the on-wire transform is undone:
+  `49_vmp_themida_coverage_map`.
+- Module signature verification on the unpacked PE:
+  `36_launcher_and_easy_services` step 4 and `22_kernel_module_integrity`.
+- EOS SDK plumbing tying `deploymentId` to backend verdicts:
+  `37_eos_sdk_touchpoints` and `47_eossdk_full_export_walk`.
+- BattlEye runtime coexistence (informed by the BE module-fetch scheme):
+  `43_battleye_coexistence`.
+- Launcher strings/errors surfaced when a module fetch fails:
+  `48_launcher_strings_and_errors`.
+- Where a captured EAC module is hashed into the verdict stream:
+  `39_telemetry_channel` and `40_backend_verdict_pipeline`.
 
-## What to extract if you want to go deeper
+## Extraction notes
 
-- `InvoxiPlayGames/eac_xtract`: pull `Program.cs` (HTTP client + output
-  loop), the `EACSettingsJSON` DTO, the `Deobfuscate` method (keyless
+- `InvoxiPlayGames/eac_xtract`: `Program.cs` (HTTP client + output loop),
+  the `EACSettingsJSON` DTO, the `Deobfuscate` method (keyless
   byte-chain), and the platform-to-extension switch. Only two commits
   exist — full history is cheap. Mirror the entire repo.
-- `not-matthias/not-matthias.github.io`: pull `content/blog/anticheat-update-tracking/`
-  (post markdown + any linked gists / scripts); grab the post's companion
-  snippets if they're referenced out-of-tree. The `config.toml` names the
-  static generator — reproduce the build if you want the rendered form.
-  227 commits total; the single commit that lands `anticheat-update-tracking`
-  is the one worth bisecting to.
-- From any shipped integrated title under your corpus, grep the
-  installation tree for `Settings.json` with keys `productid` and
-  `deploymentid` — those two values plus a platform slug are a complete
-  fetch tuple against `modules-cdn.eac-prod.on.epicgames.com`.
-- If you want to confirm the `winarm_x64_x64` slug is live, issue a
-  `HEAD` against the path with the required headers and check for a 200
-  vs 404; do not GET at scale.
+- `not-matthias/not-matthias.github.io`: `content/blog/anticheat-update-tracking/`
+  (post markdown + any linked gists / scripts) and its companion
+  snippets if referenced out-of-tree. `config.toml` names the static
+  generator — rebuild to reproduce the rendered form. 227 commits total;
+  the commit that lands `anticheat-update-tracking` is the one to bisect.
+- Grep the installation tree of any shipped integrated title for
+  `Settings.json` with keys `productid` and `deploymentid` — those two
+  values plus a platform slug are a complete fetch tuple against
+  `modules-cdn.eac-prod.on.epicgames.com`.
+- Confirm the `winarm_x64_x64` slug is live by issuing a `HEAD` against
+  the path with the required headers (200 vs 404); do not GET at scale.
 
 ## References
 

@@ -1,7 +1,6 @@
 ---
 title: Backend Verdict Pipeline
 layer: backend
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -12,10 +11,10 @@ last_updated: 2026-12-05
 Client-side EAC never decides a ban. It produces **events**; Epic's backend
 produces **verdicts**. This document describes the server-side pipeline:
 ingestion of client telemetry, correlation, verdict issuance, and
-enforcement back down to the client. Honest tiering: the client half of
-this pipeline is byte-verified in the corpus; the server half is Epic
-infrastructure and can only be documented from the public EOS contract and
-observable behavior — those claims are **[ext]** and marked.
+enforcement back down to the client. The client half of this pipeline is
+byte-verified in the corpus; the server half is Epic infrastructure and is
+documented from the public EOS contract and observable behavior — those
+claims are **[ext]** and marked.
 
 ## Internals
 
@@ -84,7 +83,7 @@ enforcement paths:
      and integers come from Epic's official API reference, **not** from enum
      strings byte-carved out of EOSSDK. **[ext]**
    - **Deferred/wave**: bans applied at the account store surface at next
-     login/matchmaking, which decouples the cheat author's signal from the
+     login/matchmaking, which decouples the cheat's signal from the
      detection that caused it. Ban waves are longstanding public EAC/Epic
      behavior.
 

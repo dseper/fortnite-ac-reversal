@@ -97,7 +97,7 @@ ServiceMain event processor, not a proven IOCTL receiver. Treat the end-to-end
 chain as **[inf]**, not byte-proven; see `SVC_EVENT_ID_MAP_CURRENT.md` and
 `SVC_ERROR_REPORT_STATE.md`.
 
-## Expansion (deep pass 2026-12-05) — launcher-side telemetry keys
+## Launcher-side telemetry keys
 
 The service's POST schema is one of three telemetry paths out of
 the client. The launcher component writes to the same datarouter
@@ -110,8 +110,7 @@ carrying the 62 `launcher_error.error_*` keys as `LaunchResult`
 values. Full enumeration lives in
 [`./48_launcher_strings_and_errors.md`](./48_launcher_strings_and_errors.md).
 
-Full 15-handler IOCTL semantics (replacing the "2/15 byte-shaped"
-state) now live in
+Full 15-handler IOCTL semantics live in
 [`./27_ioctl_handlers_full_walk.md`](./27_ioctl_handlers_full_walk.md).
 
 ## Detection Vectors

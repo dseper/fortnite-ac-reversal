@@ -1,7 +1,6 @@
 ---
 title: splitmix64-m2 Clustering in b.dll
 layer: usermode-agent
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -25,7 +24,7 @@ syscall-ABI-matched analysis in
 
 Byte-anchor: `EasyAntiCheat_EOS.dll`, ImageBase `0x180000000`,
 total splitmix64-m2 sites (high-32 LE pattern `BB 49 D0 94`)
-**1,973** (byte-settled 2026-12-05), full 8-byte LE pattern **0**
+**1,973**, full 8-byte LE pattern **0**
 occurrences — the constant `0x94D049BB133111EB` is const-folded /
 split-loaded.
 

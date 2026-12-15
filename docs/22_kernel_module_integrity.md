@@ -1,7 +1,6 @@
 ---
 title: Kernel Module Integrity Hashing
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # Kernel Module Integrity Hashing
@@ -82,7 +81,7 @@ Periodic scan (and launcher-triggered deep scan):
 - Driver verifier can look like tampering; EAC checks for the verifier
   pattern and down-weights.
 
-## Expansion (deep pass 2026-12-05) — native section parser
+## Native section parser
 
 IOCTL-associated native function `0x1400CC694` contains a keyed PE section
 walker at `0x1400CC729`. It validates DOS/NT signatures, skips sections with
@@ -135,5 +134,5 @@ use but is **not established**; no direct caller or scanner linkage was found.
 - vmcall, "BattlEye stack walking" (secret.club, 2020-01-05) —
   `MEM_IMAGE` / `MEM_COMMIT` heuristic surface:
   <https://secret.club/2020/01/05/battleye-stack-walking.html>
-- UnknownCheats — manual-map discussions (see partner
+- UnknownCheats — manual-map discussions (see
   [`./45_references_and_sources.md`](./45_references_and_sources.md)).

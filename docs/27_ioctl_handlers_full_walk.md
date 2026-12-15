@@ -1,7 +1,6 @@
 ---
 title: IOCTL Handlers — Full Walk
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 
@@ -13,12 +12,10 @@ This doc enumerates every one of the 15 known IOCTL handlers in the
 pinned `EasyAntiCheat_EOS.sys` driver's `0x22E0xx` range, with per-
 handler VA, file offset, byte prologue, and byte-grounded semantic
 classification. It is the full-walk companion to the summary table
-in [`./21_ioctl_surface.md`](./21_ioctl_surface.md), which covered
-only two in detail.
+in [`./21_ioctl_surface.md`](./21_ioctl_surface.md).
 
-All data lifted and re-verified against `DETECTION_ioctl_semantics.md`
-in the READ-ONLY dossier corpus. Every byte above is reproducible with
-`pefile` + `capstone` over the pinned driver.
+All data is verified against `DETECTION_ioctl_semantics.md`. Every byte
+is reproducible with `pefile` + `capstone` over the pinned driver.
 
 ## Internals
 
@@ -210,7 +207,7 @@ than conventional dispatch targets.
 - Local corpus: `DETECTION_ioctl_semantics.md` (full byte source);
   `CORRECTIONS.md` §5 (`IRP_MJ_CREATE` stateless +
   per-`EPROCESS` auth); `EAC_MASTER_DOSSIER_FINAL_SUPPLEMENT.md`
-  §21S / §28S / §33S (pre-existing findings re-verified byte-by-byte).
+  §21S / §28S / §33S (findings re-verified byte-by-byte).
 - Reproduction: see §7 of `DETECTION_ioctl_semantics.md` —
   `pefile` + `capstone` from the pinned driver image.
 - Cross-links:

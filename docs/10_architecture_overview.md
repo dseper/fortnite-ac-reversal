@@ -1,7 +1,6 @@
 ---
 title: EAC Architecture Overview (Fortnite)
 layer: kernel
-status: final
 last_updated: 2026-12-05
 ---
 # EAC Architecture Overview (Fortnite)
@@ -25,9 +24,8 @@ EAC-EOS deployment. Byte-verified components
 - Backend verdict pipeline on Epic's side.
 
 Classic names (`EasyAntiCheat.sys`, `EasyAntiCheat.exe`,
-`EasyAntiCheat_x64.dll`) are retained in community write-ups about
-pre-EOS EAC titles and are used here only as historical labels — on
-this build, the `_EOS` names above are what is pinned. This document
+`EasyAntiCheat_x64.dll`) are historical labels from pre-EOS EAC titles;
+on this build, the `_EOS` names above are what is pinned. This document
 maps the layers and their boundaries; layer-specific details live in
 their own files.
 
@@ -90,13 +88,12 @@ their own files.
 3. **Game-process modules** — `a.dll`
    (`EasyAntiCheat.packed (1).dll`), `b.dll`
    (`EasyAntiCheat_EOS.dll`, manual-mapped scanner), the
-   `eac_usermode_<13-digit>.dll` hook stub, and the EOS SDK. Partner
-   docs cover this layer: see
+   `eac_usermode_<13-digit>.dll` hook stub, and the EOS SDK. See
    [`./30_usermode_module_layout.md`](./30_usermode_module_layout.md)
    through
    [`./38_ue5_antitamper_integration.md`](./38_ue5_antitamper_integration.md).
 
-4. **Backend** — partner
+4. **Backend** —
    [`./40_backend_verdict_pipeline.md`](./40_backend_verdict_pipeline.md).
 
 ### Trust boundaries
@@ -106,7 +103,7 @@ their own files.
 | svc → Driver               | `DeviceIoControl` on `\\.\EasyAntiCheat_EOS`                        | Device SD restricts open; the IOCTL prologue checks `PsGetCurrentProcess() == session.AuthorizedEprocess` for every handler (set by `SESSION_AUTH`, `0x22E04B`) |
 | Game runtime ↔ svc         | Named section `Global\EasyAntiCheat_EOSBin` + named pipes / events  | Section carries driver image at offset `0x1C` with magic check `*(DWORD*)mapped XOR r15d == 0x9B9BDCD5` (`EAC_IPC_ARCHITECTURE_CRACKED.md`) |
 | Game runtime → Driver      | Indirect: game ↔ svc ↔ driver; game is **not** the `AuthorizedEprocess` | svc is the only caller the IOCTL prologue accepts on this build |
-| svc → Epic backend         | **Direct** HTTPS POST from svc (statically linked libcurl + Schannel) to the two DataRouter endpoints (`SVC_TELEMETRY_ENDPOINTS.md`) | No proxy via game runtime; report blobs are drained from the driver by svc and POSTed to `api.epicgames.dev/.../datarouter` (`AppID=EOSSDK.Anticheat`) and `datarouter.ol.epicgames.com/datarouter` (`AppID=easyanticheat`). Partner [`./39_telemetry_channel.md`](./39_telemetry_channel.md). |
+| svc → Epic backend         | **Direct** HTTPS POST from svc (statically linked libcurl + Schannel) to the two DataRouter endpoints (`SVC_TELEMETRY_ENDPOINTS.md`) | No proxy via game runtime; report blobs are drained from the driver by svc and POSTed to `api.epicgames.dev/.../datarouter` (`AppID=EOSSDK.Anticheat`) and `datarouter.ol.epicgames.com/datarouter` (`AppID=easyanticheat`). See [`./39_telemetry_channel.md`](./39_telemetry_channel.md). |
 
 ### Runtime lifecycle
 
@@ -123,7 +120,7 @@ their own files.
 5. On exit the driver tears callbacks down; the service stays loaded until
    the launcher closes.
 
-### Where this doc sits
+### Scope
 
 This file is the index. Every other kernel-layer doc assumes the terminology
 established here and in [`./00_glossary.md`](./00_glossary.md).
@@ -150,7 +147,7 @@ for the per-component surface.
   `EAC_IPC_ARCHITECTURE_CRACKED.md`.
 - Microsoft Docs — Windows services, kernel-mode driver installation.
   <https://learn.microsoft.com/windows-hardware/drivers/>
-- UnknownCheats — EAC subforum index (general background; see partner
+- UnknownCheats — EAC subforum index (general background; see
   [`./45_references_and_sources.md`](./45_references_and_sources.md)
   for per-topic threads).
 
@@ -159,26 +156,30 @@ for the per-component surface.
 
 ## Part 2 — Full kernel driver walkthrough
 
-> **Read this header first.** Part 2 was written against the 40.2 MB
-> v3.2.0.0 reference driver and absorbs a mix of current-build and
-> older byte evidence. Specific offsets and disassembly details inside
-> Part 2 that pre-date 2026-11-20 have **not** all been re-verified
-> against the current 46.2 MB `EasyAntiCheat_EOS.sys` sample
-> (TimeDateStamp `0x6AFBE7DD`, SHA256 `3eabcfe9…c5d2b`). The structural
-> claims (DriverEntry orchestration, callback inventory, IOCTL
-> surface, ETW-TI role, VAD walker role, module-manifest tag scheme,
-> hash-dispatch pattern, minifilter altitude) hold across both
-> builds; the exact RVAs and instruction sequences inside each
-> handler are a per-build re-derive job. Part 1 above is the
-> current-pin architectural view; the master dossier
+> **Build scope.** The walkthrough below was written against the 40.2 MB
+> v3.2.0.0 reference driver and mixes current-build and older byte
+> evidence. Offsets and disassembly details that pre-date 2026-11-20
+> have **not** all been re-verified against the current 46.2 MB
+> `EasyAntiCheat_EOS.sys` sample (TimeDateStamp `0x6AFBE7DD`, SHA256
+> `3eabcfe9…c5d2b`). Structural claims (DriverEntry orchestration,
+> callback inventory, IOCTL surface, ETW-TI role, VAD walker role,
+> module-manifest tag scheme, hash-dispatch pattern, minifilter altitude)
+> hold across both builds; exact RVAs and instruction sequences inside
+> each handler require per-build re-derivation. The current-pin
+> architectural view is above; the master dossier
 > (`../FORTNITE_EAC_COMPLETE.md`) is the current-pin byte reference.
 
-*Comprehensive deep dive — PE layout, DriverEntry, callbacks, IOCTLs, ETW-TI, VAD walker, 45-tag module manifest, hash dispatch, minifilter.*
+*PE layout, DriverEntry, callbacks, IOCTLs, ETW-TI, VAD walker, 45-tag module manifest, hash dispatch, minifilter.*
 
+The driver is the trust root: security-sensitive decisions are answered
+in kernel mode. The driver observes the system through documented kernel
+callback APIs — no inline hooking of ntoskrnl, no SSDT hooking, nothing
+PatchGuard would flag — and the user-mode agent reports the driver's
+observations to Epic's backend.
 
-The trust root. The user-mode agent could be lied to by anything in userspace, so EAC's design is "whenever something is security-sensitive, ask the driver." The driver observes the system through legal kernel callback APIs — no inline hooking of ntoskrnl, no SSDT shenanigans, nothing PatchGuard would blow up on — and the user-mode agent is really a reporting agent that bubbles the driver's observations to Epic's backend.
-
-This doc is **the complete kernel-side reversal.** Byte-level offsets, every callback, every IOCTL, the ETW-TI subscription, the hash-dispatched API resolver, the flattened command dispatcher, the 46→45 module manifest. If something lives in kernel memory, it's catalogued here.
+This document covers the kernel-side reversal: byte-level offsets,
+callbacks, IOCTLs, the ETW-TI subscription, the hash-dispatched API
+resolver, the flattened command dispatcher, and the 46→45 module manifest.
 
 ---
 
@@ -186,7 +187,7 @@ This doc is **the complete kernel-side reversal.** Byte-level offsets, every cal
 
 ### Build fingerprint
 
-Current build (Nov 26 2026 Fortnite client PE; driver PE TimeDateStamp `0x6AFBE7DD` = 2026-11-17 05:36:29 UTC — live-verified cycle 3 `LIVE_DRIVER_PE_REFINGERPRINT.md`):
+Current build (Nov 26 2026 Fortnite client PE; driver PE TimeDateStamp `0x6AFBE7DD` = 2026-11-17 05:36:29 UTC; `LIVE_DRIVER_PE_REFINGERPRINT.md`):
 
 ```
 File size      : 46,171,808 bytes (~46 MB on disk)
@@ -209,14 +210,13 @@ LoadConfig     : GuardFlags=0x100 (IMAGE_GUARD_RF_INSTRUMENTED), GuardCFFunction
                    : CFG target table absent — CFG not enforced
 ```
 
-> **Legacy-cert correction.** Earlier community notes describing the leaf as "EasyAntiCheat Oy" are byte-refuted against the current driver. That cert is the LEGACY identity; only `EasyAntiCheat_EOS_Setup.exe` still carries it (expired 2026-10-29, chain still verifiable via countersignature timestamp). The current kernel driver, EOSSDK, launcher and client PE are all signed under the single Epic Games Inc. EV key above. The private "CA11" string that appears in some dumps is an ASN.1 string-adjacency artifact — the byte after `CA1` is `0x31` (SET-OF tag, visually ASCII `"1"`). Real intermediate CN is `DigiCert G4 CodeSigning CA1` (with internal label `Anti-Cheat Integrity Intermediate CA1` observed on the companion chain).
+> **Cert identity.** The leaf is not "EasyAntiCheat Oy"; that is the legacy identity, carried only by `EasyAntiCheat_EOS_Setup.exe` (expired 2026-10-29, chain still verifiable via countersignature timestamp). The current kernel driver, EOSSDK, launcher and client PE are all signed under the single Epic Games Inc. EV key above. The private "CA11" string that appears in some dumps is an ASN.1 string-adjacency artifact — the byte after `CA1` is `0x31` (SET-OF tag, visually ASCII `"1"`). Real intermediate CN is `DigiCert G4 CodeSigning CA1` (with internal label `Anti-Cheat Integrity Intermediate CA1` observed on the companion chain).
 
 Reference prior build (MinaMeow's analysis, UC thread 781475, Nov 14 2026):
 
 ```
-Driver version : v3.2.0.0 (per MinaMeow — note she pasted the SERVICE EXE hash,
-                 not the driver hash, in her post — the hash 0bbe6d48...340b9 is
-                 actually EasyAntiCheat_EOS.exe, not the driver)
+Driver version : v3.2.0.0 (per MinaMeow; the hash 0bbe6d48...340b9 in
+                 that post is EasyAntiCheat_EOS.exe, not the driver)
 File size      : 40,189,592 bytes
 Entry point    : 0x26F738
 Source thread  : https://www.unknowncheats.me/forum/anti-cheat-research/781475-reversal-eac-detection-dma-driver-hwid-collection.html
@@ -224,11 +224,11 @@ Source thread  : https://www.unknowncheats.me/forum/anti-cheat-research/781475-r
 
 **Growth current build vs v3.2.0.0**: +~6 MB file, +~54 KB `.text`, +~6.5 MB monster section.
 
-Toolchain provenance (cycle 2 META10 byte-verified): zero VMProtect section-name hits anywhere in the 7-binary EAC bundle — section names stripped across the board. Driver + user-mode service + launcher were linked with `lld-link` (RSDS GUID tail carries the ASCII marker `"LLD PDB."` = `4C 4C 44 20 50 44 42 2E`). EOSSDK was linked with MSVC `link.exe` (and leaks a Perforce changelist `59613098@Fortnite` in VERSIONINFO). `bdll` / `adll` are post-stripped with a null debug GUID; `bdll` is unsigned and loaded from service ciphertext at runtime.
+Toolchain provenance (byte-verified): zero VMProtect section-name hits anywhere in the 7-binary EAC bundle — section names stripped across the board. Driver + user-mode service + launcher were linked with `lld-link` (RSDS GUID tail carries the ASCII marker `"LLD PDB."` = `4C 4C 44 20 50 44 42 2E`). EOSSDK was linked with MSVC `link.exe` (and leaks a Perforce changelist `59613098@Fortnite` in VERSIONINFO). `bdll` / `adll` are post-stripped with a null debug GUID; `bdll` is unsigned and loaded from service ciphertext at runtime.
 
 ### Layout (v3.2.0.0 reference — current-build has shifted offsets, see Part 1)
 
-Target build fingerprint for this teardown: 40 MB driver (v3.2.0.0), 9 sections, entry at end of `.text` (`0x26F738`). The current build (driver TDS 2026-11-20) has grown to 46 MB with entry at `0x27C438` and `.text` extended to `0x27C464` (see Part 1). If your `.sys` is smaller / entry at start, you have a different build — the *patterns* here apply, the numbers may have shifted.
+Reference build: 40 MB driver (v3.2.0.0), 9 sections, entry at end of `.text` (`0x26F738`). The current build (driver TDS 2026-11-20) has grown to 46 MB with entry at `0x27C438` and `.text` extended to `0x27C464` (see Part 1). The *patterns* here apply across builds; numbers may have shifted.
 
 ```
 .text     0x1000    - 0x26F764   plain MSVC code (~1490 functions w/ unwind)
@@ -240,7 +240,7 @@ Target build fingerprint for this teardown: 40 MB driver (v3.2.0.0), 9 sections,
 (unnamed) 0x375000  + 0x7E00   <- the "cage" (exec, ~52 KB)
 (unnamed) 0x37D000  + 0x2316000 (~35 MB monster section)
 .pdata    0x2693000 (0x103E0, 5544 RUNTIME_FUNCTIONs — v3.2.0.0)
-          current build: 5,602 RUNTIME_FUNCTIONs (cycle 1 G029):
+          current build: 5,602 RUNTIME_FUNCTIONs:
             1,405 no-handler · 4,094 EHANDLER · 69 EHANDLER|UHANDLER · 34 CHAININFO
             all 4,163 exception-carrying UNWIND_INFO route through a single
             __C_specific_handler-shape stub at 0x1400479f8
@@ -252,7 +252,7 @@ Target build fingerprint for this teardown: 40 MB driver (v3.2.0.0), 9 sections,
 - **Entry point at the END of `.text`** (`0x26F738` in v3.2.0.0; `0x27C438` in the current Nov 20 2026 build). Easy to miss.
 - **"Image B" at `0x37D350 – 0x46A616`** — another ~1 MB of plain code with 4054 of its own pdata functions inside the monster section. The rest (`0x46A616` up to `~0x2693000`) is the compressed blob.
 - **`.text` internal calls: 7586. Image B internal: 5815. Cross-calls between them: zero.** They only meet through the cage and pointer tables.
-- **Import table: exactly ONE import.** `FLTMGR.SYS!FltRegisterFilter` (import dir `0x30CCA0`, IAT `0x30CCD8`). **Never called.** Zero static xrefs. It's only there to force fltmgr to load before `eac.sys`.
+- **Import table: exactly ONE import.** `FLTMGR.SYS!FltRegisterFilter` (import dir `0x30CCA0`, IAT `0x30CCD8`). **Never called.** Zero static xrefs. It exists only to force fltmgr to load before `eac.sys`.
 - **Debug directory `0x30CBE0`** has entries zeroed, but leftover strings sit right below:
   - `"RSDSd2L"` at `0x30CC18`
   - `"LLD PDB."` at `0x30CC24`
@@ -268,7 +268,7 @@ Target build fingerprint for this teardown: 40 MB driver (v3.2.0.0), 9 sections,
 
 ### Entry chain (`0x26F738` — v3.2.0.0 reference; current build entry is `0x27C438`)
 
-> The disassembly below was captured against v3.2.0.0. The current build moved the entry point to `0x27C438` and enlarged `.text` to `0x27C464` — the `[rip + 0xa6a79]` -> `0x316188` displacement and the `0x6595E` main address have not been re-verified against the new build. Treat the structure as representative; re-pull exact offsets from your own binary before using them.
+> The disassembly below was captured against v3.2.0.0. The current build moved the entry point to `0x27C438` and enlarged `.text` to `0x27C464` — the `[rip + 0xa6a79]` -> `0x316188` displacement and the `0x6595E` main address have not been re-verified against the new build. The structure is representative; exact offsets require per-build verification.
 
 ```asm
 0x26F708  mov    rax, qword ptr [rip + 0xa6a79]     ; -> 0x316188
@@ -328,19 +328,19 @@ Appears exactly once in the whole 40 MB. Runs callback logic on a caller-supplie
 0x23B9D7  C3            ret
 ```
 
-### 2.c — The hash mix (CHANGED in current build)
+### 2.c — The hash mix
 
 **Old build (MinaMeow v3.2.0.0)**: splitmix64 finalizer, constant `0x9E3779B185EBCA87`, 1071 sites.
 
 **Current build**: custom fmix64 variant, primary multiplier `0xFF51AFD7ED558CCD`, 1176 sites in driver `.text`. `0x9E3779B185EBCA87` has **0 occurrences** in the current driver.
 
-> **Mischaracterization correction (cycle 2 G022).** The routine is NOT standard Murmur3 fmix64. It is a **custom variant**: multiplier `M1` (= `0xFF51AFD7ED558CCD`) is reused twice, the right-shift amount is **variable, taken from the top 4 bits of the first multiply's output**, and the terminator XORs the original input back in. MurmurHash3's second multiplier `0xC4CEB9FE1A85EC53` has 0 sites in the driver. Image-wide, 1,132 of 1,176 call sites confirm the custom-variant structure.
+> **Custom variant, not standard fmix64.** The routine is NOT standard Murmur3 fmix64. Multiplier `M1` (= `0xFF51AFD7ED558CCD`) is reused twice, the right-shift amount is **variable, taken from the top 4 bits of the first multiply's output**, and the terminator XORs the original input back in. MurmurHash3's second multiplier `0xC4CEB9FE1A85EC53` has 0 sites in the driver. Image-wide, 1,132 of 1,176 call sites confirm the custom-variant structure.
 >
-> **Also corrected**: the historical community claim of "1,059 unresolved hashes" is wrong. Those 1,059 per-call-site `imm64` constants **are not hash outputs** — they are per-site salts/multipliers that get `imul`'d against the hash output of a runtime register input to produce a composite table index. 51M hash evaluations across 11 schemes and 3 transforms yielded **zero preimages**. No preimage exists because those constants were never the hash output in the first place.
+> **Per-site salts.** The community claim of "1,059 unresolved hashes" is incorrect. Those 1,059 per-call-site `imm64` constants **are not hash outputs** — they are per-site salts/multipliers that get `imul`'d against the hash output of a runtime register input to produce a composite table index. 51M hash evaluations across 11 schemes and 3 transforms yielded **zero preimages**; the constants were never hash outputs.
 
-**Impact**: hash-reverse tables derived against MinaMeow's splitmix64 constant are now invalid for the driver. New tables must be built against `0xFF51AFD7ED558CCD`.
+**Impact**: hash-reverse tables derived against MinaMeow's splitmix64 constant are invalid for the driver. New tables must be built against `0xFF51AFD7ED558CCD`.
 
-Note: the user-mode agent DLL (`b.dll`) still has 4 sites of the old `0x9E3779B185EBCA87` — different hash functions per module.
+The user-mode agent DLL (`b.dll`) has 4 sites of the old `0x9E3779B185EBCA87` — different hash functions per module.
 
 Pattern:
 
@@ -359,7 +359,7 @@ Pattern:
 0x214D7   xor  rbx, rdi                ; = final id
 ```
 
-**Current build** uses the same shape with `movabs rax, 0xFF51AFD7ED558CCD` in place of the splitmix64 constant, plus the custom variant's variable-shift / double-multiply / XOR-with-input tail noted above. Offsets have shifted — the pattern now lives further into the enlarged `.text` section.
+**Current build** uses the same shape with `movabs rax, 0xFF51AFD7ED558CCD` in place of the splitmix64 constant, plus the custom variant's variable-shift / double-multiply / XOR-with-input tail noted above. Offsets have shifted — the pattern sits further into the enlarged `.text` section.
 
 ### 2.d — Hash-dispatched API resolving
 
@@ -393,7 +393,7 @@ The **actual "protection" of the call surface.** Every resolved call looks like 
 
 Head-pointer cells sit in `.data` / `.rdata` (near `0x302xxx`). Per-site index dictionaries live at `0x30B6C0 – 0x30BE14` (arrays of negative-looking dwords, `FFDB45xx` style).
 
-**Result: static analysis shows no API surface at all. IDA shows nothing.** That's the point.
+**Result: static analysis shows no API surface; IDA shows nothing.**
 
 ### 2.e — Flattening + selector + kill switches (feature flags)
 
@@ -428,7 +428,7 @@ Head-pointer cells sit in `.data` / `.rdata` (near `0x302xxx`). Per-site index d
           cmp  edx, 1                     ; == 1 -> primary path
 ```
 
-**EAC can switch individual detection routines on/off per session, per game, remotely, by just setting bits in the request.** Bypass one check and you haven't bypassed the system — the backend just rotates a flag. This IS the trust-score mechanism in practice. See [04 user-mode agent](04-user-mode-agent.md) for the backend side.
+**EAC can switch individual detection routines on/off per session, per game, and remotely by setting bits in the request.** Bypassing one check does not bypass the system: the backend can rotate a flag. This is the trust-score mechanism in practice. See [04 user-mode agent](04-user-mode-agent.md) for the backend side.
 
 Other flattened routines with the same pattern:
 
@@ -442,11 +442,13 @@ Other flattened routines with the same pattern:
 
 Rule of thumb: **anything ≥ ~`0x600` bytes is flattened.**
 
-### 2.f — The 34 MB blob (CORRECTION — it's PLAIN, not encrypted/compressed)
+### 2.f — The 34 MB blob (plain, not encrypted or compressed)
 
 `0x46A616` up to `~0x2692400` raw. **Plain unencrypted VM stream / handler store.**
 
-**Correction note:** Earlier revisions of this doc (and some third-party writeups) described this blob as Oodle-compressed. MinaMeow's current-build teardown (Nov 2026) tested this and confirmed the blob is **plain** — the Oodle codec names present in `.rdata` at `0x30C9B0 – 0x30CB48`:
+The blob is **plain**, not Oodle-compressed (tested in MinaMeow's current-build
+teardown, Nov 2026). The Oodle codec names present in `.rdata` at
+`0x30C9B0 – 0x30CB48`:
 
 ```
 Kraken Selkie Mermaid Leviathan Hydra LZHLW LZBLW LZNIB LZNA LZB16
@@ -457,11 +459,11 @@ Optimal1..Optimal5 HyperFast1..HyperFast4
 
 ...are **compiled-in but unused** against this particular blob. The Oodle decompressor is present (part of the 5544 functions), but the "monster section" payload after `0x46A616` is **plain handler/VM stream bytecode** that gets interpreted directly by the custom VM. No decompression step is performed on the blob itself; VMProtect-style handlers walk it in place.
 
-This is actually *worse* for a reverser than if it were compressed — the blob's size (~34 MB) is entirely in-band obfuscation that slows your tooling without meaningful protection. MinaMeow's words: "a giant plain 34 MB handler blob that slows your tooling down way more than it actually protects anything."
+The blob's size (~34 MB) is entirely in-band obfuscation that slows tooling without meaningful protection.
 
-### Why this correction matters
+### Implication
 
-Previous common assumption: "crack the Oodle key and the blob reveals cheat-rules-like data." Actual reality: the blob **is** the VM program — walking it with an Oodle decoder gives you garbage. The way to understand the blob is to reverse the VM interpreter + handler dispatch, then disassemble the bytecode in place.
+The blob **is** the VM program — walking it with an Oodle decoder yields garbage. Understanding it requires reversing the VM interpreter and handler dispatch, then disassembling the bytecode in place.
 
 ---
 
@@ -475,7 +477,7 @@ Hash own `.text`, compare to baked-in SHA256, bail on mismatch. Catches naive "p
 
 ### 3.2 — Kernel API resolution by name
 
-Older builds (pre-2019) had static imports. Current builds have maybe five imports; everything else is resolved at runtime via `MmGetSystemRoutineAddress`, cached into a global struct, XORed with a per-boot cookie so a kernel memory snapshot doesn't leak a clean pointer table.
+Older builds (pre-2019) had static imports. Current builds have maybe five imports; everything else is resolved at runtime via `MmGetSystemRoutineAddress`, cached into a global struct, XORed with a per-boot cookie so a kernel memory snapshot does not leak a clean pointer table.
 
 ### 3.3 — Device + symlink
 
@@ -512,7 +514,7 @@ Current builds install:
 
 ---
 
-## Part 4 — IOCTL dispatcher — where you'll live
+## Part 4 — IOCTL dispatcher
 
 ```c
 NTSTATUS eac_dispatch_ioctl(PDEVICE_OBJECT dev, PIRP irp)
@@ -531,19 +533,19 @@ NTSTATUS eac_dispatch_ioctl(PDEVICE_OBJECT dev, PIRP irp)
 }
 ```
 
-### Byte-verified IOCTL surface (cycle 1 G019 + G005 kit, cycle 1 G010 live)
+### Byte-verified IOCTL surface
 
-The driver exposes **15 IOCTLs**, all `METHOD_NEITHER`, codes in the range `0x22E007 .. 0x22E06B` on `FILE_DEVICE_UNKNOWN`. The symbolic names in the table below are community convention — the raw codes are what the driver actually dispatches.
+The driver exposes **15 IOCTLs**, all `METHOD_NEITHER`, codes in the range `0x22E007 .. 0x22E06B` on `FILE_DEVICE_UNKNOWN`. The symbolic names in the table below are community convention — the raw codes are what the driver dispatches.
 
-**`0x22E043` is byte-proven** (cycle 1 G010): it is the **NtVirtualMemory arbitrate channel** called by the usermode stub's 8 `Nt*VirtualMemory` trampolines (`NtAllocateVM`, `NtReadVM`, `NtWriteVM`, `NtProtectVM`, `NtQueryVM`, `NtFreeVM`, `NtFlushVM`, `NtSetInformationVM`). The stub builds a 40-byte record, submits it as both input and output, and if the driver returns `al != 0` with an override at `[rsp+0x38]/[rsp+0x48]`, the real ntdll syscall is **never executed** — the driver's substituted values are returned instead. If `al == 0` the call forwards to the cached real ntdll fn-ptr. This is a log-and-arbitrate channel, not a pure inline reply.
+**`0x22E043` is byte-proven**: it is the **NtVirtualMemory arbitrate channel** called by the usermode stub's 8 `Nt*VirtualMemory` trampolines (`NtAllocateVM`, `NtReadVM`, `NtWriteVM`, `NtProtectVM`, `NtQueryVM`, `NtFreeVM`, `NtFlushVM`, `NtSetInformationVM`). The stub builds a 40-byte record, submits it as both input and output, and if the driver returns `al != 0` with an override at `[rsp+0x38]/[rsp+0x48]`, the real ntdll syscall is **never executed** — the driver's substituted values are returned instead. If `al == 0` the call forwards to the cached real ntdll fn-ptr. This is a log-and-arbitrate channel, not a pure inline reply.
 
-> **IOCTL semantic correction.** Earlier drafts of `DETECTION_ioctl_semantics.md §4.7` described `0x22E043` as an inline/constant-reply channel. That is refuted — the live-verified behavior is the arbitrate semantic above.
+> **`0x22E043` semantics.** Live-verified behavior is the arbitrate semantic above, not an inline/constant-reply channel.
 
-**13/15 other handler shapes** remain unresolved from static alone (per G005 dynamic kit requirements). Resolving them requires live game session + WinDbg on the device object; the symbolic inventory below is community lore that matches dispatcher *shape* but has not been byte-proven per-code.
+**13/15 other handler shapes** remain unresolved from static analysis alone. Resolving them requires a live game session + WinDbg on the device object; the symbolic inventory below is community convention that matches dispatcher *shape* but has not been byte-proven per code.
 
 ### The XOR key
 
-32-bit, randomized at driver init, stored encrypted with the boot cookie in the device context. Lift live with a kernel debugger; statically it looks like another global. First time I reversed EAC I spent an afternoon wondering why IOCTL codes didn't match anything sensible until I caught the xor.
+32-bit, randomized at driver init, stored encrypted with the boot cookie in the device context. Lift live with a kernel debugger; statically it looks like another global.
 
 ### Session auth at CREATE time
 
@@ -556,7 +558,7 @@ Driver verifies the signature chain against a baked-in Epic public key, confirms
 
 ### IOCTL inventory
 
-Symbolic names mine; numbers rotate per version.
+Symbolic names are community convention; numbers rotate per version.
 
 | IOCTL | Purpose |
 |-|-|
@@ -572,7 +574,7 @@ Symbolic names mine; numbers rotate per version.
 | `DRIVER_LIST` | Loaded kernel drivers + hashes + signer cert thumbprints + **WDAC block-list match state**. |
 | `CALLBACK_DUMP` | Enumerate `PsSet*` callback entries + Ob entries, hash owning driver each. |
 | `PHYS_READ` | Physical-memory read via `MmMapIoSpace`. Classic current build; gone on EOS variant. |
-| `SELF_CHECK` | Driver signs `(hash || nonce || bootCookie)` with RSA (likely RSA-2048 or RSA-4096; see Part 12 for correction and embedded-key count). Agent forwards to backend. |
+| `SELF_CHECK` | Driver signs `(hash || nonce || bootCookie)` with RSA (likely RSA-2048 or RSA-4096; see Part 12 for embedded-key count). Agent forwards to backend. |
 | `HEARTBEAT` | Keepalive. |
 | `REPORT_FLAG` | Agent → driver: "I found this, add to session report." |
 
@@ -607,7 +609,7 @@ Reacts only on threads in a protected process. Reads `StartAddress` from `ETHREA
 | EAC's own modules | ok |
 | `ntdll!LdrpInitializeThunk` | ok (normal creation path) |
 | Non-whitelisted module | flag |
-| Not in **any** LDR module | **flag hard** |
+| Not in **any** LDR module | **flag (high severity)** |
 
 That last case is "a thread started in a VAD region with no backing module" — shellcode or a manually-mapped image.
 
@@ -644,15 +646,13 @@ Referenced by six record walkers (`0x1F17BA – 0x1F1EBB`, `0x252DC0 – 0x25312
 (*(u32*)record ^ (id * -0x5163F18C)) == 0xE7AECCAE
 ```
 
-> **OBSOLETE after Nov 2026 rotation.** Both `0xE7AECCAE` and `-0x5163F18C` have **zero occurrences** in the current driver `.text` (byte-scanned Nov 20 2026). The new magic has not yet been identified — **do not use this constant on the current build.** The walker addresses above are also v3.2.0.0 offsets; re-locate them in the enlarged `.text`.
+> **Obsolete in the Nov 2026 build.** Both `0xE7AECCAE` and `-0x5163F18C` have **zero occurrences** in the current driver `.text` (byte-scanned Nov 20 2026). The replacement magic is unidentified; this constant does not apply to the current build. The walker addresses above are v3.2.0.0 offsets and must be re-located in the enlarged `.text`.
 
 Version compare at `record+4`, bounds at `+0x110` / `+0x114`.
 
 ---
 
 ## Part 6 — The handle strip — `ObRegisterCallbacks`
-
-The piece everyone writes about.
 
 ### Registration
 
@@ -711,13 +711,13 @@ OB_PREOP_CALLBACK_STATUS eac_pre_proc_handle(PVOID ctx,
 }
 ```
 
-### Non-obvious things about the strip
+### Properties of the strip
 
-**1. It's in-place and total.** `OpenProcess` returns a handle that "works" but is neutered. `NtReadVirtualMemory` on it returns `ACCESS_DENIED`. This used to catch beginner cheat devs in 2018; everyone knows now.
+**1. It is in-place and total.** `OpenProcess` returns a handle that works but is neutered. `NtReadVirtualMemory` on it returns `ACCESS_DENIED`.
 
-**2. "Trusted opener" is authenticode cert-hash on the opener's image.** Renaming your tool to `EasyAntiCheat.exe` does not make it trusted.
+**2. "Trusted opener" is authenticode cert-hash on the opener's image.** Renaming a tool to `EasyAntiCheat.exe` does not make it trusted.
 
-**3. The strip is not a block — it's a detection.** EAC logs every attempt with opener pid and command line. Your cheat just got reported even though the handle "succeeded."
+**3. The strip is not a block — it is a detection.** EAC logs every attempt with opener pid and command line; the attempt is reported even though the handle succeeded.
 
 ### Thread strip mask
 
@@ -729,11 +729,11 @@ THREAD_SET_CONTEXT | THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME
 
 ---
 
-## Part 6a — The decoy minifilter (`FltRegisterFilter`) — honeypot, not a real hook
+## Part 6a — The decoy minifilter (`FltRegisterFilter`) — not a real hook
 
-The single static import `FLTMGR.SYS!FltRegisterFilter` **does fire** at init. It just doesn't do what an analyst would expect.
+The single static import `FLTMGR.SYS!FltRegisterFilter` **does fire** at init, but not as a normal filter.
 
-Byte-verified layout (cycle 2 G009 — `GOTCHA_minifilter_decoy.md`):
+Byte-verified layout (`GOTCHA_minifilter_decoy.md`):
 
 ```
 FLT_REGISTRATION  @ 0x140311e00   Size=0x70, Version=0x203
@@ -748,16 +748,16 @@ VMENTER seed = 0xc16b54338d570354
 
 **Index 2 uses major function `0xFF`**, which is outside the real Windows `IRP_MJ_*` range (highest real value is `IRP_MJ_PNP = 0x1B`). FltMgr will **never dispatch `MJ = 0xFF`** in V203; the handler at `0x1402480e4` is unreachable through the filter manager.
 
-A 6,464-line devirtualization of the filter body at `0x14038d940` (behind the VMENTER seed) confirms it is a **decoy / anti-analyst honeypot**:
+A 6,464-line devirtualization of the filter body at `0x14038d940` (behind the VMENTER seed) confirms it is a **decoy with no filter behavior**:
 
 - Zero `PCFLT_CALLBACK_DATA` field reads
 - Zero `FltGet*` calls
 - Zero `IRP_MJ_*` comparisons
 - Zero string comparisons against filesystem paths
 
-Nothing in the body touches the minifilter ABI. The entire filter is there to burn analyst time: a reverser lands on `FltRegisterFilter`, follows the `OperationRegistration` table, hits the custom `0xFF` major, descends into a 6,000+ line VM body, and emerges with no behavior. The `0x1402480e4` PreOp VA is specifically **not** the same as the stub VAs at index 0/1 (`0x24809A` region) — prior community notes conflating them are wrong.
+Nothing in the body touches the minifilter ABI. The filter functions as a decoy: following the `OperationRegistration` table reaches the custom `0xFF` major and a 6,000+ line VM body with no filter behavior. The `0x1402480e4` PreOp VA is **not** the same as the stub VAs at index 0/1 (`0x24809A` region).
 
-**Operational consequence**: don't treat EAC as a filesystem filter. It is not. The minifilter import is load-order plumbing plus honeypot; all real I/O observation happens through the callbacks in Part 5, the Ob strip in Part 6, and the ETW-TI subscription in Part 8.
+**Operational consequence:** The minifilter import is load-order plumbing plus decoy; all real I/O observation happens through the callbacks in Part 5, the Ob strip in Part 6, and the ETW-TI subscription in Part 8.
 
 ---
 
@@ -776,17 +776,17 @@ HKLM\BCD00000000                                             (BCD writes — mou
 HKLM\SOFTWARE\Microsoft\Cryptography                         (MachineGuid)
 ```
 
-Callback doesn't block — logs and flags. **BCD writes while Fortnite is live flag high severity** (that's where you'd toggle test-signing-mode).
+Callback does not block — it logs and flags. **BCD writes while Fortnite is live flag high severity** (where test-signing-mode is toggled).
 
 Note on BCD: the persistent BCD lives on disk at `C:\Boot\BCD` (BIOS) or `EFI System Partition\EFI\Microsoft\Boot\BCD` (UEFI). `HKLM\BCD00000000` is a mount by `bcdedit` and similar tools. Direct file modification bypasses the registry callback but is catchable via NTFS filter / Measured Boot drift.
 
-### Service / persistence surface (cycle 3 live)
+### Service / persistence surface
 
 The driver watches the service keys above because **its own kernel service entry does not persist**. Live state:
 
 - **No persistent `EasyAntiCheat_EOSSys` kernel service** in the registry at rest. The driver `.sys` is loaded **transiently via `NtLoadDriver`** at game launch, then unloaded (or just left-in-place but service key removed) once the session ends.
 - **User-mode service `EasyAntiCheat_EOS`**: `WIN32_OWN_PROCESS`, **32-bit** (`WOW64=0x14C`), `DEMAND_START`, runs as `LocalSystem`. `PROTECTION_LEVEL=NONE` (**not PPL**). `SERVICE_SID_TYPE=NONE`. `RequiredPrivileges` empty. `FailureActions` empty. Default inherited ACL (not hardened).
-- **SCM SDDL** carries a non-default `(A;;RPWPRC;;;WD)` ACE granting `Everyone` `SERVICE_START + SERVICE_STOP + READ_CONTROL`. That explains why the Epic Launcher can start the service without a UAC prompt — and it is also why a user-mode spoofer / killer never needs to touch the registry to stop EAC's user-mode side.
+- **SCM SDDL** carries a non-default `(A;;RPWPRC;;;WD)` ACE granting `Everyone` `SERVICE_START + SERVICE_STOP + READ_CONTROL`. This allows the Epic Launcher to start the service without a UAC prompt, and allows a user-mode spoofer/killer to stop EAC's user-mode side without touching the registry.
 - Persistent anchors under `HKLM\SOFTWARE\WOW6432Node\EasyAntiCheat_EOS` survive reboot and can be mined at next launch:
   - `ErrRpt_LastInitInfo1` = `0xFFFFF80674450000` (last driver kernel VA — leaks the prior-session KASLR base to any `HKLM\SOFTWARE` reader).
   - `ErrRpt_LastInitInfo2` = `0x02C57000` (loaded image size).
@@ -799,7 +799,7 @@ The driver watches the service keys above because **its own kernel service entry
 
 **The Microsoft-Windows-Threat-Intelligence ETW provider.** GUID: `{F4E1897C-BB5D-5668-F1D8-040F4D8DD344}`.
 
-Kernel ETW provider that emits events **from inside ntoskrnl** for specific suspicious operations. The PPL (Protected Process Light) gate everyone cites applies to **user-mode consumers** of Microsoft-Windows-Threat-Intelligence — a user-mode process has to be running as PPL (anti-malware-light) to subscribe. **Kernel-mode subscribers (via `EtwRegister` / `EtwRegisterEx`) do not need PPL** — there is no PPL check on the kernel path at all. EAC subscribes from the driver, so the PPL mechanism is not involved; the WHQL cross-signature is what got the driver loaded, not what "qualifies" it for TI.
+Kernel ETW provider that emits events **from inside ntoskrnl** for specific suspicious operations. The PPL (Protected Process Light) gate applies to **user-mode consumers** of Microsoft-Windows-Threat-Intelligence — a user-mode process has to be running as PPL (anti-malware-light) to subscribe. **Kernel-mode subscribers (via `EtwRegister` / `EtwRegisterEx`) do not need PPL** — there is no PPL check on the kernel path at all. EAC subscribes from the driver, so the PPL mechanism is not involved; the WHQL cross-signature is what got the driver loaded, not what "qualifies" it for TI.
 
 ### What TI reports
 
@@ -831,9 +831,9 @@ shm ALLOC refused (EAC TI AllocVm)
 
 The spoofer uses shared-memory IPC (`\BaseNamedObjects\EacEmuShm`) for user-mode cheat code to request kernel operations. When the driver detects EAC's TI subscription is active, it **refuses to perform PATCH_PTE or ALLOC on behalf of user-mode**, because those would generate TI events the EAC agent relays.
 
-**The spoofer loses capability when EAC is watching.** Real commercial spoofers either:
+**The spoofer loses capability when EAC is watching.** Commercial spoofers either:
 1. Load **before** EAC's ETW subscription registers (race at boot).
-2. Use operations that don't trigger TI events (physical-memory PTE writes, direct MMIO).
+2. Use operations that do not trigger TI events (physical-memory PTE writes, direct MMIO).
 3. Accept the restriction and operate in constrained ways.
 
 ### Other ETW providers EAC may subscribe to (plausible, not all confirmed)
@@ -855,7 +855,7 @@ The spoofer uses shared-memory IPC (`\BaseNamedObjects\EacEmuShm`) for user-mode
 
 ## Part 9 — The VAD walker
 
-This is how EAC catches manually-mapped cheats. The VAD tree is Windows' record of every committed region of virtual memory: every module, heap, `VirtualAlloc`. A manually-mapped DLL doesn't appear in `PEB->Ldr` (loaded outside `LoadLibrary`), but its allocation still shows as a VAD. The agent asks the driver for the VAD tree, compares against LDR, and anything executable in VAD but missing from LDR is suspect.
+This is how EAC catches manually-mapped cheats. The VAD tree is Windows' record of every committed region of virtual memory: every module, heap, `VirtualAlloc`. A manually-mapped DLL does not appear in `PEB->Ldr` (loaded outside `LoadLibrary`), but its allocation still shows as a VAD. The agent asks the driver for the VAD tree, compares against LDR, and anything executable in VAD but missing from LDR is suspect.
 
 ```c
 NTSTATUS eac_walk_vad(PEPROCESS proc, OUT list)
@@ -884,7 +884,7 @@ The `EPROCESS` `VadRoot` offset floats by Windows build. EAC resolves it dynamic
 
 ## Part 10 — The module manifest (plaintext tags)
 
-Four-char plaintext tags with 16-byte blobs sitting right before them. Historically described as "one hash per module" but byte analysis of the new build shows the last few blobs contain x64 code bytes (e.g. `48 8b 00` MOV instructions), suggesting the "hashes" may actually be unrelated code tails bleeding into the tag block — this interpretation needs verification.
+Four-char plaintext tags preceded by 16-byte blobs. Byte analysis of the new build shows the last few blobs contain x64 code bytes (e.g. `48 8b 00` MOV instructions), suggesting the blobs may be unrelated code tails bleeding into the tag block; this interpretation is unverified.
 
 **Offset moved in Nov 20 2026 build**: `0x2CE200` (v3.2.0.0) → `0x303530` (current).
 
@@ -897,9 +897,9 @@ WDIs Wdog WfpC WfpS   ViMm Nhfs   Ntf0 NtFB NtFf NtFL   Obt b PcSi Uswd
 Plcl ScCB SmBf SmMm SmMs
 ```
 
-Note on casing: MinaMeow's post rendered the Ntf group as `NtfB NtfF NtfL`. Byte-level the tags are actually `NtFB NtFf NtFL` (capital F) across both her build and the new one. Her post had a transcription typo.
+The Ntf group tags are `NtFB NtFf NtFL` (capital F) across both builds; MinaMeow's post rendered them as `NtfB NtfF NtfL` (transcription typo).
 
-Prior build also had an `IZ` tag at the end — no longer present. One manifest module got retired or merged.
+The prior v3.2.0.0 build also had an `IZ` tag at the end; it is absent in the current build (one manifest module retired or merged).
 
 ### Confident mappings
 
@@ -921,7 +921,7 @@ Prior build also had an `IZ` tag at the end — no longer present. One manifest 
 | `Cont` / `Dcdd` | Container/message library |
 | `EtwB` | ETW subscription (including TI) |
 
-**Everything is per-module and feature-flagged** (section 2.e). The backend can hot-plug detection modules per game by setting bits in the request. The tags + hashes sit there in plaintext so the loader can do exactly that.
+**Everything is per-module and feature-flagged** (section 2.e). The backend can hot-plug detection modules per game by setting bits in the request. The plaintext tags + hashes let the loader do that.
 
 ### Hook list by module tag
 
@@ -940,13 +940,13 @@ SMBIOS fingerprint                      <- SmBf
 container/message lib                   <- Cont, Dcdd
 ```
 
-### What's NOT present
+### What is NOT present
 
 - **No SSDT patching.**
 - **No inline patching of anything.**
 - **No IAT overwrites.**
 
-Everything EAC does is **official callback interfaces + their own obfuscation on top.** PatchGuard-era clean.
+Everything EAC does is **official callback interfaces plus its own obfuscation**.
 
 ---
 
@@ -969,7 +969,7 @@ Current builds added a second worker on a ~30s cadence doing an **environmental 
 
 ---
 
-## Part 11a — Rules / signature database (byte-anchored, cycle 1 G004)
+## Part 11a — Rules / signature database (byte-anchored)
 
 The **41-sub-pattern** signature database embedded in the driver — historically miscounted as "24 rules" in community notes — is byte-verified as:
 
@@ -984,7 +984,7 @@ This is the structure PatchGuard-adjacent integrity scans walk when the `.sys` c
 
 ---
 
-## Part 11b — Side-channel / instrumentation anchors (cycle 2 META8)
+## Part 11b — Side-channel / instrumentation anchors
 
 Byte-anchored primitive sites in the driver. Each is a single-site occurrence — not a repeating pattern — and each is behind the cage/VM so the plain `.text` addresses below are indicative, not callable:
 
@@ -1007,31 +1007,30 @@ Byte-verified absences: **no `PAGE_GUARD`, no SGX / PKRU, no plaintext LBR / BTS
 Driver verifies, periodically:
 
 - Its own `.text` against a baked-in SHA256.
-- That its callbacks are still registered (nobody unlinked the `PsSet*` entries).
+- That its callbacks are still registered (its `PsSet*` entries were not unlinked).
 - That the `ObCallbacks` table still contains its entry.
 - That its device object is still present.
 
-**Policy: DO NOT BSOD EVER if we can help it.** BSODing legit users because a weird-but-legal AV loaded in the wrong order would be a PR disaster. On self-hash mismatch the session is flagged at maximum severity. The ban eventually lands. The game does not crash.
+**Policy: avoid bugchecks on integrity mismatch.** On self-hash mismatch the session is flagged at maximum severity; the game does not crash and the ban follows from the backend verdict. Bugchecking legitimate but unusual configurations is avoided.
 
 ### Driver self-sign (SELF_CHECK IOCTL)
 
-The driver signs `(hash || nonce || bootCookie)` with an **RSA private key** (CORRECTED Nov 20 2026 — prior "Ed25519" claim was wrong, see below). The signed blob gets forwarded to the backend, backend verifies with the corresponding public key. Fresh signatures per request (nonce + bootCookie) → no replay attacks.
+The driver signs `(hash || nonce || bootCookie)` with an **RSA private key**. The signed blob is forwarded to the backend, which verifies it with the corresponding public key. Fresh signatures per request (nonce + bootCookie) prevent replay.
 
-What's embedded vs resolved at runtime:
+What is embedded vs resolved at runtime:
 - **Embedded in `.rdata`**: the 12 RSA **public** keys used for verification (session-attestation roots, rules.bin signing pubkey, self-check verifier pubkeys). These are plaintext SubjectPublicKeyInfo blobs — see offsets below.
-- **NOT embedded as a plain key constant**: the RSA **private** signing key itself. It is resolved at runtime — most likely TPM-sealed material unwrapped at driver init, or a key the user-mode service hands over the shared pipe during session setup. The driver has a key *handle* in memory while running, not a static key blob you can pattern-match in `.rdata`.
+- **NOT embedded as a plain key constant**: the RSA **private** signing key itself. It is resolved at runtime — most likely TPM-sealed material unwrapped at driver init, or a key the user-mode service hands over the shared pipe during session setup. The driver has a key *handle* in memory while running, not a static key blob that can be pattern-matched in `.rdata`.
 
-**CORRECTION (Nov 20 2026)**: Byte-scan of the driver found 12 RSA SubjectPublicKeyInfo OID matches (`06 09 2A 86 48 86 F7 0D 01 01 01`) in `.rdata`. Zero Ed25519 OID matches (`06 03 2B 65 70`). The driver's signing path is RSA, not Ed25519. One `secp256r1` OID match at offset `0x303F8E` suggests ECDSA-P256 is also supported for alternate paths.
+Byte-scan of the driver found 12 RSA SubjectPublicKeyInfo OID matches (`06 09 2A 86 48 86 F7 0D 01 01 01`) in `.rdata` and zero Ed25519 OID matches (`06 03 2B 65 70`). The driver's signing path is RSA, not Ed25519. One `secp256r1` OID match at offset `0x303F8E` suggests ECDSA-P256 is also supported for alternate paths.
 
 ### Extracting the RSA signing material (hints)
 
-For researchers:
 - Cross-reference from the SELF_CHECK IOCTL handler.
 - The driver contains 12 RSA public keys embedded in `.rdata` (first @ `0x2C035B6`). These are probably: multiple Epic session-attestation pubkeys (for rotation), Anti-Cheat Integrity CA root + intermediate pubkeys, rules.bin signing pubkey, and self-check verification pubkeys.
-- The private signing key is **not** stored as a plain key constant — it's wrapped (TPM-sealed material unwrapped at init, or handed over the pipe at session setup). You will not find it by greping `.rdata`; you have to trace from the SELF_CHECK handler through the key-unwrap routine.
+- The private signing key is **not** stored as a plain key constant — it is wrapped (TPM-sealed material unwrapped at init, or handed over the pipe at session setup). It is not found by grepping `.rdata`; trace from the SELF_CHECK handler through the key-unwrap routine.
 - Sig is likely 256 bytes (RSA-2048) or 512 bytes (RSA-4096), not 64 bytes.
 
-Even if the key material were extracted, the backend verifies the key matches the expected driver version. Rotating your signing key means Epic doesn't recognize your driver.
+Even if the key material were extracted, the backend verifies the key matches the expected driver version; a different signing key is not recognized.
 
 ---
 
@@ -1045,7 +1044,7 @@ Periodically verifies a set of kernel structures and `.text` regions. Modificati
 
 Protected (non-exhaustive):
 
-| Structure | What's protected |
+| Structure | What is protected |
 |-|-|
 | `ntoskrnl.exe` `.text` | Inline hooks = bugcheck |
 | `SSDT` | Patching = bugcheck |
@@ -1111,7 +1110,7 @@ piddrv.sys / piddrv64.sys  (memory primitives)
 
 Separately worth calling out: the `0x37D350 – 0x46A616` region inside the "monster section" contains ~1 MB of plain code with 4054 pdata functions of its own. Zero cross-calls to `.text`. Only accessible via the cage and pointer tables.
 
-This is where the most-sensitive routines live — the pin check implementation, the rules.bin decryptor, the RSA signing path (see Part 12 — the signature scheme was corrected from the previously-assumed Ed25519 to RSA based on byte-scan OID evidence). Researchers refer to it as "Image B."
+This is where the most-sensitive routines live — the pin check implementation, the rules.bin decryptor, the RSA signing path (see Part 12; RSA confirmed by byte-scan OID evidence). Researchers refer to it as "Image B."
 
 Reversing Image B is essentially a separate subproject — its calling convention, its internal pointer table, its handler entries are all isolated from the "normal" code at `.text`.
 
@@ -1119,7 +1118,7 @@ Reversing Image B is essentially a separate subproject — its calling conventio
 
 ## Part 15 — Correctness checklist
 
-Everything above is a map. The specific values you MUST pull from your own binaries before treating as correct constants:
+Values that rotate per build and must be re-derived from the target binaries:
 
 - [ ] Device name (random suffix)
 - [ ] Symbolic link name
@@ -1135,7 +1134,7 @@ Everything above is a map. The specific values you MUST pull from your own binar
 - [ ] Oodle blob offset + size
 - [ ] Image B boundaries
 
-All these rotate across builds. The architecture doesn't.
+All these rotate across builds; the architecture does not.
 
 ---
 
