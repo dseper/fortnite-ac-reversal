@@ -370,6 +370,8 @@ Store path:   EasyAntiCheat/Certificates/   (file store, NOT Windows cert store)
 ```
 
 > **The `CA11` label is a byte artifact.** Prior community notes read the intermediate subject as `Anti-Cheat Integrity CA11` (and inferred a "10 prior rotations" story). That is wrong. The byte immediately after `CA1` in the DER is `0x31`, which is the ASN.1 `SET OF` tag — the same byte also renders as ASCII `'1'` when the DER is string-sliced without respect for TLV boundaries, producing the phantom second `1`. The real CN is `Anti-Cheat Integrity Intermediate CA1`. Treat any doc that still cites `CA11` as string-adjacency drift.
+>
+> **Vendor corroboration (2026-12-14):** Epic's integrity tool shipped in the EAC-site SDK package (`anticheat_integritytool.exe` v3.0.1) carries the literal CA templates `Anti-Cheat Integrity Intermediate CA1` and `Anti-Cheat Integrity CA1`; the `CA11`/`CA10` printable runs there are the same DER tag-byte adjacency. See `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11.1.
 
 This private PKI is used for:
 - Signing rules/blacklist ciphertext (see doc 06) [exact filename `pbrules.bin` carried over from prior community notes — unverified against current corpus]
@@ -398,7 +400,20 @@ game_error.error_service_unavailable     ← EAC service not running or unreacha
 game_error.error_system_configuration    ← HVCI off / TPM absent / etc
 game_error.error_system_version          ← Win10 < 22H2 or ARM64 etc
 game_error.executable_not_hashed         ← game exe not in game.bin catalog
+game_error.error_tool_forbidden          ← forbidden tool detected
+game_error.error_violation               ← internal anti-cheat error
+game_error.error_virtual                 ← disallowed virtual machine
+game_error.error_missing_secure_core_feature       ← "{0} is required to play."
+game_error.error_missing_secure_core_feature_list  ← "{0} are required to play."
 ```
+
+Vendor cross-check (2026-12-14): the full `game_error` table in the
+stock SDK v1.20.1.2 `en_us.cfg` is 18 keys and matches the above once
+the five added rows are included (strings in
+`research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11.5). 15 of the 18
+keys map onto the `EOS_ACCVT_*` violation enum 1..15; the remaining
+three are `error_missing_secure_core_feature`,
+`error_missing_secure_core_feature_list`, and `error_service_unavailable`.
 
 And the user-friendly messages (from launcher wrapper):
 
@@ -579,6 +594,69 @@ The on-host stack is fully recreatable from this dossier. The **server-side** st
 - Private-server interop — document the backend handshake sufficient for an independently created compatible server.
 - Local-stack interop — a client built against the documented EOS SDK surface still has to defeat Fortnite's own `KiUserExceptionDispatcher` page-encryption anti-dump (see doc 07) just to be observable in a debugger.
 - TPM — a self-attested emulator is only accepted where the server allows it, which is not the Fortnite case.
+
+---
+
+## Part 14 — Integrity hash catalogue (`base.bin`), vendor-confirmed (2026-12-14)
+
+The EAC-site SDK package ships Epic's own catalogue tool, which replaces
+the reconstructed catalogue notes in Parts 7-8 with vendor ground truth.
+
+**Tool.** `EOS_AntiCheatTools-win32-x64-2.4.2.zip` ->
+`devtools/anticheat_integritytool.exe`, **Anti-Cheat Integrity Tool
+v3.0.1** (518,584 B, SHA-256 `9C1D96B0...783E1A`, built from
+`C:\jenkins\workspace\eos_sdk_tools_windows\Tools\EAC Integrity Tool\Bin`).
+Three modes: generate (default), `verify <game_dir>`, `list <path>`.
+Args: `-productid`, `-v`, `-inkey` (default `base_private.key`),
+`-incert` (default `base_public.cer`), `-incrl` (revoked mod certs),
+`-outname` (default `base`), `-target_game_dir`, `-target_file`
+(single-file catalogue for packed mods), `-config_file`.
+Non-base (mod) certificates produce a catalogue but no runtime config —
+the shipped `EOS_AntiCheatClient_AddExternalIntegrityCatalog` / "mods
+from outside the game directory" path.
+
+**Run against the repo's own corpus file**
+(`corpus/binaries/eac_config/base.bin`, 46,982 B, magic `EAC\0` + u32
+version 5):
+
+```
+Anti-Cheat Integrity Tool v3.0.1 Copyright (C) Epic Games, Inc.
+[Info] Provided catalogue is version 5.0.
+[Info] 162 files in catalogue:
+Engine/Binaries/ThirdParty/CEF3/Win64/147.0.14+.../chrome_elf.dll
+... (162 paths; full manifest in corpus/binaries/eac_config/base.bin.manifest.txt)
+```
+
+- `list` needs no key, cert, or TPM material: `base.bin` is the
+  **integrity hash catalogue** (per-file hashes + paths), not the sealed
+  pbrules bundle the earlier `EAC_SERVER_PROTOCOL.md` §4.5 note assumed.
+  Paths/hashes are not plaintext in the file; the vendor tool decodes it.
+- Manifest totals: 151 dll, 9 exe, 3 bin, 1 dat, 1 no-ext.
+  `FortniteGame/Binaries/Win64` 68 files (incl. `FortniteClient-Win64-Shipping.exe`,
+  `EOSSDK-Win64-Shipping.dll`, `EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe`,
+  `FortniteBootstrapper.exe`, `FortniteClient-Win64-Shipping_EAC_EOS.exe`,
+  `FortniteClient-Win64-Test_PRE.exe`, `FortniteLauncher.exe`,
+  `configrules.bin`, `NvmlWrapper.dll`), `Engine/Binaries/Win64` 59,
+  `Engine/Binaries/ThirdParty` 20, `Engine/Plugins/Runtime` 6,
+  `FortniteGame/Binaries/ThirdParty` 5, plus single-plugin dirs
+  (Amazon/Luna, JioGames, RazerChroma, NNE OnnxRuntime, Streamline, XeSS).
+- `list corpus/binaries/eac_config/runtime.conf`:
+  `Anti-cheat client configuration: Version: 1; Maximum amount of active
+  client instances: 1; Crash reporter name: N/A; Game binary anti tamper
+  solution: None`.
+- `base.cer` role confirmed: the certificate `-incert` pairs with the
+  signing key to sign the catalogue — "Check that %s is a certificate
+  issued from your game's hash catalogue CA". `game.bin` in the error
+  strings is this same catalogue type; the Fortnite file on disk is
+  `EasyAntiCheat/Certificates/base.bin` + `base.cer` + `runtime.conf`.
+- Config schema (`anticheat_integritytool.cfg`, version 2):
+  `exclude_size_threshold`, `exclude_paths` / `include_paths`,
+  `alias_paths`, `exclude_extensions`, `ignore_files_without_extension`;
+  runtime section: `max_active_game_instances`, `crash_reporter_name`,
+  `anti_tamper_solution_name` (Arxan, Denuvo, Themida, StarForce,
+  VMProtect, SteamDRM, AppSign, Theia, Generic).
+
+Full tables and command snippets: `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11.
 
 ---
 

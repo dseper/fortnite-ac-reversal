@@ -717,6 +717,20 @@ have the `EAC\0` magic + version 5 at offset 0 (verifiable:
 sealed — decrypt happens inside b.dll against a TPM/NCrypt-unsealed
 key. `[ext]` + `[gap]`
 
+> **CORRECTED 2026-12-14 (`[tool]`).** `binaries/eac_config/base.bin` is
+> the **integrity hash catalogue**, not a pbrules bundle and not sealed
+> against the vendor tooling: Epic's Anti-Cheat Integrity Tool v3.0.1
+> (shipped in the EAC-site SDK package, `EOS_AntiCheatTools-win32-x64-2.4.2.zip`)
+> parses it with `list` without any key/TPM material —
+> "Provided catalogue is version 5.0. 162 files in catalogue" — and
+> prints all 162 paths (manifest saved at
+> `corpus/binaries/eac_config/base.bin.manifest.txt`). The file's paths
+> and hashes are not plaintext (decoder lives in the tool), but no
+> secret is required. The rules-bundle taxonomy question stays open
+> because the rules blob is a separate artifact. See
+> `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11.2 and
+> `docs/62_protocol_recreation.md` Part 14.
+
 ---
 
 ## §5 TLS pin posture + MITM feasibility

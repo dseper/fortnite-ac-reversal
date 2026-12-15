@@ -4,6 +4,7 @@ title: EAC + EOS SDK Integration — Byte-Grounded Dossier
 status: rework-r1
 revision: 2
 captured: 2026-12-07
+vendor_baseline: 2026-12-14 — EOS SDK v1.20.1.2 (CL 61032899) headers/tools cross-check; see EOS_SDK_1_20_1_2_VENDOR_BASELINE.md and §M below
 scope: >
   How EasyAntiCheat (the EOS-variant service + driver + launcher) is wired
   into the Epic Online Services SDK (EOSSDK-Win64-Shipping.dll) at the
@@ -57,8 +58,8 @@ the ProtectMessage envelope) or in the EAC service's backend leg on
 | 5 | `EOS_AntiCheatClient_Reserved02` is a **real vtable dispatch**, not a `NotImplemented` stub. The export at VA `0x180e751d0` returns `EOS_InvalidParameters` (0xA) on the null-arg error branch and calls `[[rcx]+0x70]` on the happy path. Earlier claim it "returns EOS_NotImplemented (16)" is wrong. `EOS_AntiCheatClient_Reserved01` **does not exist** in the export table. | [byte] |
 | 6 | The two strings previously framed as byte-anchors — `EOS_AntiCheatServer_BeginSessionOptions.LocalUserId reason: must be null …` and `EOS_AntiCheatServer_ReceiveMessageFromClientOptions.ClientHandle reason: cannot be zero …` — **have 0 hits** in `EOSSDK-Win64-Shipping.dll`. Downgraded to [inf] / deleted. | [byte-neg] |
 | 7 | The P2P socket name `EOSAntiCheat` previously cited as a byte fact has **0 hits** in `EOSSDK-Win64-Shipping.dll`. It is a convention from Epic's Unreal plugin reference, not a byte-anchor; downgraded to [inf]. | [byte-neg] |
-| 8 | The `ViolationType=18 → "No violation"` claim has no byte anchor and contradicts the enum's own `0 = Invalid` row; deleted. The full enum is left as `[inf]` because only the string `IntegrityCatalog` (2 hits) and no `IntegrityCatalog{NotFound,Error,…}` substrings are in the DLL. | [byte-neg] |
-| 9 | The 12 `EOS_AntiCheat_*` error-enum strings (`ClientProtectionNotAvailable` … `DeviceIdAuthIsNotSupported`) are all present (1 hit each) at the file offsets listed in §A.4. Numeric codes (12000..12009) are **doc-inferred** — downgraded to [inf] because the 12004 ↔ 12005 slot shifted once between SDK 1.15 and 1.16. | [byte + inf] |
+| 8 | The `ViolationType=18 → "No violation"` claim has no byte anchor and contradicts the enum's own `0 = Invalid` row; deleted. The full enum is left as `[inf]` because only the string `IntegrityCatalog` (2 hits) and no `IntegrityCatalog{NotFound,Error,…}` substrings are in the DLL. **Update 2026-12-14:** vendor `eos_anticheatclient_types.h` in SDK v1.20.1.2 pins the full `EOS_ACCVT_*` enum 0..15 (see §M, §I). | [byte-neg + hdr] |
+| 9 | The 12 `EOS_AntiCheat_*` error-enum strings (`ClientProtectionNotAvailable` … `DeviceIdAuthIsNotSupported`) are all present (1 hit each) at the file offsets listed in §A.4. Numeric codes (12000..12009) are **doc-inferred** — downgraded to [inf] because the 12004 ↔ 12005 slot shifted once between SDK 1.15 and 1.16. **Update 2026-12-14:** vendor `eos_result.h` in SDK v1.20.1.2 pins 12000..12011 (see §M and `EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §3). | [byte + hdr] |
 | 10 | `EOS_USE_ANTICHEATCLIENTNULL` is present exactly once in `EOSSDK-Win64-Shipping.dll` at file-off `0x1bb7f20`. | [byte] |
 | 11 | svc.exe byte-anchored strings at file-off `0xafc2c` / `0xafce0` / `0xafd85` / `0xafec6` / `0xafe4d` / `0xafba8…0xafbf8` / `0xbba97` — all re-verified in this rev. Values unchanged from R1. | [byte] |
 
@@ -365,8 +366,11 @@ semantics].
 | Peer-to-Peer (listen-server)      | N× Clients; one host also a peer     | `EOS_ACCM_PeerToPeer`                 |
 
 A server-mode platform is created with
-`EOS_Platform_Options::Flags |= EOS_PF_IS_SERVER` [inf — flag is in
-public headers, not in the shipped DLL as a readable string].
+`EOS_Platform_Options::bIsServer = EOS_TRUE` (**CORRECTED 2026-12-14** —
+vendor SDK v1.20.1.2 headers have no `EOS_PF_IS_SERVER` macro; server
+mode is the `bIsServer` field. `Flags` carries only overlay/editor bits
+`0x1..0x100`. See §M and `EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §2. The
+field is not in the shipped DLL as a readable string [byte-neg].)
 
 The constraint that `BeginSessionOptions.LocalUserId` must be null in
 server mode comes from Epic's docs [inf]. The specific error text
@@ -446,6 +450,13 @@ calls `[vtable+0x70]`. The only "stub-like" path is the null-arg
 error-return branch that yields `EOS_InvalidParameters` (`0x0a`), not
 `EOS_NotImplemented` (`0x10`). Earlier drafts' claim of "stub returning
 `EOS_NotImplemented` (16)" is contradicted by the bytes.
+**Vendor cross-check (2026-12-14):** the stock SDK v1.20.1.2 DLL
+(`SDK/Bin/EOSSDK-Win64-Shipping.dll`, RVA `0x692210`) carries the same
+body — `mov rcx,[rcx]; mov rax,[rcx]; call [rax+0x70]`, null-arg -> `0xA`
+— while the vendor header text still says "reserved for future use and
+must not be called" / "EOS_NotImplemented - Always". So this is not a
+Fortnite-specific deviation; the header comment is stale relative to the
+shipped implementation. See `EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §7.
 
 ---
 
@@ -558,8 +569,12 @@ server:  EOS_Connect_VerifyIdToken → verified EOS_ProductUserId
 server:  EOS_AntiCheatServer_RegisterClient({ UserId = verified_puid, ClientHandle = non-zero })
 ```
 
-Timeouts (`RegisterTimeoutSeconds`, `PeerAuthenticationTimeoutSeconds`)
-are documented config knobs, not byte-held strings [inf].
+Timeouts (vendor headers, 2026-12-14): server `RegisterTimeoutSeconds`
+min 10 / max 120 / recommended 60 (`EOS_ANTICHEATSERVER_BEGINSESSION_*`,
+API v3); client RegisterPeer field is **`AuthenticationTimeout`** (not
+`PeerAuthenticationTimeoutSeconds`) min 40 / max 120 s
+(`EOS_ANTICHEATCLIENT_REGISTERPEER_*`, API v3). Header-confirmed, not
+byte-held strings in the DLL [hdr].
 
 ---
 
@@ -1093,6 +1108,28 @@ spoof [inf].
 - EAC2 / Windows TPM path (`AttestationKey` registry writer VA).
   Still unknown; open gap carried from `NEXT_DOCS.md`.
 
+**Gaps closed by the vendor SDK v1.20.1.2 drop (2026-12-14)** — see §M
+and `EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`:
+
+- `ViolationType` numeric mapping: full enum 0..15 pinned in
+  `eos_anticheatclient_types.h` (0 = Invalid, 1..4 catalog errors,
+  5..7 game-file add/remove/modify, 8 SystemFileUntrusted,
+  9 ForbiddenModuleLoaded, 10 CorruptedMemory, 11 ForbiddenToolDetected,
+  12 InternalAntiCheatViolation, 13 CorruptedNetworkMessageFlow,
+  14 VirtualMachineNotAllowed, 15 ForbiddenSystemConfiguration).
+  Nothing above 15.
+- `Reserved02` role: header says reserved/NotImplemented; stock DLL body
+  matches Fortnite's `[rax+0x70]` dispatch (see §B.6 note above).
+- Numeric `EOS_AntiCheat_*` result codes: `eos_result.h` pins
+  12000..12011 (table in baseline dossier §3).
+- Timeout names/bounds: `AuthenticationTimeout` 40..120 s (client),
+  `RegisterTimeoutSeconds` 10..120 (server, rec 60).
+- Server-mode flag: `bIsServer` field, not `EOS_PF_IS_SERVER`.
+
+Still open: envelope byte layout, session-key rotation period,
+Fortnite identity tuple, driver cert-chain VAs, launcher SHA, a.dll
+preflight VA, Setup.exe install-root computation, TPM path.
+
 ---
 
 ## §J — Cross-references
@@ -1230,7 +1267,58 @@ for s in [b'EOS_USE_ANTICHEATCLIENTNULL',
 "
 ```
 
-Status. Final for the 2026-12-07 state of the local binary set
-(SHA-256s above). Re-verify after any EOS SDK ≥ 1.20 drop or
-EasyAntiCheat_EOS service version > 1.5.9 — the UA string lives at
-svc.exe `0x4b0985`.
+---
+
+## §M — Vendor SDK v1.20.1.2 cross-check (2026-12-14)
+
+The EOS SDK release from the Easy Anti-Cheat site
+(`EOS-SDK-61032899-Release-v1.20.1.2.zip`, CL 61032899, 2026-11-18) is
+the stock/public baseline. Full tables live in
+`EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`; summary of what it changes here:
+
+- **§B.2 `EOS_PF_IS_SERVER` -> `bIsServer`** (field on
+  `EOS_Platform_Options`); flags are overlay/editor bits only.
+- **§A.4 numeric result codes** pinned 12000..12011 by `eos_result.h`.
+- **`ViolationType` 0..15** pinned by `eos_anticheatclient_types.h`.
+- **§C.5 timeout names** fixed: `AuthenticationTimeout` (40..120 s),
+  `RegisterTimeoutSeconds` (10..120, rec 60).
+- **`Reserved02`**: stock v1.20.1.2 DLL body equals Fortnite's
+  (`[rax+0x70]` dispatch, null-arg -> `0xA`); the header's
+  "must not be called / NotImplemented" comment is stale.
+- **Result / enums / constants confirmed in headers**: 512-byte message
+  caps on all three `*_ONMESSAGE*CALLBACK_MAX_MESSAGE_SIZE` macros;
+  `EOS_ANTICHEATCLIENT_PEER_SELF = -1`;
+  `REGISTEREVENT_CUSTOMEVENTBASE 0x10000000`, max 12 param defs,
+  string cap 39, weapon name cap 32; API versions (client BeginSession
+  v3 / RegisterPeer v3; server BeginSession v3 / RegisterClient v4 /
+  LogGameRoundStart v2 / LogPlayerUseWeapon v2 / LogPlayerTick v3 /
+  LogPlayerTakeDamage v4) with field deltas.
+- **New surfaces not covered anywhere in the repo**: `ClientSystemConfig`
+  bitmask (TPM, SecureBoot, KernelCodeIntegrity, IOMMU, StableOSVersion,
+  StrictInjectionPolicy, SecureFirmware, DmaRemapping, NoOutdatedOS) +
+  `GetSystemRequirementStatus`; `PersistentSetting`
+  (`StrictInjectionPolicy = 1`, local per machine/product/deployment,
+  Windows-only, applied at next AC client start); `ClientActionReason`
+  0..10; `EOS_Sanctions` interface; server gameplay-telemetry schema
+  (`LogPlayerTick`, `LogPlayerUseWeapon`, `LogPlayerTakeDamage` with
+  hitscan / line-of-sight / crit / damage position); `EOS_LC_AntiCheat =
+  24` log category + `EOS_Logging_Set*`.
+- **Stock vs Fortnite DLL**: 685 exports (52 families) vs 1,086; all 55
+  AC export names and slot numbers match 1:1. `Reserved02` body check
+  done at stock RVA `0x692210`.
+- **`.eos` section layout** (stock): `"1.20.1.2"` @0x00, `"Win64"` @0x40,
+  changelist u32 @0x80 (61032899), zeros to 0xa4.
+- **Public PDB**: stock-only, anonymised (`EOS_Internal_<Family>_<hex>`,
+  36,657 names, 931 AntiCheat), GUID matches stock DLL — boundary map,
+  not a name source.
+- **Vendor tools/samples**: integrity tool v3.0.1 + `base.bin` ground
+  truth -> `docs/62` Part 14; `start_protected_game.exe` stock
+  bootstrapper; package `EasyAntiCheat_EOS_Setup.exe` SHA = this
+  dossier's service anchor (1.5.9); `en_us.cfg` delta -> `docs/48`;
+  `Samples/AntiCheat` source confirms §C.5/§D.2 flows.
+
+Status. Final for the 2026-12-07 state of the Fortnite binary set
+(SHA-256s above), with the 2026-12-14 vendor SDK v1.20.1.2 cross-check
+recorded in §M and `EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`. Re-verify
+after any EOS SDK >= 1.20 drop or EasyAntiCheat_EOS service version >
+1.5.9 — the UA string lives at svc.exe `0x4b0985`.

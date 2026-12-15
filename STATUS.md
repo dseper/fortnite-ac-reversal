@@ -115,6 +115,10 @@ SHA-256 prefixes: driver `3a2527b3…`, a.dll `6f8514ad…`, b.dll
 | `pbrules.bin` / `rules.bin` file layout (header, magic, section-tag list) | WAITING | The file itself is **not present** in the extracted artifact set. Layout is reconstructed from the shipped PEs' crypto primitives + prior community notes. See `docs/57_rules_bin_format.md`. |
 | `EACRULES2026` HKDF `info` string | WAITING | Reconstruction; not byte-anchored against a real `pbrules.bin`. |
 | `game.bin` per-game hash catalogue | PARTIAL | String match for `game.bin` + the catalogue-signer OID is byte-anchored; file layout is reconstructed. |
+| On-disk `corpus/binaries/eac_config/base.bin` integrity catalogue (magic `EAC\0`, version **5.0**, **162 files**) | VERIFIED | Epic Anti-Cheat Integrity Tool v3.0.1 (`EOS_AntiCheatTools-win32-x64-2.4.2.zip` from the EAC-site SDK v1.20.1.2 package) `list` decodes it with no key/cert/TPM material and prints all 162 paths. Manifest: `corpus/binaries/eac_config/base.bin.manifest.txt`; see `docs/62` Part 14, `EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11. Supersedes the "sealed, TPM/b.dll only" note in `EAC_SERVER_PROTOCOL.md` §4.5. |
+| `base.cer` role | VERIFIED | Catalogue signing certificate: tool `-incert` default `base_public.cer`; error `CertificateCNMismatch - check ProductId`; "certificate issued from your game's hash catalogue CA". Subject `CN=prod-fn`, issuer `Anti-Cheat Integrity Intermediate CA1`. |
+| `runtime.conf` contents | VERIFIED | Tool `list` output: Version 1, max active client instances 1, crash reporter N/A, game binary anti-tamper solution None. |
+| Vendor SDK v1.20.1.2 header facts (result codes 12000..12011, `EOS_ACCVT_*` 0..15, `ClientSystemConfig` bits, `PersistentSetting`, `AuthenticationTimeout` 40..120, `RegisterTimeoutSeconds` 10..120, 512-byte message caps, `PEER_SELF = -1`, `bIsServer` flag, API versions) | VERIFIED (header) | Vendor headers in `EOS-SDK-61032899-Release-v1.20.1.2.zip`; stock DLL 1.20.1.2 shares all 55 AC export names + slots with Fortnite's. See `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`. |
 
 ## G. Telemetry and scanners
 

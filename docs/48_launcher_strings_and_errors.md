@@ -175,6 +175,48 @@ endpoint used by the rest of the EOS telemetry pipeline (see
 - `https://modules-cdn.eac-prod.on.epicgames.com/modules/{{productid}}/{{deploymentid}}/{{system}}` — production
 - User-Agent: `EasyAntiCheat-Client/1.0`
 
+### Stock SDK v1.20.1.2 `en_us.cfg` delta (2026-12-14) **[pkg]**
+
+The Easy Anti-Cheat-site SDK package (`EOS-SDK-61032899-Release-v1.20.1.2.zip`,
+`EOS_AntiCheatTools-win32-x64-2.4.2.zip` ->
+`dist/EasyAntiCheat/Localization/en_us.cfg`, 11,260 B) carries the same
+localization schema at a newer cut than the Fortnite copy (10,942 B):
+`bugreport` 11, `game_error` **18**, `launcher` 18, `launcher_error`
+**96**, `setup_error` **7** keys.
+
+Keys in the package file that appear in neither this doc nor
+`corpus/_folder_analysis_sections/08_eossdk.md`:
+
+| Key | String |
+|---|---|
+| `error_application` | Game client encountered an application error. Error code: {0} |
+| `error_bitset_32` | Please use the 32-bit version of the game |
+| `error_disk_space_ex` | Insufficient disk space, needed {0} bytes. |
+| `error_empty_executable_field` | The path to the game binary was not provided. |
+| `error_launch_ex` | Launch Error: {0} |
+| `error_service_required` | Easy Anti-Cheat service required. |
+| `error_service_update_failed` | The Easy Anti-Cheat service could not be updated. Please launch the game again. |
+| `error_untrusted_boot_signer` | This game only recognizes the Secure Boot keys of supported Linux distributions. This system's boot keys are not among them. |
+| `success_initialized` | Easy Anti-Cheat successfully initialized |
+| `success_loaded` | Easy Anti-Cheat successfully loaded in-game |
+
+`game_error` adds `error_missing_secure_core_feature_list = "{0} are
+required to play."` (the singular form was already listed).
+
+`setup_error` (not documented elsewhere in the repo):
+
+| Key | String |
+|---|---|
+| `error_encrypted` | Easy Anti-Cheat installation folder has been encrypted |
+| `error_not_installed` | Easy Anti-Cheat is not installed. |
+| `error_registry` | Access to registry denied |
+| `error_rights` | Insufficient privileges |
+| `error_service` | Cannot create service |
+| `error_service_ex` | Cannot create service {0} |
+| `error_system` | Access to System32 denied |
+
+Full delta + source hashes: `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11.5.
+
 ## Detection Vectors
 
 Every `launcher_error.error_*` key is a surface marker — the
@@ -222,6 +264,9 @@ The catalog tells you which conditions the launcher cares about:
   (log-event schema); `FORTNITE_EAC_LAUNCHER_ENV_VARS_CRACKED.md`
   (env-var scrub list); `FORTNITE_EAC_LAUNCHER_INITIAL_ANALYSIS.md`
   (pre-flight pipeline order).
+- Vendor baseline: `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`
+  (stock SDK v1.20.1.2 `en_us.cfg` + stock `start_protected_game.exe`
+  bootstrapper strings, 2026-12-14).
 - Cross-links:
   [`./36_launcher_and_easy_services.md`](./36_launcher_and_easy_services.md),
   [`./32_process_environment_scans.md`](./32_process_environment_scans.md),

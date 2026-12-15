@@ -1,5 +1,68 @@
 # CHANGELOG
 
+## 2026-12-14 — EOS SDK v1.20.1.2 (CL 61032899) vendor baseline cross-check
+
+Stock EOS SDK release downloaded from the Easy Anti-Cheat site
+(`EOS-SDK-61032899-Release-v1.20.1.2.zip`, 2026-11-18 build; stock
+`EOSSDK-Win64-Shipping.dll` 19,926,968 B vs Fortnite's 47,839,632 B).
+Cross-checked the vendor headers, shipped tools, samples and public PDB
+against the Fortnite pins. No Fortnite byte-verified claim changed; the
+vendor `[inf]` rows in the SDK dossier are now pinned or corrected.
+
+**Added:**
+- `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` — full vendor baseline
+  dossier: stock-vs-Fortnite DLL profile (685 exports / 52 families vs
+  1,086; all 55 AC export names + slots identical 1:1), result codes
+  12000..12011, `EOS_ACCVT_*` 0..15, common enums, `ClientSystemConfig`
+  bits, `PersistentSetting` (`StrictInjectionPolicy = 1`), API versions +
+  struct deltas, caps/timeouts, `Reserved02` body comparison,
+  `EOS_LC_AntiCheat = 24` logging, `EOS_Sanctions`, server telemetry
+  schema, the zip's tools/samples/PDB, `.eos` section layout.
+- `corpus/binaries/eac_config/base.bin.manifest.txt` — 162-path manifest
+  decoded from the repo's `base.bin` by Epic's Anti-Cheat Integrity Tool
+  v3.0.1 (`list`): catalogue version 5.0, 151 dll / 9 exe / 3 bin / 1 dat
+  / 1 no-ext, incl. Fortnite/CEF/EAC files; `runtime.conf` parse.
+- `docs/62_protocol_recreation.md` Part 14 — vendor-confirmed integrity
+  catalogue section; Part 7.2 CA1 corroboration; Part 8 completes the
+  `game_error` table (18 keys).
+- `docs/48_launcher_strings_and_errors.md` — stock SDK `en_us.cfg` delta:
+  +10 `launcher_error` keys, +1 `game_error` key, new `setup_error`
+  section (7 keys).
+- `docs/47_eossdk_full_export_walk.md` — vendor baseline comparison
+  subsection (stock DLL 685 exports, Reserved02 body, header pins, `.eos`
+  layout, PDB).
+- `docs/57_rules_bin_format.md` — disambiguation note: `base.bin` is the
+  integrity hash catalogue, not the encrypted pbrules blob.
+- `research/EAC_SERVER_PROTOCOL.md` §4.5 — corrected: `base.bin` is not
+  sealed against vendor tooling (tool `list` decodes it without key/TPM).
+- `research/EAC_EOS_SDK_INTEGRATION.md` — §M vendor cross-check section,
+  §I gap annotations, inline fixes (see below).
+- `STATUS.md` §F rows for `base.bin` catalogue, `base.cer` role,
+  `runtime.conf`, vendor header facts.
+- `research/README.md` row for the new dossier.
+
+**Corrected (vendor header vs prior `[inf]` rows):**
+- Server-mode platform flag: `EOS_Platform_Options::Flags |= EOS_PF_IS_SERVER`
+  -> **`bIsServer`** field (no `EOS_PF_IS_SERVER` macro in 1.20.1.2).
+- Peer timeout field: `PeerAuthenticationTimeoutSeconds` ->
+  **`AuthenticationTimeout`** (40..120 s); server `RegisterTimeoutSeconds`
+  10..120 (rec 60).
+- `Reserved02`: header says reserved / `EOS_NotImplemented`, but stock
+  1.20.1.2 DLL body equals Fortnite's (`call [rax+0x70]`, null-arg `0xA`)
+  — header comment stale, not a Fortnite deviation.
+- `EOS_AntiCheat_*` numeric codes 12000..12011 pinned by `eos_result.h`.
+- `ViolationType` numeric mapping 0..15 pinned; nothing above 15.
+
+**Vendor tools/samples facts recorded:** integrity tool v3.0.1 CLI +
+config schema (`exclude_paths`, `alias_paths`, `anti_tamper_solution_name`
+supported list ...) + PDB path; stock `start_protected_game.exe`
+(6,537,144 B, SHA-256 `64D02386...E607E5CB`, `start_protected_game.pdb`,
+RSDS `C6BB4D14...`) sibling of Fortnite's EAC launcher; package
+`EasyAntiCheat_EOS_Setup.exe` SHA-256 `0BBE6D48...78340B9` equals the
+repo's service EXE anchor (1.5.9); public PDB GUID
+`0D62555E5F26D649826F03E54D614E8B` age 1, anonymised `EOS_Internal_*`
+(36,657; 931 AntiCheat); `Samples/AntiCheat` confirms §C.5/§D.2 flows.
+
 ## 2026-12-09 — Dec-7 EAC update: static byte-diff pass against the Nov pin
 
 EAC shipped in a two-stage drop between the Nov-17 pin and now:

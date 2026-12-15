@@ -141,6 +141,41 @@ This is the opposite of the pattern in `b.dll`, where splitmix64-m2
 pointer obfuscation ties ~1,973 call sites into internal dispatch
 tables.
 
+### Vendor baseline comparison — stock SDK v1.20.1.2 (2026-12-14) **[pkg][dll][hdr]**
+
+The stock `EOSSDK-Win64-Shipping.dll` shipped in the EAC-site SDK
+package (`EOS-SDK-61032899-Release-v1.20.1.2.zip`, CL 61032899, 19,926,968 B,
+version string `1.20.1.2-61032899@Public`) carries **685 exports in 52
+families** vs Fortnite's 1,086 — but all **55 anti-cheat export names
+match 1:1** and the slot map above is identical (`AddNotifyMessageToServer`
+0x00, client `BeginSession` 0x50, server `BeginSession` 0x30, `Reserved02`
+0x70, server `LogPlayerTakeDamage` 0xd8). Stock lacks Fortnite's extra
+families (K3S, Matchmaking, TextChatClient, Inventory, Mercury,
+BroadcastAudio, Audio, ...), which is where the ~400-export gap comes from.
+
+- Stock `EOS_AntiCheatClient_Reserved02` (RVA `0x692210`) has the same
+  body as Fortnite's: `test rcx/rdx` -> `mov rcx,[rcx]; mov rax,[rcx];
+  call [rax+0x70]`; null-arg -> `0xA` `EOS_InvalidParameters`. The vendor
+  header comment ("reserved for future use and must not be called",
+  "EOS_NotImplemented - Always") is stale relative to both shipped DLLs.
+- Vendor headers pin what the Fortnite DLL strings could not: numeric
+  `EOS_AntiCheat_*` results 12000..12011 (`eos_result.h`), full
+  `EOS_ACCVT_*` violation enum 0..15, `AuthenticationTimeout` 40..120 s /
+  `RegisterTimeoutSeconds` 10..120 (rec 60), 512-byte message caps,
+  `EOS_ANTICHEATCLIENT_PEER_SELF = -1`, and per-call API versions
+  (client BeginSession v3, RegisterPeer v3; server BeginSession v3,
+  RegisterClient v4, LogGameRoundStart v2, LogPlayerUseWeapon v2,
+  LogPlayerTick v3, LogPlayerTakeDamage v4).
+- Stock `.eos` section (0xa4 B): `"1.20.1.2"` @0x00, `"Win64"` @0x40,
+  changelist u32 61032899 @0x80, zero pad to 0xa4. Fortnite's EOSSDK has
+  the same 0xa4 section size.
+- The stock public PDB (`EOSSDK-Win64-Shipping.pdb`, RSDS GUID
+  `0D62555E5F26D649826F03E54D614E8B` age 1) binds to the stock DLL only
+  and is anonymised (`EOS_Internal_*`, 931 AntiCheat symbols) — boundary
+  map, not names.
+
+Full tables: `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`.
+
 ## Detection Vectors
 
 - **Vtable hook in game process.** A cheat that replaces an
@@ -190,6 +225,8 @@ tables.
 - Public: Epic EOS SDK header `eos_anticheatclient_types.h` /
   `eos_anticheatserver_types.h` / `eos_anticheatcommon_types.h`
   — <https://dev.epicgames.com/docs/game-services/anti-cheat>.
+- Vendor baseline (stock SDK v1.20.1.2, 2026-12-14):
+  `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`.
 - Cross-links:
   [`./37_eos_sdk_touchpoints.md`](./37_eos_sdk_touchpoints.md),
   [`./40_backend_verdict_pipeline.md`](./40_backend_verdict_pipeline.md),

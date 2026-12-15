@@ -159,6 +159,8 @@ Conceptual only:
 - Official EOS Anti-Cheat API reference:
   <https://dev.epicgames.com/docs/api-ref> (Anti-Cheat interfaces);
   integration guide <https://dev.epicgames.com/docs/game-services/anti-cheat>
+- Vendor baseline (stock SDK v1.20.1.2 headers/samples/tools, 2026-12-14):
+  `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`
 
 
 ---
@@ -261,17 +263,41 @@ Classic EAC has its own C API that doesn't go through this handle pattern. If th
 
 ### Trust level
 
-EOS has an `AntiCheatTrustLevel` concept exposed via:
+**CORRECTED 2026-12-14 (vendor SDK v1.20.1.2 headers, `[hdr]`).** There is
+no `EOS_AntiCheatClient_AddNotifyMessageToClient` and no public
+`AntiCheatTrustLevel` type in the stock SDK. The previous snippet
+conflated the server-side callback name with the client interface. What
+actually exists on the client (`eos_anticheatclient.h`):
 
 ```c
-EOS_NotificationId EOS_AntiCheatClient_AddNotifyMessageToClient(
-    EOS_HAntiCheatClient, const EOS_AntiCheatClient_AddNotifyMessageToClientOptions*,
-    void* ClientData, const EOS_AntiCheatClient_OnMessageToClientCallback NotificationFn);
+EOS_NotificationId EOS_AntiCheatClient_AddNotifyMessageToServer(
+    EOS_HAntiCheatClient, const EOS_AntiCheatClient_AddNotifyMessageToServerOptions*,
+    void* ClientData, EOS_AntiCheatClient_OnMessageToServerCallback NotificationFn);   /* ClientServer mode */
+
+EOS_NotificationId EOS_AntiCheatClient_AddNotifyMessageToPeer(...);                    /* PeerToPeer mode */
+
+EOS_NotificationId EOS_AntiCheatClient_AddNotifyPeerAuthStatusChanged(
+    EOS_HAntiCheatClient, const EOS_AntiCheatClient_AddNotifyPeerAuthStatusChangedOptions*,
+    void* ClientData, EOS_AntiCheatClient_OnPeerAuthStatusChangedCallback NotificationFn);
 ```
 
-(Callback registration in the EOS AntiCheat Client SDK uses the `AddNotify*` family, not `Set*Callback`. The companion `EOS_AntiCheatClient_AddNotifyMessageToPeer` registers peer-directed message notifications for server-authoritative sessions.)
+The server-side equivalent is `EOS_AntiCheatServer_AddNotifyMessageToClient`.
+Callback registration uses the `AddNotify*` / `RemoveNotify*` pair family
+(not `Set*Callback`); all callbacks fire inside `EOS_Platform_Tick` on
+the calling thread. Peers' state is the header enum
+`EOS_EAntiCheatCommonClientAuthStatus`: `LocalAuthComplete = 1` (validated
+by the game server) / `RemoteAuthComplete = 2` (validated by the AC
+backend); the server sees the same via
+`AddNotifyClientAuthStatusChanged`, plus `ClientType`
+(Protected/Unprotected/AIBot), `ClientInput` (MouseKeyboard/Gamepad/Touch)
+and `ClientFlags.Admin`. Enforcement is the action/reason pair
+(`ClientAction = RemovePlayer`; reasons 1..10 incl. `NullClient = 4`,
+`HeartbeatTimeout = 5`, `ClientViolation = 6`, `TemporaryBanned = 9`,
+`PermanentBanned = 10`). See `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`
+§5-§6.
 
-Peers in a session carry a trust level the local EAC assigns (based on its judgments of them) and that server policy can act on. Reversing the trust propagation is part of understanding why "I got shadow-banned for joining a lobby with a cheater" happens — trust is transitive in some configs.
+The "transitive trust" behavioural claim is not backed by any public SDK
+type — treat it as unverified.
 
 ---
 

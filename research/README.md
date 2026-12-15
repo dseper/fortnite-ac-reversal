@@ -43,6 +43,7 @@ pin unless the YAML front-matter says otherwise.
 | [`EAC_CRYPTO_PRIMITIVES.md`](EAC_CRYPTO_PRIMITIVES.md) | Primitive scan across all four binaries (SHA sites, AES, RSA, TPM, TLS, Zstd) |
 | [`EAC_EMULATION_SPEC.md`](EAC_EMULATION_SPEC.md) | Faithful emulator spec — what a stand-in service + launcher + agent must minimally answer for the stack to boot |
 | [`EAC_EOS_SDK_INTEGRATION.md`](EAC_EOS_SDK_INTEGRATION.md) | Full EOS SDK wire-up — 55+ `EOS_AntiCheat*` exports, delta vs classic EAC |
+| [`EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`](EOS_SDK_1_20_1_2_VENDOR_BASELINE.md) | Stock EOS SDK v1.20.1.2 (CL 61032899, EAC-site download) cross-check — vendor header enums/versions/constants, integrity tool v3.0.1 on `base.bin` (catalogue v5.0, 162 paths), stock bootstrapper, `en_us.cfg` delta, public PDB, `.eos` layout |
 
 ## EAC — tooling and harnesses
 

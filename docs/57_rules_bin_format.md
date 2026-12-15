@@ -4,6 +4,15 @@
 
 The one high-value asset you can extract in human-readable form. Most of what EAC "knows about" lives here.
 
+> **Not the same file as `base.bin` (2026-12-14).** `corpus/binaries/eac_config/base.bin`
+> is the **integrity hash catalogue** (magic `EAC\0`, version 5.0,
+> 162-file manifest, readable with Epic's Anti-Cheat Integrity Tool
+> v3.0.1 from the EAC-site SDK package) — it is *not* the encrypted
+> `pbrules.bin` rules blob this doc describes. Vendor-confirmed
+> catalogue facts live in `docs/62_protocol_recreation.md` Part 14 and
+> `research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md` §11. This doc's
+> reconstructed `pbrules.bin` layout remains WAITING on a real capture.
+
 Loaded at agent init, decrypted, parsed into a series of sections indexed by rule type (modules by hash, processes by name, driver signer thumbprints, etc.). Every scanner looks at the relevant section when deciding whether to flag.
 
 ---
