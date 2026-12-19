@@ -1,162 +1,253 @@
-# fortnite-ac-reversal
+# Fortnite Anti-Cheat Reversal
 
-Reverse-engineering notes on Fortnite's EasyAntiCheat-EOS stack: the kernel
-driver, the manually-mapped user-mode agent, the launcher DLL, the service
-EXE, the EOS SDK integration, Fortnite's own integrity layer, and the
-HWID / telemetry surface behind the ban pipeline. Dec 2026 build pass.
+Reverse-engineering notes on Fortnite's anti-cheat stack — the kernel
+driver, the user-mode agent, and the backend ban pipeline.
 
-## Current sample set (Dec 7 2026 pin)
+> **The short version:** Fortnite uses Easy Anti-Cheat (EOS).
+> Four pieces work together: a kernel driver, a Windows service,
+> a launcher, and an in-game agent. This repo documents how they
+> fit, how they talk, and what is actually verified vs. guessed.
 
-| Binary | Size | PE TimeDateStamp | SHA-256 prefix |
-|-|-:|-|-|
-| `EasyAntiCheat_EOS.sys` (driver) | 46,965,920 B | `0x6B16DF11` = 2026-12-07 07:05:53 UTC | `3a2527b3...` |
-| `EasyAntiCheat.packed.dll` (`a.dll`, launcher) | 37,152,184 B | `0x6B16EC65` = 2026-12-07 08:05:57 UTC | `6f8514ad...` |
-| `EasyAntiCheat_EOS.dll` (`b.dll`, agent) | 24,872,960 B | `0x6B16EC05` = 2026-12-07 08:04:21 UTC | `f4a01cb1...` |
-| `EasyAntiCheat_EOS.exe` (service, v1.6.0) | 1,043,896 B | `0x6B03D856` = 2026-11-23 06:08:22 UTC | `8f4a4434...` |
+---
 
-The service shipped first as 1.6.0 (Nov 23); driver, `a.dll` and `b.dll`
-followed in the Dec 7 drop. Per-binary delta against the Nov 17 sample:
-[`docs/64_dec_2026_update_delta.md`](docs/64_dec_2026_update_delta.md).
+## Start here (5 minutes)
 
-Vendor baseline: [`research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`](research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md)
-cross-checks the stock EOS SDK v1.20.1.2 (CL 61032899, EAC-site package)
-headers, tools and samples against the Fortnite pins.
+New to this repo? Read in this order:
+
+1. **This page** — the overview and the diagram below.
+2. **[`FORTNITE_EAC_COMPLETE.md`](FORTNITE_EAC_COMPLETE.md)** — the whole
+   stack on one page.
+3. **[`STATUS.md`](STATUS.md)** — what is proven, what is inferred,
+   what is still open. Check this before trusting any claim.
+
+Then pick a path below based on what you care about.
+
+---
+
+## How the pieces fit together
 
 ```
-      driver  (EasyAntiCheat_EOS.sys, 47 MB, VMProtect 3.x)
-         |
-         |  DeviceIoControl on \Device\EasyAntiCheat_EOS
-         |  15 IOCTLs 0x22E007..0x22E06B
-         |
-      service EXE (EasyAntiCheat_EOS.exe, 1.6.0)
-         |  primary channel: DeviceIoControl on \Device\EasyAntiCheat_EOS
-         |  legacy/fallback: named pipe \\.\pipe\EasyAntiCheat_EOS
-         |  3 named events, 64 KB shared memory
-         |  framing: AES-GCM + RSA session signing
-         |
-      launcher DLL (a.dll, 37 MB, exports a..e)
-         |
-         |  manual-map into the game process
-         v
-      agent (b.dll, 25 MB, 0 static imports)
-         |
-         |  per-tick scans -> REPORT_* opcodes -> telemetry channel
-         v
-      api.epicgames.dev  ->  verdict pipeline  ->  kick / queue / HWID ban
+   GAME PROCESS
+   │
+   ├─ Launcher DLL loads the agent into the game
+   │        │
+   │        ▼
+   ├─ Agent (in-game) ── sends scan reports ──┐
+   │                                          ▼
+   ├─ EOS SDK ── session + integrity checks ─►  Epic servers
+   │                                          │
+   └─ Windows service ── talks to ─┐          ▼
+                                   ▼     verdict: allow /
+                            Kernel driver   kick / ban
 ```
 
-The game process reaches the agent through a trust path anchored at
-`Anti-Cheat Integrity Intermediate CA1` (Epic private PKI) and a per-build
-integrity catalogue (`base.bin` + `base.cer`, plus `runtime.conf`).
+In plain words:
+
+- **Kernel driver** (`EasyAntiCheat_EOS.sys`) — runs at the deepest
+  level. The service talks to it with 15 commands (IOCTLs).
+- **Service** (`EasyAntiCheat_EOS.exe`) — a background Windows service.
+  It is the bridge between the driver and everything else.
+- **Launcher** (`a.dll`) — starts the game protected. It loads the
+  agent into the game process without a normal DLL load (manual-map).
+- **Agent** (`b.dll`) — lives inside the game. It scans and sends
+  reports back. It has **zero normal imports** — on purpose.
+- **EOS SDK** (`EOSSDK-Win64-Shipping.dll`) — Epic's public SDK inside
+  the game. The game uses it to start/stop anti-cheat sessions and
+  receive integrity warnings.
+- **Fortnite client itself** — also has its own small layer:
+  an obfuscated glue section inside the shipping EXE, plus a few
+  reflected anti-cheat classes (rate limiting, system checks).
+  See [doc 65](docs/65_fortnite_44_10_client_surface.md).
+
+Trust anchor: everything is tied together by Epic's private PKI —
+`Anti-Cheat Integrity Intermediate CA1` — and a signed per-build
+catalogue (`base.bin` + `base.cer`). If the signature doesn't check
+out, the session doesn't start.
+
+---
+
+## Which binaries this repo is pinned to
+
+These are the exact files the findings were measured on
+(Dec 7, 2026 drop; service shipped earlier, Nov 23):
+
+| File | Role | Size | Built |
+|---|---|---:|---|
+| `EasyAntiCheat_EOS.sys` | Kernel driver | 47 MB | 2026-12-07 |
+| `EasyAntiCheat.packed.dll` (`a.dll`) | Launcher | 37 MB | 2026-12-07 |
+| `EasyAntiCheat_EOS.dll` (`b.dll`) | In-game agent | 25 MB | 2026-12-07 |
+| `EasyAntiCheat_EOS.exe` | Windows service v1.6.0 | 1 MB | 2026-11-23 |
+
+- Full hashes & timestamps: this table's source is
+  [`docs/64_dec_2026_update_delta.md`](docs/64_dec_2026_update_delta.md)
+  (what changed vs. the Nov 17 build).
+- Stock EOS SDK v1.20.1.2 cross-check:
+  [`research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`](research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md).
+- Fortnite client builds referenced:
+  **44.00** (CL-61084164) and **44.10** (CL-61568780, Dec 17 dump —
+  [doc 65](docs/65_fortnite_44_10_client_surface.md)).
+
+> ⚠️ **Constants rotate every build.** Offsets, hashes, and export
+> addresses below are only true for the pins above. Re-derive them
+> against your own copy — [`docs/61_reversal_workflow.md`](docs/61_reversal_workflow.md)
+> is the checklist.
+
+---
+
+## Pick your path
+
+### I want the big picture
+
+| Goal | Read |
+|---|---|
+| Whole stack, one file | [`FORTNITE_EAC_COMPLETE.md`](FORTNITE_EAC_COMPLETE.md) |
+| Read everything in order | [`docs/README.md`](docs/README.md) |
+| What's verified vs. guessed | [`STATUS.md`](STATUS.md) |
+| Plain-text companion | `FORTNITE_EAC_RESEARCH_FINAL.txt` |
+
+### Kernel driver internals
+
+| Goal | Read |
+|---|---|
+| Architecture overview | [`docs/10_architecture_overview.md`](docs/10_architecture_overview.md) |
+| Driver load, callbacks, scans | `docs/11` – `docs/29` (see [`docs/README.md`](docs/README.md)) |
+
+### In-game agent & launcher
+
+| Goal | Read |
+|---|---|
+| Agent layout & scanners | [`docs/30_usermode_module_layout.md`](docs/30_usermode_module_layout.md) |
+| Launcher, service, preflight | [`docs/36_launcher_and_easy_services.md`](docs/36_launcher_and_easy_services.md) |
+| Launcher error keys | [`docs/48_launcher_strings_and_errors.md`](docs/48_launcher_strings_and_errors.md) |
+| Module CDN & wire format | [`docs/50_eac_module_cdn_and_onwire_format.md`](docs/50_eac_module_cdn_and_onwire_format.md) |
+| Pipe protocol (service ↔ agent) | [`docs/56_pipe_protocol.md`](docs/56_pipe_protocol.md) |
+| `rules.bin` format | [`docs/57_rules_bin_format.md`](docs/57_rules_bin_format.md) |
+
+### EOS SDK & the Fortnite client
+
+| Goal | Read |
+|---|---|
+| EOS touchpoints (how the game calls EAC) | [`docs/37_eos_sdk_touchpoints.md`](docs/37_eos_sdk_touchpoints.md) |
+| Full EOS export tables | [`docs/47_eossdk_full_export_walk.md`](docs/47_eossdk_full_export_walk.md) |
+| UE5 anti-tamper integration | [`docs/38_ue5_antitamper_integration.md`](docs/38_ue5_antitamper_integration.md) |
+| Fortnite 44.10 client surface (Dec 17 dump) | [`docs/65_fortnite_44_10_client_surface.md`](docs/65_fortnite_44_10_client_surface.md) |
+| BattlEye coexistence | [`docs/43_battleye_coexistence.md`](docs/43_battleye_coexistence.md) |
+
+### Bans, HWID & the backend
+
+| Goal | Read |
+|---|---|
+| How a report becomes a ban | [`docs/40_backend_verdict_pipeline.md`](docs/40_backend_verdict_pipeline.md) |
+| Ban types & enforcement ladder | [`docs/41_ban_taxonomy.md`](docs/41_ban_taxonomy.md) |
+| HWID / fingerprinting | [`docs/42_hwid_fingerprinting.md`](docs/42_hwid_fingerprinting.md) |
+| Ban traces & cleaner map | [`docs/58_cleaner_ban_traces.md`](docs/58_cleaner_ban_traces.md) |
+| Telemetry channel | [`docs/39_telemetry_channel.md`](docs/39_telemetry_channel.md) |
+
+### Building, emulating, reproducing
+
+| Goal | Read |
+|---|---|
+| EAC emulation — what's realistic | [`docs/60_eac_emulation_reality.md`](docs/60_eac_emulation_reality.md) |
+| Protocol recreation dossier | [`docs/62_protocol_recreation.md`](docs/62_protocol_recreation.md) |
+| Reversal workflow & checklist | [`docs/61_reversal_workflow.md`](docs/61_reversal_workflow.md) |
+| Cheat architectures & detection | [`docs/59_cheat_architectures.md`](docs/59_cheat_architectures.md) |
+| Build timeline & history | [`docs/63_build_timeline_and_history.md`](docs/63_build_timeline_and_history.md) |
+| Dec 2026 update delta | [`docs/64_dec_2026_update_delta.md`](docs/64_dec_2026_update_delta.md) |
+
+---
+
+## Proof-of-concepts (`pocs/`)
+
+Small, buildable demos of the ideas above. MSVC, Windows 11,
+C/C++17 (Python for the helpers).
+
+| Folder | What it does |
+|---|---|
+| [`pocs/eac-emu-stub/`](pocs/eac-emu-stub/) | Stub exports for the EOS anti-cheat interface + agent ordinals |
+| [`pocs/eac-service-emu/`](pocs/eac-service-emu/) | Fake service: pipe server, shared memory, setup CLI |
+| [`pocs/eac-launcher-wrapper/`](pocs/eac-launcher-wrapper/) | Replacement launcher exporting `a`–`e` |
+| [`pocs/eac-kernel-blinder/`](pocs/eac-kernel-blinder/) | Kernel driver demo that neuters EAC callbacks |
+| [`pocs/eac-blinder-integrated/`](pocs/eac-blinder-integrated/) | Loader-integrated blinder (v0.3) with response faker |
+| [`pocs/adll_namedobj/`](pocs/adll_namedobj/) | Decryptor for the launcher's named-object table (Python) |
+| [`pocs/hash_dispatch/`](pocs/hash_dispatch/) | Finds the hash-dispatch call sites (Python) |
+| [`pocs/tls_pin/`](pocs/tls_pin/) | TLS-pin xref harness (Python) |
+
+> **Honest limit:** none of these PoCs bypass Epic's server-side
+> session signing. `base.bin` / `base.cer` are signed by Epic's
+> private PKI — see
+> [`docs/60_eac_emulation_reality.md`](docs/60_eac_emulation_reality.md) Part 2.
+
+---
+
+## Key facts (Dec 2026 pin)
+
+The numbers everything else is measured against:
+
+- **Driver:** entry `0x2A37F8`, 8 sections, manifest at file
+  offset `0x334AE0`. Hash-dispatch constant `0xE56C1A3F52D83A47`.
+- **Launcher `a.dll`:** exports `a`=`0xCCCAA`, `b`=`0xCCD15`,
+  `c`=`0xCCD49`, `d`=`0x4D9AA`, `e`=`0xCCD86`.
+- **Agent `b.dll`:** 0 static imports, 5 unnamed export ordinals
+  (`0x13AB2E`, `0x2483C0`, `0x325060`, `0x13A97C`, `0x308510`).
+- **Service EXE:** v1.6.0, AES-GCM pipe framing, RSA session signing.
+- **EOS SDK:** 1,086 exports — 27 client + 28 server anti-cheat.
+
+These rotate per build. Drift-check them before reuse.
+
+---
+
+## How to read the evidence tags
+
+Every claim in the docs carries a tag. In order of strength:
+
+| Tag | Means | Trust it? |
+|---|---|---|
+| `[byte]` | Read directly from a binary (headers, strings, disassembly) | ✅ Hard fact |
+| `[hdr]` | From Epic's EOS SDK headers | ✅ Vendor-stated |
+| `[tool]` | From Epic's own tools in that SDK package | ✅ Vendor output |
+| `[pkg]` / `[pdb]` | Package metadata / public symbols | ✅ Vendor file |
+| `[inf]` | Inferred from structure or behaviour — no byte proof | ⚠️ Reasonable guess |
+| `[ext]` | External public source, cited inline | ⚠️ Check the source |
+
+Per-claim status (verified / partial / inferred / open) lives in
+[`STATUS.md`](STATUS.md). If it's not VERIFIED there, don't treat it
+as fact.
+
+---
+
+## Reproduce it yourself
+
+You'll need an EAC install matching the pin above
+(`EasyAntiCheat_EOS.sys`, the DLLs, the service EXE, cert bundle), plus:
+
+- [ ] Ghidra 12.2 **or** IDA Pro 9.1+
+- [ ] NoVmp (`corpus/tools/`) for the VMProtect pass
+- [ ] WDK 10.0.26100.0 + MSVC 14.51.36231 (kernel PoCs)
+- [ ] Python 3.11 (extraction scripts in `corpus/extract/`)
+
+Exact versions & environment: [`TOOLS.md`](TOOLS.md).
+
+---
 
 ## Repo layout
 
-```
-.
-├── FORTNITE_EAC_COMPLETE.md      master dossier (single file)
-├── FORTNITE_EAC_RESEARCH_FINAL.txt   plain-text research companion
-├── README.md
-├── CHANGELOG.md                  per-update record of verified/changed claims
-├── CONTRIBUTORS.md
-├── CITATION.cff
-├── LICENSE                       MIT
-├── SECURITY.md
-├── STATUS.md                     claim-status matrix
-├── TOOLS.md                      toolchain versions
-├── docs/                         numbered reading order + analysis
-├── research/                     flat research dossiers by surface
-├── pocs/                         PoCs (C/C++), helpers (Python)
-├── external_research/            third-party corpora and public references
-├── original/                     early plain-text teardowns
-└── corpus/                       dossiers, devirt chains, traces, binaries
-```
+| Path | What's in it |
+|---|---|
+| `FORTNITE_EAC_COMPLETE.md` | Master dossier (everything, one file) |
+| `docs/` | Numbered docs — the main reading order |
+| `research/` | Flat dossiers by topic |
+| `pocs/` | Proof-of-concept code (C/C++, Python helpers) |
+| `corpus/` | Raw evidence: traces, devirt chains, binaries |
+| `external_research/` | Third-party corpora & public references |
+| `original/` | Early plain-text teardowns |
+| `STATUS.md` | Claim-by-claim verification matrix |
+| `CHANGELOG.md` | Per-update record of verified/changed claims |
 
-## Where to start
+---
 
-| I want to... | Start here |
-|-|-|
-| See the whole stack on one page | [`FORTNITE_EAC_COMPLETE.md`](FORTNITE_EAC_COMPLETE.md) |
-| Read in order | [`docs/README.md`](docs/README.md) |
-| Check what is verified vs inferred | [`STATUS.md`](STATUS.md) |
-| Kernel driver internals | [`docs/10_architecture_overview.md`](docs/10_architecture_overview.md) |
-| User-mode agent / scanners | [`docs/30_usermode_module_layout.md`](docs/30_usermode_module_layout.md) |
-| Launcher, service, preflight | [`docs/36_launcher_and_easy_services.md`](docs/36_launcher_and_easy_services.md) |
-| EOS SDK touchpoints | [`docs/37_eos_sdk_touchpoints.md`](docs/37_eos_sdk_touchpoints.md) |
-| EOSSDK export tables | [`docs/47_eossdk_full_export_walk.md`](docs/47_eossdk_full_export_walk.md) |
-| Launcher error keys | [`docs/48_launcher_strings_and_errors.md`](docs/48_launcher_strings_and_errors.md) |
-| Module CDN + on-wire format | [`docs/50_eac_module_cdn_and_onwire_format.md`](docs/50_eac_module_cdn_and_onwire_format.md) |
-| Pipe protocol | [`docs/56_pipe_protocol.md`](docs/56_pipe_protocol.md) |
-| `pbrules.bin` / `rules.bin` format | [`docs/57_rules_bin_format.md`](docs/57_rules_bin_format.md) |
-| Ban traces / cleaner map | [`docs/58_cleaner_ban_traces.md`](docs/58_cleaner_ban_traces.md) |
-| Cheat architectures + detection | [`docs/59_cheat_architectures.md`](docs/59_cheat_architectures.md) |
-| EAC emulation | [`docs/60_eac_emulation_reality.md`](docs/60_eac_emulation_reality.md) |
-| Reversal workflow / checklist | [`docs/61_reversal_workflow.md`](docs/61_reversal_workflow.md) |
-| Protocol recreation dossier | [`docs/62_protocol_recreation.md`](docs/62_protocol_recreation.md) |
-| Build timeline and history | [`docs/63_build_timeline_and_history.md`](docs/63_build_timeline_and_history.md) |
-| HWID fingerprinting | [`docs/42_hwid_fingerprinting.md`](docs/42_hwid_fingerprinting.md) |
-| Ban taxonomy | [`docs/41_ban_taxonomy.md`](docs/41_ban_taxonomy.md) |
-| Backend verdict pipeline | [`docs/40_backend_verdict_pipeline.md`](docs/40_backend_verdict_pipeline.md) |
-| EOS SDK v1.20.1.2 vendor baseline | [`research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`](research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md) |
-| Fortnite 44.10 client surface (in-process glue, EOS delay-load, reflected AC classes) | [`docs/65_fortnite_44_10_client_surface.md`](docs/65_fortnite_44_10_client_surface.md) |
+## License & credits
 
-## PoCs
+MIT for the research text and PoC source. Third-party artifacts keep
+their upstream terms — see [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md).
 
-All MSVC, Windows 11, C / C++17 (plus Python helpers).
-
-| Dir | What |
-|-|-|
-| [`pocs/eac-emu-stub/`](pocs/eac-emu-stub/) | Two stubs: `eac_emu_stub.def` (EOS client-side anti-cheat interface exports + legacy EAC exports ords 20-26) and `b_dll_ordinals.def` (replacement exports at ords 1-5 for the b.dll agent) |
-| [`pocs/eac-service-emu/`](pocs/eac-service-emu/) | Service emulator: pipe server, 3 named events, 64 KB shared memory, `ErrRpt_*` seed, TPM stubs, setup CLI |
-| [`pocs/eac-launcher-wrapper/`](pocs/eac-launcher-wrapper/) | Launcher wrapper `a.dll` replacement: exports `a,b,c,d,e` |
-| [`pocs/eac-kernel-blinder/`](pocs/eac-kernel-blinder/) | Kernel driver that neuters the EAC driver's callback surface |
-| [`pocs/eac-blinder-integrated/`](pocs/eac-blinder-integrated/) | Loader-integrated blinder v0.3 with `response_faker` |
-| [`pocs/adll_namedobj/`](pocs/adll_namedobj/) | Decrypt kit for the launcher's named-object table (Python) |
-| [`pocs/hash_dispatch/`](pocs/hash_dispatch/) | Call-site enumerator for the fmix64 / splitmix64 dispatch sites (Python) |
-| [`pocs/tls_pin/`](pocs/tls_pin/) | TLS-pin static-xref harness + setup-wrapper caller walker (Python) |
-
-None of the PoCs bypass server-side session signing: `base.bin` / `base.cer`
-are signed by Epic's private PKI. See
-[`docs/60_eac_emulation_reality.md`](docs/60_eac_emulation_reality.md) Part 2.
-
-## Build anchors (Dec 2026)
-
-- Driver `EasyAntiCheat_EOS.sys`: TDS `0x6B16DF11`, 46,965,920 B, entry RVA `0x2A37F8`, 8 sections, 45-tag manifest at file offset `0x334AE0`.
-- `a.dll`: 37,152,184 B, exports `a`=`0xCCCAA`, `b`=`0xCCD15`, `c`=`0xCCD49`, `d`=`0x4D9AA`, `e`=`0xCCD86`.
-- `b.dll`: 24,872,960 B, 0 static imports, 5 unnamed ordinals at `0x13AB2E`, `0x2483C0`, `0x325060`, `0x13A97C`, `0x308510`.
-- Service EXE: 1,043,896 B, `ProductVersion` 1.6.0, PE32 WOW64, build string `Nov 23 2026 06:08:10`.
-- Hash-dispatch finalizer constant: `0xE56C1A3F52D83A47` (1,200 driver / 561 `a.dll` / 2,002 `b.dll` sites); legacy splitmix64 `0x9E3779B185EBCA87` retained in agent.
-- Signing leaf: `CN=Epic Games Inc.`, THP `3CD980E3BACD8FB6FB3F532AFF62753FB7DE47A8`, DigiCert G4 CodeSigning CA1 -> DigiCert Trusted Root G4.
-- Pipe AEAD: AES-GCM. TLS 1.2 (Schannel/libcurl). RSA session signing.
-- EOSSDK-Win64-Shipping.dll: 47,839,632 B, 1,086 exports, 27 `EOS_AntiCheatClient_*` + 28 `EOS_AntiCheatServer_*`.
-
-Constants rotate per build. Re-derive against your own pulled binaries;
-[`docs/61_reversal_workflow.md`](docs/61_reversal_workflow.md) is the
-checklist.
-
-## Evidence tiers
-
-- `[byte]` — read from the shipped binary (PE walk, string scan, disassembly).
-- `[hdr]` — vendor SDK header text (`EOS-SDK-61032899-Release-v1.20.1.2`).
-- `[tool]` — Epic tool output from that SDK package.
-- `[pkg]` / `[pdb]` — package metadata / public symbol file from that SDK package.
-- `[inf]` — inferred from behaviour or structure; no direct byte anchor.
-- `[ext]` — external public source, cited inline.
-
-Per-claim status lives in [`STATUS.md`](STATUS.md).
-
-## Reproduction
-
-You need the pulled EAC install matching the pin above
-(`EasyAntiCheat_EOS.sys`, `.dll`, `.exe`, `a.dll`, cert bundle), plus:
-
-- Ghidra 12.2 or IDA Pro 9.1+
-- NoVmp (`corpus/tools/`) for the VMProtect pass
-- WDK 10.0.26100.0 + MSVC 14.51.36231 for the kernel PoCs
-- Python 3.11 for the extraction scripts in `corpus/extract/`
-
-Exact versions and environment variables: [`TOOLS.md`](TOOLS.md).
-
-## License
-
-MIT for the research text and PoC source; third-party artifacts keep their
-upstream terms — see [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md).
+Single author: see [`CONTRIBUTORS.md`](CONTRIBUTORS.md).
