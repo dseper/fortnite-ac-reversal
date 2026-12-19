@@ -55,6 +55,16 @@ For emulation all three emulator components must come up in order:
 service → launcher-wrapper → agent stub. For blinding,
 `eac-blinder-integrated` is the recommended build for Fortnite.
 
+Cross-PoC contracts (verified consistent): blinder IOCTLs
+`0x800–0x803` and the `BLINDER_STATUS` struct match between
+`main.c` and `loader_example.c` (`blinder_ctl.exe`) in both blinder
+dirs; the service-emu seeds the same `QuoteKeyStatus=2` clean value
+the integrated faker's registry hook forces. Known open seams:
+the service pipe echoes the request opcode with a success status
+(real opcodes are not byte-verified — see `eac-service-emu` README),
+and `adll_namedobj` needs a live-captured obfuscation seed (see its
+script output) before it can decrypt.
+
 ## What `response_faker` intercepts (v0.3)
 
 The integrated blinder adds a `response_faker` layer that intercepts five

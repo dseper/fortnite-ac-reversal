@@ -746,6 +746,80 @@ typedef struct _FAKER_EXPORT_DIR {
     ULONG FnsRva, NamesRva, OrdsRva;
 } FAKER_EXPORT_DIR;
 
+/* ---- remote PEB_LDR_DATA walk (locate EOS SDK base in target) -----
+ * Minimal x64 layouts (Win10/11): PEB.Ldr @ +0x18; PEB_LDR_DATA
+ * .InLoadOrderModuleList @ +0x10; LDR_DATA_TABLE_ENTRY (user-mode):
+ * InLoadOrderLinks +0x00, DllBase +0x30, FullDllName +0x48,
+ * BaseDllName +0x58. The walk runs attached to the target so plain
+ * dereferences work; every pointer is validated against the list
+ * head and a sane iteration bound guards a corrupt list. */
+typedef struct _FAKER_LDR_ENTRY {
+    LIST_ENTRY InLoadOrderLinks;   /* 0x00 */
+    UCHAR      Reserved1[0x10];    /* 0x10 InMemoryOrderLinks (unused) */
+    UCHAR      Reserved2[0x10];    /* 0x20 InInitOrderLinks (unused) */
+    PVOID      DllBase;            /* 0x30 */
+    PVOID      EntryPoint;         /* 0x38 */
+    ULONG      SizeOfImage;        /* 0x40 */
+    ULONG      Pad0;               /* 0x44 */
+    UNICODE_STRING FullDllName;    /* 0x48 */
+    UNICODE_STRING BaseDllName;    /* 0x58 */
+} FAKER_LDR_ENTRY, *PFAKER_LDR_ENTRY;
+
+static BOOLEAN faker_name_equals_ci(const UNICODE_STRING* name,
+                                    const WCHAR* expect)
+{
+    SIZE_T i, n;
+    if (!name || !name->Buffer || !expect) return FALSE;
+    n = wcslen(expect);
+    if (name->Length != (USHORT)(n * sizeof(WCHAR))) return FALSE;
+    for (i = 0; i < n; i++) {
+        WCHAR a = name->Buffer[i], b = expect[i];
+        if (a >= L'a' && a <= L'z') a = (WCHAR)(a - (L'a' - L'A'));
+        if (b >= L'a' && b <= L'z') b = (WCHAR)(b - (L'a' - L'A'));
+        if (a != b) return FALSE;
+    }
+    return TRUE;
+}
+
+static PVOID find_module_base_remote(PEPROCESS target, const WCHAR* base_name)
+{
+    PPEB peb;
+    PVOID ldr;
+    PLIST_ENTRY head, cur;
+    ULONG guard = 4096;
+    PVOID result = NULL;
+    KAPC_STATE apc;
+
+    if (!target || !base_name) return NULL;
+    peb = PsGetProcessPeb(target);
+    if (!peb) return NULL;
+
+    KeStackAttachProcess(target, &apc);
+    __try {
+        ldr = *(PVOID*)((PUCHAR)peb + 0x18);          /* PEB.Ldr */
+        if (ldr) {
+            head = (PLIST_ENTRY)((PUCHAR)ldr + 0x10); /* InLoadOrderModuleList */
+            for (cur = head->Flink; cur != head && guard-- > 0; cur = cur->Flink) {
+                PFAKER_LDR_ENTRY e = CONTAINING_RECORD(cur, FAKER_LDR_ENTRY,
+                                                       InLoadOrderLinks);
+                __try {
+                    if (faker_name_equals_ci(&e->BaseDllName, base_name)) {
+                        result = e->DllBase;
+                        break;
+                    }
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    /* torn entry mid-walk: stop, keep what we have */
+                    break;
+                }
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        result = NULL;
+    }
+    KeUnstackDetachProcess(&apc);
+    return result;
+}
+
 static PVOID find_export_in_remote(PEPROCESS target, PVOID mod_base,
                                    const CHAR* export_name)
 {
@@ -854,13 +928,15 @@ static NTSTATUS apply_pollstatus_patch(PBLINDER_CTX ctx)
     if (g_faker.path3_patch_applied) return STATUS_SUCCESS;
 
     /*
-     * A production build should iterate the PEB loader list; for the
-     * PoC we assume the loader module cache has EOSSDK's base ready
-     * via a helper (not shown). Treat this call as a placeholder
-     * for the real DLL walker and continue once we have a base.
+     * Locate the EOS SDK module in the target by walking its
+     * PEB_LDR_DATA InLoadOrderModuleList for the SDK DLL name
+     * (find_module_base_remote, above). EOSSDK-Win64-Shipping.dll is
+     * the statically-linked SDK module name in Fortnite builds; if a
+     * future build renames it, this is the one string to update.
      */
     UNREFERENCED_PARAMETER(eos_size);
-    eos_base = NULL;     /* FIXME: walk target PEB_LDR_DATA for name */
+    eos_base = find_module_base_remote(ctx->target.fortnite_eproc,
+                                       L"EOSSDK-Win64-Shipping.dll");
 
     if (!eos_base) {
         DbgPrintEx(DPFLTR_IHVDRIVER_ID, DPFLTR_WARNING_LEVEL,
