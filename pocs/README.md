@@ -40,6 +40,8 @@ the per-row evidence tier and `docs/64` for the full byte-level delta.
 | [`hash_dispatch/`](hash_dispatch/) | Call-site inventories for the driver/a.dll/b.dll hash-dispatch surfaces — Dec pin: 1,200 driver sites (`0xE56C1A3F52D83A47`), 561 a.dll, 2,002 b.dll occurrences; Nov-pin CSVs (1,176 driver, 1,973 b.dll splitmix64-M2) retained in the JSONs | Python 3.11 |
 | [`tls_pin/`](tls_pin/) | TLS pin static-xref harness + setup-wrapper caller walker | Python 3.11 |
 | [`fn4410_keystones/`](fn4410_keystones/) | Verifier for the 14 Fortnite 44.10 AOB keystone signatures (exactly-once-at-recorded-RVA check against a real client image) | Python 3.11 |
+| [`stackspoof_pool/`](stackspoof_pool/) | Re-derives the doc-66 §3 stack-spoof frame pool from `.pdata` + Capstone (136,834 eligible functions, 286,290 return sites, 6 G0 `jmp rbx` candidates on 44.10) | Python 3.11 + capstone |
+| [`glue_xref/`](glue_xref/) | Xref census of the 44.10 glue section: 3,692 outgoing refs, `ProcessEvent` zero — byte-checks doc 65 §2 | Python 3.11 + capstone |
 
 ## Composition modes
 

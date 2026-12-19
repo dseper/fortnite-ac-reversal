@@ -172,6 +172,9 @@ C/C++17 (Python for the helpers).
 | [`pocs/adll_namedobj/`](pocs/adll_namedobj/) | Decryptor for the launcher's named-object table (Python) |
 | [`pocs/hash_dispatch/`](pocs/hash_dispatch/) | Finds the hash-dispatch call sites (Python) |
 | [`pocs/tls_pin/`](pocs/tls_pin/) | TLS-pin xref harness (Python) |
+| [`pocs/fn4410_keystones/`](pocs/fn4410_keystones/) | Verifies the 14 Fortnite 44.10 keystone AOB signatures against a real client image (Python) |
+| [`pocs/stackspoof_pool/`](pocs/stackspoof_pool/) | Re-derives the doc-66 stack-spoof frame pool (136,834 eligible functions, 6 G0 sites) from `.pdata` (Python) |
+| [`pocs/glue_xref/`](pocs/glue_xref/) | Census of the glue section's outgoing xrefs; byte-checks doc 65 (ProcessEvent zero refs) (Python) |
 
 > **Honest limit:** none of these PoCs bypass Epic's server-side
 > session signing. `base.bin` / `base.cer` are signed by Epic's
