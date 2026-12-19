@@ -87,8 +87,8 @@ Statuses used across the repo:
 | Primary IPC: `DeviceIoControl` on `\Device\EasyAntiCheat_EOS`, 15 IOCTLs | VERIFIED | Device object + IOCTL inventory; `0x22E043` dispatch byte-proven. |
 | Named-pipe channel (legacy/fallback) | UNRESOLVED | Three pipe-name variants across corpus; none byte-anchored. |
 | Pipe frame grammar (`EACP` magic, 16-bit opcode + flags, CRC32) | RECONSTRUCTED | From prior notes. |
-| Service-emulator wire format (4 x u32: length, sequence, opcode, flags) | INFERRED (synthetic) | Test mock, not the EAC wire format. |
-| 3 named events + 64 KB shared memory | VERIFIED (surface) / RECONSTRUCTED (header) | Names byte-anchored; header layout reconstructed. |
+| Service-emulator wire format — EACP model implemented (docs/56): magic + opcode + flags + len + CRC32C, HELLO/WELCOME/AUTH/AUTH_OK/CONFIG handshake | RECONSTRUCTED (model, not byte-anchored) | `pocs/eac-service-emu` (handshake verified end-to-end); legacy 16-byte echo kept for compat. The real build's pipe framing/opcodes stay UNRESOLVED. |
+| 3 named events (manual-reset) + 96 MiB shared memory (`0x6000000`) | VERIFIED (surface + size) / RECONSTRUCTED (header) | Names + `CreateFileMappingW` size byte-anchored (corpus Stage 58/68, svc `0x00424412`); header layout reconstructed (`'EACS'` model magic; real adll gate is seed-dependent `0x9B9BDCD5` at `0x18009beef`). |
 | `REMOTE_MODULE_LOAD` opcode transport | UNRESOLVED | Delivery surface not byte-anchored. |
 
 ## F. Configuration files
