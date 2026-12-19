@@ -131,6 +131,7 @@ These are the exact files the findings were measured on
 | Full EOS export tables | [`docs/47_eossdk_full_export_walk.md`](docs/47_eossdk_full_export_walk.md) |
 | UE5 anti-tamper integration | [`docs/38_ue5_antitamper_integration.md`](docs/38_ue5_antitamper_integration.md) |
 | Fortnite 44.10 client surface (Dec 17 dump) | [`docs/65_fortnite_44_10_client_surface.md`](docs/65_fortnite_44_10_client_surface.md) |
+| In-process internal observations — what detectors actually trip on (44.10) | [`docs/66_internal_observations_44_10.md`](docs/66_internal_observations_44_10.md) |
 | BattlEye coexistence | [`docs/43_battleye_coexistence.md`](docs/43_battleye_coexistence.md) |
 
 ### Bans, HWID & the backend

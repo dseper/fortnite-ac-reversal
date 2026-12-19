@@ -337,6 +337,12 @@ This is why the "external invoker to call internal UFUNCTIONs" approach has a li
 
 Simple "gadget-based" call spoofers do not work against current-build EAC.
 
+**44.10 field confirmation:** [`./66_internal_observations_44_10.md`](./66_internal_observations_44_10.md)
+§3 records a working instance against CL-61568780 — an 80-frame synthetic
+chain of in-exe return sites from simple-unwind `.pdata` functions,
+validated offline with `RtlVirtualUnwind`. Single-source observation;
+see doc 66 for tiering.
+
 ---
 
 ## Part 3 — Hooking patterns

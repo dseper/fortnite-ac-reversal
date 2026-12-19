@@ -121,6 +121,9 @@ Statuses used across the repo:
 | Mid-game ban (fast-drop vs delayed-queue) | COMMUNITY | Same. |
 | `IOnlineAntiCheatCommon` / `IAntiCheatModularFeature` interfaces | SUPERSEDED (absent in 44.10 reflected surface) | Zero hits across 2.46M fnames / 467,680 gobjects / 247,311 symbols in CL-61568780; `ModularFeature` hits are DLSS only. `docs/65` §5. |
 | Fortnite 44.10 client integrity surface: unnamed trailing RX glue section (`0x1E1C6000`, 520 KB, 3,529 xrefs), EOS `EOS_AntiCheatClient_*` delay-load block (14 imports), reflected AC classes (`FortAntiCheatBlueprintLibrary`, `SBO_AntiCheatChecked`, `AntiCheatSystemConfigErrorUI`, `IsUsingBattlEye`) | VERIFIED (44.10) | `docs/65_fortnite_44_10_client_surface.md`; artifacts in `corpus/fortnite_side/44.10_CL-61568780/`. Pairing with the Dec-7 EAC pin vs this client build is UNRESOLVED (`docs/65` header). |
+| EAC page-protection watch: user-mode `VirtualProtect` on exe `.rdata` vtable page → internal error `0xEAC02014`; `LdrpVectorHandlerList` audit (no VEH outside signed modules) | VERIFIED (observed, single-source) | `docs/66` §1–§2. |
+| Doc 59 Part 2.5 call-stack spoof satisfiable on 44.10: 80-frame synthetic chain (in-exe return sites, simple-unwind `.pdata` pool, deltas `{0x28,0x38,0x48,0x58}`), `RtlVirtualUnwind`-validated | PARTIAL (single-source, not independently reproduced) | `docs/66` §3. |
+| `FortPlayerPawn.ServerSetAimbotDetection(bool)` client RPC — sent once/session with `0` by observed internal; server semantics unknown | VERIFIED (presence+call) / UNRESOLVED (server handling) | `docs/66` §4. |
 
 ## I. Kernel surface
 
