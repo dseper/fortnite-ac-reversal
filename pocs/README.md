@@ -39,6 +39,7 @@ the per-row evidence tier and `docs/64` for the full byte-level delta.
 | [`adll_namedobj/`](adll_namedobj/) | Static decrypt harness for the launcher's four named-object probes at `adll @ 0x18009bd6d..0x18009bea2` | Python 3.11 |
 | [`hash_dispatch/`](hash_dispatch/) | Call-site inventories for the driver/a.dll/b.dll hash-dispatch surfaces — Dec pin: 1,200 driver sites (`0xE56C1A3F52D83A47`), 561 a.dll, 2,002 b.dll occurrences; Nov-pin CSVs (1,176 driver, 1,973 b.dll splitmix64-M2) retained in the JSONs | Python 3.11 |
 | [`tls_pin/`](tls_pin/) | TLS pin static-xref harness + setup-wrapper caller walker | Python 3.11 |
+| [`fn4410_keystones/`](fn4410_keystones/) | Verifier for the 14 Fortnite 44.10 AOB keystone signatures (exactly-once-at-recorded-RVA check against a real client image) | Python 3.11 |
 
 ## Composition modes
 
