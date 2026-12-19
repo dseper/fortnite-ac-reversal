@@ -111,7 +111,7 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
   - `AntiCheat.Info.LinuxPlatformRequirement`
 
   Linux/Proton launch-compatibility reporting is now a first-class telemetry event family. This matches the public trend of EAC-EOS probing Proton launch requirements; see `external_research/hendev75-fortnite-linux-cheat.md` for the Linux/Proton external research.
-- Named objects **unchanged**: `Global\EasyAntiCheat_EOSBin` (64 KB section), 3 named events, registry roots, driver service name `EasyAntiCheat_EOSSys`.
+- Named objects **unchanged**: `Global\EasyAntiCheat_EOSBin` (96 MiB section = `0x6000000`, svc `CreateFileMappingW` at `0x00424412`, corpus Stage 58/68; an earlier "64 KB" note here was wrong), 3 named events (manual-reset), registry roots, driver service name `EasyAntiCheat_EOSSys` (transient; the user-mode service is `EasyAntiCheat_EOS`).
 - URLs: 18 → 18, identical set. `api.epicgames.dev` remains the only plaintext endpoint; no `modules-cdn` or legacy `service.easyanticheat.net` strings in either build.
 
 ## 9. IOCTL surface — unresolved statically

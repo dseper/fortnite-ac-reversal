@@ -2,9 +2,10 @@
  * eac_service_emu.c
  *
  * Minimum-viable service-side emulator for EAC EOS. Stands up:
- *   - Pipe server on \\.\pipe\EasyAntiCheat_EOS
- *   - Named events in Global\ namespace (Driver/Game/Module)
- *   - Shared memory mapping Global\EasyAntiCheat_EOSBin (64KB)
+ *   - Pipe server on \\.\pipe\EasyAntiCheat_EOS (EACP frame protocol
+ *     model from docs/56 + handshake: HELLO/WELCOME/AUTH/AUTH_OK/CONFIG)
+ *   - Named events in Global\ namespace (Driver/Game/Module) — manual-reset
+ *   - Shared memory mapping Global\EasyAntiCheat_EOSBin (96 MiB)
  *   - 30 ErrRpt_* registry values under HKLM\Software\EasyAntiCheat_EOS
  *     (11 top-level: ServiceState, GameState, LastInitTime,
  *      LastUnloadDuration, LastInitProductId, LastInitDeploymentId,
@@ -67,7 +68,10 @@
 #define REG_ROOT           L"Software\\EasyAntiCheat_EOS"
 #define REG_ATTEST         L"SYSTEM\\CurrentControlSet\\Services\\EasyAntiCheat_EOS\\Attestation"
 
-#define SM_SIZE            0x10000   /* 64 KB */
+/* 96 MiB: the real svc's CreateFileMappingW passes dwMaximumSizeLow=0x6000000
+ * (corpus Stage 58/68, svc 0x00424412; docs 00 glossary / 10 architecture).
+ * Earlier drafts used 64 KB, which contradicted the byte-verified size. */
+#define SM_SIZE            0x6000000
 
 static SERVICE_STATUS         g_status = { 0 };
 static SERVICE_STATUS_HANDLE  g_status_handle = NULL;
@@ -218,18 +222,64 @@ static int seed_registry_baseline(void)
 
 /* -------------------------- IPC primitives ------------------------------- */
 
+/* Namespace prefix for the section + events. The real service lives in
+   Session 0 LocalSystem and creates them in Global\; an unprivileged test
+   run (e.g. `serve` from a normal shell) can set EAC_EMU_LOCAL_NS=1 to
+   use Local\ names instead (and an owner-less SD, since a non-elevated
+   creator cannot set owner LocalSystem -> ERROR_INVALID_OWNER 1307). */
+static int emu_local_ns(void)
+{
+    static int cached = -1;
+    if (cached < 0) {
+        wchar_t buf[8];
+        cached = (GetEnvironmentVariableW(L"EAC_EMU_LOCAL_NS", buf, 8) > 0) ? 1 : 0;
+    }
+    return cached;
+}
+
+static const wchar_t* ns_prefix(void)
+{
+    return emu_local_ns() ? L"Local\\" : L"Global\\";
+}
+
+/* Build the IPC SD used for the section, the events and the pipe. */
+static int build_ipc_sd(PSECURITY_DESCRIPTOR* out_psd)
+{
+    static const wchar_t SDDL_FULL[] =
+        L"O:SYG:SYD:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0xC0100000;;;IU)(A;;0xC0100000;;;AC)";
+    static const wchar_t SDDL_LOCAL[] =
+        L"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0xC0100000;;;IU)(A;;0xC0100000;;;AC)";
+    const wchar_t* sddl = emu_local_ns() ? SDDL_LOCAL : SDDL_FULL;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl, SDDL_REVISION_1, out_psd, NULL)) {
+        fprintf(stderr, "ConvertStringSecurityDescriptor failed: %lu\n",
+                GetLastError());
+        return 0;
+    }
+    return 1;
+}
+
 static int create_ipc_objects(void)
 {
     SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, FALSE };
     PSECURITY_DESCRIPTOR psd = NULL;
+    const wchar_t* ns = ns_prefix();
+    wchar_t sm_name[64], ev_driver_name[64], ev_game_name[64], ev_module_name[64];
+    swprintf(sm_name, 64, L"%lsEasyAntiCheat_EOSBin", ns);
+    swprintf(ev_driver_name, 64, L"%lsEasyAntiCheat_EOSEventDriver", ns);
+    swprintf(ev_game_name, 64, L"%lsEasyAntiCheat_EOSEventGame", ns);
+    swprintf(ev_module_name, 64, L"%lsEasyAntiCheat_EOSEventModule", ns);
     /* DACL design:
          O:SY       owner = LocalSystem
          G:SY       group = LocalSystem
          D:         DACL
            (A;;GA;;;SY)                  LocalSystem    : GENERIC_ALL
            (A;;GA;;;BA)                  BUILTIN\Admins : GENERIC_ALL
-           (A;;GRGWSYNC;;;IU)            Interactive    : GenericRead + GenericWrite + SYNCHRONIZE
-           (A;;GRGWSYNC;;;AC)            AppContainer   : GenericRead + GenericWrite + SYNCHRONIZE
+           (A;;0xC0100000;;;IU)          Interactive    : GENERIC_READ|GENERIC_WRITE|SYNCHRONIZE
+           (A;;0xC0100000;;;AC)          AppContainer   : GENERIC_READ|GENERIC_WRITE|SYNCHRONIZE
+       The numeric mask is used because SDDL "GRGWSYNC"/"GRGWSY" is invalid:
+       ConvertStringSecurityDescriptor fails 1336 ERROR_INVALID_ACL (generic
+       tokens cannot be mixed with SY in the SDDL rights string).
        Do not grant Everyone GENERIC_ALL ("D:(A;;GA;;;WD)"): with the service
        running as SYSTEM any local user could open the shared memory and events
        and tamper with emulator state. The real EAC service grants the game
@@ -239,18 +289,11 @@ static int create_ipc_objects(void)
        CHANGE_NOTIFY on the SACL). AppContainer is included so a sandboxed EAC
        agent (WIN32_OWN_PROCESS running as LocalService in low-integrity
        containers) can still connect. */
-    static const wchar_t SDDL_IPC_DACL[] =
-        L"O:SYG:SYD:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGWSYNC;;;IU)(A;;GRGWSYNC;;;AC)";
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            SDDL_IPC_DACL, SDDL_REVISION_1, &psd, NULL)) {
-        fprintf(stderr, "ConvertStringSecurityDescriptor failed: %lu\n",
-                GetLastError());
-        return 0;
-    }
+    if (!build_ipc_sd(&psd)) return 0;
     sa.lpSecurityDescriptor = psd;
 
     g_sm_handle = CreateFileMappingW(INVALID_HANDLE_VALUE, &sa,
-                                     PAGE_READWRITE, 0, SM_SIZE, SM_NAME);
+                                     PAGE_READWRITE, 0, SM_SIZE, sm_name);
     if (!g_sm_handle) {
         fprintf(stderr, "CreateFileMapping failed: %lu\n", GetLastError());
         LocalFree(psd);
@@ -262,9 +305,9 @@ static int create_ipc_objects(void)
        zeroed by ZeroMemory below. */
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         fprintf(stderr,
-                "CreateFileMapping: Global\\EasyAntiCheat_EOSBin already exists. "
+                "CreateFileMapping: %ls already exists. "
                 "Another EAC service (real or emulator) is running. Refusing to "
-                "re-initialise shared memory.\n");
+                "re-initialise shared memory.\n", sm_name);
         CloseHandle(g_sm_handle); g_sm_handle = NULL;
         LocalFree(psd);
         return 0;
@@ -276,9 +319,17 @@ static int create_ipc_objects(void)
         LocalFree(psd);
         return 0;
     }
-    ZeroMemory(g_sm_view, SM_SIZE);
+    /* A freshly created pagefile-backed mapping is zero-initialised; only
+       the modelled header words need writing (not a 96 MiB memset). */
+    ZeroMemory(g_sm_view, 0x100);
     /* Header: magic 'EACS' (speculative — real magic is not byte-verified),
-       version 1, both ring offsets, both ring sizes */
+       version 1, both ring offsets, both ring sizes.
+       Byte-verified gate on the real consumer (adll 0x18009beef):
+         *(DWORD*)mapped ^ (low32(splitmix64((arg3<<41)|arg1)) * 0x88C94726)
+           == 0x9B9BDCD5
+       The seed is caller-supplied to adll's manual-map helper, so an
+       emulator cannot precompute the first dword for a real adll; the
+       'EACS' header below is the model value for this PoC's own client. */
     uint32_t* hdr = (uint32_t*)g_sm_view;
     hdr[0] = 'E' | ('A'<<8) | ('C'<<16) | ('S'<<24);
     hdr[1] = 1;        /* version */
@@ -287,9 +338,11 @@ static int create_ipc_objects(void)
     hdr[4] = 0x7100;   /* service_ring_offset */
     hdr[5] = 0x8F00;   /* service_ring_size */
 
-    g_ev_driver = CreateEventW(&sa, FALSE, FALSE, EV_DRIVER);
-    g_ev_game   = CreateEventW(&sa, FALSE, FALSE, EV_GAME);
-    g_ev_module = CreateEventW(&sa, FALSE, FALSE, EV_MODULE);
+    /* The real svc creates all three events manual-reset, initially
+       unsignaled (corpus Stage 93: CreateEventW(edi, TRUE, FALSE, name)). */
+    g_ev_driver = CreateEventW(&sa, TRUE, FALSE, ev_driver_name);
+    g_ev_game   = CreateEventW(&sa, TRUE, FALSE, ev_game_name);
+    g_ev_module = CreateEventW(&sa, TRUE, FALSE, ev_module_name);
     if (!g_ev_driver || !g_ev_game || !g_ev_module) {
         fprintf(stderr, "CreateEvent failed: %lu\n", GetLastError());
         LocalFree(psd);
@@ -298,6 +351,11 @@ static int create_ipc_objects(void)
     /* Kernel copies the SD into each object at creation, so we can free the
        descriptor here without affecting the already-created handles. */
     LocalFree(psd);
+
+    /* Shared-section-ready pulse: the real svc SetEvent()s the Driver event
+       at 0x00424eff right after populating the section (Stage 78; it is the
+       signal adll WaitForSingleObject()s on before mapping/reading). */
+    SetEvent(g_ev_driver);
     return 1;
 }
 
@@ -376,11 +434,93 @@ static void destroy_ipc_objects(void)
 
 /* -------------------------- pipe server --------------------------------- */
 
-/* Minimum pipe frame reply — see docs/56_pipe_protocol.md.
- * This stub echoes a success envelope for any request.
- * Real format (not byte-verified exact):
- *   struct { uint32_t len; uint32_t seq; uint32_t opcode; uint32_t flags; uint8_t body[len]; };
+/*
+ * EOS pipe protocol — docs/56_pipe_protocol.md model, implemented in full.
+ *
+ * Scope note (docs/56 header): the current EAC-EOS build's primary IPC is
+ * the driver DeviceIoControl surface (15 IOCTLs 0x22E007..0x22E06B); the
+ * named-pipe frame grammar is the structural model from docs/56 and is
+ * NOT byte-anchored to a current binary. This emulator implements the
+ * model faithfully so a client that speaks it gets a real handshake
+ * instead of the old blind echo.
+ *
+ * Wire frame (all little-endian):
+ *   'EACP'      u32  magic (memory bytes 'E','A','C','P')
+ *   opcode      u16
+ *   flags       u16  (0x1 ENCRYPTED, 0x2 ACK_REQUIRED, 0x4 FRAGMENT)
+ *   payloadLen  u32
+ *   crc32       u32  CRC32C (Castagnoli) over the payload bytes
+ *   payload     u8[payloadLen]
+ *
+ * Handshake (docs/56):
+ *   agent  -> HELLO   { protocolVer u16, agentBuild char[32], processId u32,
+ *                       bootCookie u64 }
+ *   svc    -> WELCOME { sessionId u8[16], ephemeralKey u8[32], serverTime u64 }
+ *   agent  -> AUTH    { sessionToken u8[...] }
+ *   svc    -> AUTH_OK { capsBitmap u32 }   followed by
+ *             CONFIG  { scan_intervals 5*u16 (module_s, window_s, hook_s,
+ *                       integrity_s, input_s), enabled_modules u64,
+ *                       frame_capture_period_s u16, env_check_period_s u16 }
+ *
+ * Opcode numbers rotate per build in the real product ("descriptions by
+ * behavior", docs/56); the EAC_OP_* values below are this emulator's model
+ * numbering, not byte-verified. REPORT_xxx and HEARTBEAT frames are logged;
+ * ACK_REQUIRED frames get an empty same-opcode reply. BAIL closes the
+ * connection. ENCRYPTED frames are refused: the AEAD mode is provisional
+ * in docs/56 and no key schedule is byte-pinned (the WELCOME ephemeral key
+ * is a model value); the documented handshake is plaintext until both
+ * sides agree on a key.
+ *
+ * Legacy compatibility: a frame that does not start with the EACP magic
+ * is treated as the pre-model echo probe { len, seq, opcode, flags } and
+ * still answered with the old success envelope.
  */
+
+#define EACP_MAGIC_U32          0x50434145u   /* memory bytes 'E','A','C','P' */
+#define EACP_HDR_SIZE           16u           /* 4+2+2+4+4 */
+#define EACP_MAX_PAYLOAD        0x8000u
+#define EACP_FLAG_ENCRYPTED     0x0001u
+#define EACP_FLAG_ACK_REQUIRED  0x0002u
+#define EACP_FLAG_FRAGMENT      0x0004u
+
+/* Model opcode numbers (behavior names from docs/56). */
+enum {
+    EAC_OP_HELLO                = 0x0001,
+    EAC_OP_AUTH                 = 0x0002,
+    EAC_OP_HEARTBEAT            = 0x0003,
+    EAC_OP_REPORT_FLAG          = 0x0004,
+    EAC_OP_REPORT_MODULE_LIST   = 0x0005,
+    EAC_OP_REPORT_VAD           = 0x0006,
+    EAC_OP_REPORT_DRIVERS       = 0x0007,
+    EAC_OP_REPORT_CALLBACKS     = 0x0008,
+    EAC_OP_REPORT_SCREENSHOT    = 0x0009,
+    EAC_OP_REPORT_INPUT_STATS   = 0x000A,
+    EAC_OP_REPORT_ENV_DRIFT     = 0x000B,
+    EAC_OP_PIPE_LOG             = 0x000C,
+    EAC_OP_BAIL                 = 0x000D,
+    EAC_OP_WELCOME              = 0x0101,
+    EAC_OP_AUTH_OK              = 0x0102,
+    EAC_OP_AUTH_FAIL            = 0x0103,
+    EAC_OP_CONFIG               = 0x0104,
+    EAC_OP_RULES_UPDATE         = 0x0105,
+    EAC_OP_REQUEST_SCAN         = 0x0106,
+    EAC_OP_REQUEST_SCREENSHOT   = 0x0107,
+    EAC_OP_KICK                 = 0x0108,
+    EAC_OP_HARD_KILL            = 0x0109,
+    EAC_OP_REMOTE_MODULE_LOAD   = 0x010A
+};
+
+#pragma pack(push, 1)
+typedef struct {
+    uint32_t magic;
+    uint16_t opcode;
+    uint16_t flags;
+    uint32_t payload_len;
+    uint32_t crc32;
+} eac_eacp_hdr;
+#pragma pack(pop)
+
+/* Legacy model-less echo frame (kept for backward compatibility). */
 typedef struct {
     uint32_t len;
     uint32_t seq;
@@ -388,26 +528,221 @@ typedef struct {
     uint32_t flags;
 } eac_frame_hdr;
 
+/* ---- CRC32C (Castagnoli) — the primitive byte-confirmed in a.dll
+ * (0x1800f6d00) and the docs/56 crc32 field. Table built once. */
+static uint32_t g_crc32c_table[256];
+static int      g_crc32c_ready = 0;
+
+static void crc32c_init(void)
+{
+    for (uint32_t i = 0; i < 256; i++) {
+        uint32_t c = i;
+        for (int k = 0; k < 8; k++)
+            c = (c & 1u) ? (0x82F63B78u ^ (c >> 1)) : (c >> 1);
+        g_crc32c_table[i] = c;
+    }
+    g_crc32c_ready = 1;
+}
+
+static uint32_t crc32c(const uint8_t* data, uint32_t len)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    if (!g_crc32c_ready) crc32c_init();
+    for (uint32_t i = 0; i < len; i++)
+        c = g_crc32c_table[(c ^ data[i]) & 0xFFu] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+
+/* ---- per-connection session state ------------------------------------ */
+typedef struct {
+    int      state;              /* 0 = expect HELLO, 1 = expect AUTH, 2 = up */
+    uint8_t  session_id[16];
+    uint8_t  ephemeral_key[32];
+    uint32_t caps_bitmap;
+    char     agent_build[33];
+    uint32_t agent_pid;
+} eac_session;
+
+typedef BOOLEAN (WINAPI *rtl_gen_random_fn)(PVOID, ULONG);
+
+static void emu_random_bytes(uint8_t* out, size_t n)
+{
+    static rtl_gen_random_fn gen = NULL;
+    static LONG calls = 0;
+    if (!gen) {
+        HMODULE adv = GetModuleHandleW(L"advapi32.dll");
+        if (adv)
+            gen = (rtl_gen_random_fn)(void*)GetProcAddress(adv, "SystemFunction036");
+    }
+    if (gen && gen(out, (ULONG)n)) return;
+    /* Fallback: xorshift over a time/pid-mixed seed (model value only). */
+    {
+        uint64_t x = GetTickCount64() ^ ((uint64_t)GetCurrentProcessId() << 32)
+                   ^ (uint64_t)InterlockedIncrement(&calls) * 0x9E3779B97F4A7C15ULL;
+        for (size_t i = 0; i < n; i++) {
+            x ^= x >> 12; x ^= x << 25; x ^= x >> 27;
+            out[i] = (uint8_t)((x * 0x2545F4914F6CDD1DULL) >> 56);
+        }
+    }
+}
+
+static int pipe_send_frame(HANDLE pipe, uint16_t opcode, uint16_t flags,
+                           const void* payload, uint32_t len)
+{
+    uint8_t buf[EACP_HDR_SIZE + EACP_MAX_PAYLOAD];
+    if (len > EACP_MAX_PAYLOAD) return 0;
+    eac_eacp_hdr h;
+    h.magic       = EACP_MAGIC_U32;
+    h.opcode      = opcode;
+    h.flags       = flags;
+    h.payload_len = len;
+    h.crc32       = crc32c((const uint8_t*)payload, len);
+    memcpy(buf, &h, EACP_HDR_SIZE);
+    if (len) memcpy(buf + EACP_HDR_SIZE, payload, len);
+    DWORD wrote = 0;
+    if (!WriteFile(pipe, buf, EACP_HDR_SIZE + len, &wrote, NULL))
+        return 0;
+    return wrote == EACP_HDR_SIZE + len;
+}
+
+static int pipe_handle_eacp(HANDLE pipe, eac_session* s,
+                            const eac_eacp_hdr* in, const uint8_t* payload)
+{
+    BOOL want_ack = (in->flags & EACP_FLAG_ACK_REQUIRED) != 0;
+
+    switch (in->opcode) {
+    case EAC_OP_HELLO: {
+        uint16_t proto = 0;
+        uint32_t pid = 0;
+        uint64_t cookie = 0;
+        char build[33];
+        memset(build, 0, sizeof(build));
+        if (in->payload_len >= 2)  memcpy(&proto, payload, 2);
+        if (in->payload_len >= 34) memcpy(build, payload + 2, 32);
+        if (in->payload_len >= 38) memcpy(&pid, payload + 34, 4);
+        if (in->payload_len >= 46) memcpy(&cookie, payload + 38, 8);
+        fprintf(stderr, "[pipe] HELLO proto=%u build=%s pid=%u cookie=0x%llx\n",
+                (unsigned)proto, build, pid, (unsigned long long)cookie);
+        memset(s, 0, sizeof(*s));
+        s->state = 1;
+        s->agent_pid = pid;
+        memcpy(s->agent_build, build, sizeof(s->agent_build));
+        emu_random_bytes(s->session_id, sizeof(s->session_id));
+        emu_random_bytes(s->ephemeral_key, sizeof(s->ephemeral_key));
+        /* WELCOME payload: sessionId[16] + ephemeralKey[32] + serverTime u64
+           (FILETIME — the docs/56 model does not pin the epoch). */
+        uint8_t w[56];
+        memcpy(w, s->session_id, 16);
+        memcpy(w + 16, s->ephemeral_key, 32);
+        FILETIME ft;
+        GetSystemTimeAsFileTime(&ft);
+        memcpy(w + 48, &ft, 8);
+        return pipe_send_frame(pipe, EAC_OP_WELCOME, 0, w, sizeof(w));
+    }
+    case EAC_OP_AUTH: {
+        fprintf(stderr, "[pipe] AUTH token_len=%u\n", in->payload_len);
+        s->caps_bitmap = 0x00000003u;   /* model caps bitmap */
+        uint8_t ok[4];
+        memcpy(ok, &s->caps_bitmap, 4);
+        if (!pipe_send_frame(pipe, EAC_OP_AUTH_OK, 0, ok, 4)) return 0;
+        /* CONFIG: 5*u16 scan intervals + u64 enabled_modules + 2*u16 periods */
+        uint8_t cfg[22];
+        uint16_t iv[5] = { 5, 1, 1, 3, 2 };   /* module, window, hook, integrity, input (s) */
+        uint64_t enabled = 0x000000000000000FULL; /* model: modules 0..3 enabled */
+        uint16_t fcp = 10, ecp = 30;
+        memcpy(cfg, iv, 10);
+        memcpy(cfg + 10, &enabled, 8);
+        memcpy(cfg + 18, &fcp, 2);
+        memcpy(cfg + 20, &ecp, 2);
+        if (!pipe_send_frame(pipe, EAC_OP_CONFIG, 0, cfg, sizeof(cfg))) return 0;
+        s->state = 2;
+        return 1;
+    }
+    case EAC_OP_HEARTBEAT:
+        fprintf(stderr, "[pipe] HEARTBEAT\n");
+        return pipe_send_frame(pipe, EAC_OP_HEARTBEAT, 0, NULL, 0);
+    case EAC_OP_BAIL:
+        fprintf(stderr, "[pipe] BAIL — client closing session\n");
+        return 0;
+    case EAC_OP_REPORT_FLAG:
+    case EAC_OP_REPORT_MODULE_LIST:
+    case EAC_OP_REPORT_VAD:
+    case EAC_OP_REPORT_DRIVERS:
+    case EAC_OP_REPORT_CALLBACKS:
+    case EAC_OP_REPORT_SCREENSHOT:
+    case EAC_OP_REPORT_INPUT_STATS:
+    case EAC_OP_REPORT_ENV_DRIFT:
+    case EAC_OP_PIPE_LOG:
+        fprintf(stderr, "[pipe] report opcode=0x%04x len=%u%s\n",
+                in->opcode, in->payload_len, want_ack ? " (ack)" : "");
+        if (want_ack)
+            return pipe_send_frame(pipe, in->opcode, 0, NULL, 0);
+        return 1;
+    default:
+        fprintf(stderr, "[pipe] unknown opcode=0x%04x len=%u\n",
+                in->opcode, in->payload_len);
+        if (want_ack)
+            return pipe_send_frame(pipe, in->opcode, 0, NULL, 0);
+        return 1;
+    }
+}
+
 static DWORD WINAPI pipe_worker(LPVOID param)
 {
     HANDLE pipe = (HANDLE)param;
-    uint8_t buf[0x4000];
+    uint8_t buf[0x10000];
+    eac_session sess;
+
+    memset(&sess, 0, sizeof(sess));
+    if (!g_crc32c_ready) crc32c_init();
 
     for (;;) {
         DWORD got = 0;
-        if (!ReadFile(pipe, buf, sizeof(buf), &got, NULL) || got < sizeof(eac_frame_hdr))
+        if (!ReadFile(pipe, buf, sizeof(buf), &got, NULL) || got == 0)
             break;
 
-        eac_frame_hdr* in = (eac_frame_hdr*)buf;
-        /* Echo back a success envelope — flags bit 0 = ACK */
-        eac_frame_hdr out;
-        out.len    = 0;
-        out.seq    = in->seq;
-        out.opcode = in->opcode;
-        out.flags  = 1;
-        DWORD wrote = 0;
-        if (!WriteFile(pipe, &out, sizeof(out), &wrote, NULL))
-            break;
+        if (got >= EACP_HDR_SIZE) {
+            eac_eacp_hdr in;
+            memcpy(&in, buf, sizeof(in));
+            if (in.magic == EACP_MAGIC_U32) {
+                if (in.payload_len > EACP_MAX_PAYLOAD ||
+                    in.payload_len > got - EACP_HDR_SIZE) {
+                    fprintf(stderr, "[pipe] bad EACP length %u (msg %lu) — closing\n",
+                            in.payload_len, (unsigned long)got);
+                    break;
+                }
+                const uint8_t* payload = buf + EACP_HDR_SIZE;
+                if (crc32c(payload, in.payload_len) != in.crc32) {
+                    fprintf(stderr, "[pipe] CRC32C mismatch opcode=0x%04x len=%u — closing\n",
+                            in.opcode, in.payload_len);
+                    break;
+                }
+                if (in.flags & EACP_FLAG_ENCRYPTED) {
+                    fprintf(stderr, "[pipe] ENCRYPTED frame opcode=0x%04x len=%u refused "
+                            "(AEAD mode provisional per docs/56) — closing\n",
+                            in.opcode, in.payload_len);
+                    break;
+                }
+                if (!pipe_handle_eacp(pipe, &sess, &in, payload))
+                    break;
+                continue;
+            }
+        }
+
+        /* Legacy probe: old fixed 16-byte {len,seq,opcode,flags} echo. */
+        if (got >= sizeof(eac_frame_hdr)) {
+            eac_frame_hdr* in = (eac_frame_hdr*)buf;
+            eac_frame_hdr out;
+            out.len    = 0;
+            out.seq    = in->seq;
+            out.opcode = in->opcode;
+            out.flags  = 1;
+            DWORD wrote = 0;
+            if (!WriteFile(pipe, &out, sizeof(out), &wrote, NULL))
+                break;
+            continue;
+        }
+        break;
     }
     FlushFileBuffers(pipe);
     DisconnectNamedPipe(pipe);
@@ -425,13 +760,7 @@ static DWORD WINAPI pipe_server(LPVOID unused)
        only), inconsistent with the other IPC objects. */
     PSECURITY_DESCRIPTOR pipe_psd = NULL;
     SECURITY_ATTRIBUTES  pipe_sa  = { sizeof(pipe_sa), NULL, FALSE };
-    static const wchar_t SDDL_PIPE_DACL[] =
-        L"O:SYG:SYD:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGWSYNC;;;IU)(A;;GRGWSYNC;;;AC)";
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            SDDL_PIPE_DACL, SDDL_REVISION_1, &pipe_psd, NULL)) {
-        fprintf(stderr, "pipe DACL build failed: %lu\n", GetLastError());
-        return 1;
-    }
+    if (!build_ipc_sd(&pipe_psd)) return 1;
     pipe_sa.lpSecurityDescriptor = pipe_psd;
 
     while (WaitForSingleObject(g_stop_event, 0) != WAIT_OBJECT_0) {
@@ -796,6 +1125,49 @@ static int cli_verify(const wchar_t* pid)
 
 static int cli_factory_reset(void) { cli_uninstall(L""); wprintf(L"qa-factory-reset ok\n"); return 0; }
 
+static BOOL WINAPI serve_ctrl(DWORD type)
+{
+    (void)type;
+    if (g_stop_event) SetEvent(g_stop_event);
+    return TRUE;
+}
+
+/* Foreground pipe/section/event server — no SCM, no registry writes.
+   Lets a test client exercise the EACP handshake directly:
+     EasyAntiCheat_EOS.exe serve
+   Ctrl+C (or killing the process) tears the objects down. */
+static int cli_serve(void)
+{
+    g_stop_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!g_stop_event) return 1;
+    SetConsoleCtrlHandler(serve_ctrl, TRUE);
+    if (!create_ipc_objects()) {
+        CloseHandle(g_stop_event); g_stop_event = NULL;
+        return 1;
+    }
+    HANDLE t = CreateThread(NULL, 0, pipe_server, NULL, 0, NULL);
+    if (!t) {
+        destroy_ipc_objects();
+        CloseHandle(g_stop_event); g_stop_event = NULL;
+        return 1;
+    }
+    wprintf(L"[serve] \\\\.\\pipe\\EasyAntiCheat_EOS up (Ctrl+C to stop)\n");
+    fflush(stdout);
+    WaitForSingleObject(g_stop_event, INFINITE);
+    /* wake pipe_server out of ConnectNamedPipe, then join everything */
+    {
+        HANDLE wake = CreateFileW(PIPE_NAME, GENERIC_READ | GENERIC_WRITE,
+                                  0, NULL, OPEN_EXISTING, 0, NULL);
+        if (wake != INVALID_HANDLE_VALUE) CloseHandle(wake);
+    }
+    WaitForSingleObject(t, 5000);
+    CloseHandle(t);
+    join_workers(5000, 1000);
+    destroy_ipc_objects();
+    CloseHandle(g_stop_event); g_stop_event = NULL;
+    return 0;
+}
+
 static int wmain(int argc, wchar_t** argv)
 {
     if (argc < 2) {
@@ -817,6 +1189,7 @@ static int wmain(int argc, wchar_t** argv)
     if (!wcscmp(argv[1], L"verify-and-install") && argc >= 3)   return cli_verify_and_install(argv[2]);
     if (!wcscmp(argv[1], L"verify-installation") && argc >= 3)  return cli_verify(argv[2]);
     if (!wcscmp(argv[1], L"qa-factory-reset"))                  return cli_factory_reset();
+    if (!wcscmp(argv[1], L"serve"))                             return cli_serve();
 
     fwprintf(stderr, L"unknown command: %ls\n", argv[1]);
     return 2;

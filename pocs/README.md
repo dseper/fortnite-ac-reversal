@@ -32,7 +32,7 @@ the per-row evidence tier and `docs/64` for the full byte-level delta.
 | Dir | What | Build toolchain |
 |-|-|-|
 | [`eac-emu-stub/`](eac-emu-stub/) | Drop-in `EasyAntiCheat_x64.dll` stub: 10 named EOS anti-cheat exports + NONAME ordinals 20–26 (classic EAC 5-ordinal shape in `b_dll_ordinals.c`) | MSVC 14.51.36231 |
-| [`eac-service-emu/`](eac-service-emu/) | Service emulator — pipe server, 3 named events, 64 KB shared memory, `ErrRpt_*` seed, TPM stubs, setup CLI | MSVC 14.51.36231 |
+| [`eac-service-emu/`](eac-service-emu/) | Service emulator — EACP pipe protocol model (HELLO/WELCOME/AUTH/CONFIG, CRC32C), 3 manual-reset events, 96 MiB shared section, `ErrRpt_*` seed, TPM stubs, setup CLI + foreground `serve` mode | MSVC 14.51.36231 |
 | [`eac-launcher-wrapper/`](eac-launcher-wrapper/) | Launcher wrapper `a.dll` replacement — 5 named exports `a,b,c,d,e` at byte-verified RVAs | MSVC 14.51.36231 |
 | [`eac-kernel-blinder/`](eac-kernel-blinder/) | Kernel driver that neuters the EAC driver's callback surface | MSVC 14.51.36231 + WDK 10.0.26100.0 |
 | [`eac-blinder-integrated/`](eac-blinder-integrated/) | Loader-integrated blinder v0.3 with `response_faker` (local ban suppression) | MSVC 14.51.36231 + WDK 10.0.26100.0 |
@@ -59,11 +59,13 @@ Cross-PoC contracts (verified consistent): blinder IOCTLs
 `0x800–0x803` and the `BLINDER_STATUS` struct match between
 `main.c` and `loader_example.c` (`blinder_ctl.exe`) in both blinder
 dirs; the service-emu seeds the same `QuoteKeyStatus=2` clean value
-the integrated faker's registry hook forces. Known open seams:
-the service pipe echoes the request opcode with a success status
-(real opcodes are not byte-verified — see `eac-service-emu` README),
-and `adll_namedobj` needs a live-captured obfuscation seed (see its
-script output) before it can decrypt.
+the integrated faker's registry hook forces. The service pipe speaks
+the docs/56 EACP frame model + HELLO/WELCOME/AUTH/CONFIG handshake
+(CRC32C, model opcode numbers — real numbers not byte-verified; see
+`eac-service-emu` README). Known open seams: `adll_namedobj` needs a
+live-captured obfuscation seed (see its script output) before it can
+decrypt, and the service's shared-memory header magic is a model value
+(the real adll gate is seed-dependent — see `eac-service-emu` README).
 
 ## What `response_faker` intercepts (v0.3)
 

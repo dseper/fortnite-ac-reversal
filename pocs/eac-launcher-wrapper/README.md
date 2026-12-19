@@ -98,4 +98,4 @@ The real wrapper has VMProtect packing. The replacement does not need packing �
 - `docs/36_launcher_and_easy_services.md` — launcher-side control flow
 - `docs/59_cheat_architectures.md` — complete tool blacklist + error code taxonomy
 - `../eac-emu-stub/` — agent DLL replacement (`b.dll`)
-- `../eac-service-emu/` — service emulator (`EasyAntiCheat_EOSSys`)
+- `../eac-service-emu/` - service emulator (`EasyAntiCheat_EOS` user-mode service)
