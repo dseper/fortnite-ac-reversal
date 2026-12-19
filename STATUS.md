@@ -119,7 +119,8 @@ Statuses used across the repo:
 |-|-|-|
 | Page-encryption / 500-page-cap exception-dispatcher behaviour | COMMUNITY | Not re-verified on current client. |
 | Mid-game ban (fast-drop vs delayed-queue) | COMMUNITY | Same. |
-| `IOnlineAntiCheatCommon` / `IAntiCheatModularFeature` interfaces | COMMUNITY | Not re-anchored. |
+| `IOnlineAntiCheatCommon` / `IAntiCheatModularFeature` interfaces | SUPERSEDED (absent in 44.10 reflected surface) | Zero hits across 2.46M fnames / 467,680 gobjects / 247,311 symbols in CL-61568780; `ModularFeature` hits are DLSS only. `docs/65` §5. |
+| Fortnite 44.10 client integrity surface: unnamed trailing RX glue section (`0x1E1C6000`, 520 KB, 3,529 xrefs), EOS `EOS_AntiCheatClient_*` delay-load block (14 imports), reflected AC classes (`FortAntiCheatBlueprintLibrary`, `SBO_AntiCheatChecked`, `AntiCheatSystemConfigErrorUI`, `IsUsingBattlEye`) | VERIFIED (44.10) | `docs/65_fortnite_44_10_client_surface.md`; artifacts in `corpus/fortnite_side/44.10_CL-61568780/`. Pairing with the Dec-7 EAC pin vs this client build is UNRESOLVED (`docs/65` header). |
 
 ## I. Kernel surface
 

@@ -1,0 +1,231 @@
+{
+  "image_base": 5368709120,
+  "agreement": {
+    "gobjects_table": true,
+    "gobjects_count": true,
+    "gnames": true,
+    "gengine": true,
+    "gworld/guworld": true,
+    "bp_vm_dispatcher": true
+  },
+  "rows": [
+    {
+      "name": "gobjects_table",
+      "src": "globals.h",
+      "kind": "global",
+      "rva": 476966440,
+      "section": ".data",
+      "fo": 476963368,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "gobjects_count",
+      "src": "globals.h",
+      "kind": "global",
+      "rva": 476966460,
+      "section": ".data",
+      "fo": 476963388,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "gnames",
+      "src": "globals.h",
+      "kind": "global",
+      "rva": 476068608,
+      "section": ".data",
+      "fo": 476065536,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "gworld",
+      "src": "globals.h",
+      "kind": "global",
+      "rva": 477444128,
+      "section": ".data",
+      "fo": 477441056,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "gengine",
+      "src": "globals.h",
+      "kind": "global",
+      "rva": 477451016,
+      "section": ".data",
+      "fo": 477447944,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "process_event",
+      "src": "functions.h",
+      "kind": "function",
+      "rva": 525032,
+      "section": ".text",
+      "fo": 521960,
+      "bytes": "5541574156415541545657534881ece8",
+      "kindness": "function-prologue (55)"
+    },
+    {
+      "name": "uobject_vtable",
+      "src": "functions.h",
+      "kind": "global",
+      "rva": 333037872,
+      "section": ".rdata",
+      "fo": 333034800,
+      "bytes": "e6aece4301000000a4ada84c01000000",
+      "kindness": "pointer-like (0x143ceaee6)"
+    },
+    {
+      "name": "blueprint_vm_dispatcher",
+      "src": "functions.h",
+      "kind": "function",
+      "rva": 583036,
+      "section": ".text",
+      "fo": 579964,
+      "bytes": "4156565755534883ec304c89c64889d7",
+      "kindness": "function-prologue (4156)"
+    },
+    {
+      "name": "static_find_object",
+      "src": "functions.h",
+      "kind": "function",
+      "rva": 170905429,
+      "section": ".text",
+      "fo": 170902357,
+      "bytes": "415741565657534881ec900800004489",
+      "kindness": "function-prologue (4157)"
+    },
+    {
+      "name": "static_load_object",
+      "src": "functions.h",
+      "kind": "function",
+      "rva": 6087939,
+      "section": ".text",
+      "fo": 6084867,
+      "bytes": "4157415641554154565755534881ecc8",
+      "kindness": "function-prologue (4157)"
+    },
+    {
+      "name": "fname_to_string",
+      "src": "functions.h",
+      "kind": "function",
+      "rva": 290604,
+      "section": ".text",
+      "fo": 287532,
+      "bytes": "4157415641554154565755534881ec38",
+      "kindness": "function-prologue (4157)"
+    },
+    {
+      "name": "get_bone_matrix",
+      "src": "functions.h",
+      "kind": "function",
+      "rva": 5814670,
+      "section": ".text",
+      "fo": 5811598,
+      "bytes": "4157415641554154565755534881ece8",
+      "kindness": "function-prologue (4157)"
+    },
+    {
+      "name": "post_render_fort",
+      "src": "functions.h",
+      "kind": "function",
+      "rva": 6203100,
+      "section": ".text",
+      "fo": 6200028,
+      "bytes": "488b0148ffa030030000415741564154",
+      "kindness": "data-looking"
+    },
+    {
+      "name": "draw_transition",
+      "src": "functions.h",
+      "kind": "function",
+      "rva": 6203110,
+      "section": ".text",
+      "fo": 6200038,
+      "bytes": "4157415641545657534881ece8000000",
+      "kindness": "function-prologue (4157)"
+    },
+    {
+      "name": "playername_decode",
+      "src": "functions.h",
+      "kind": "function",
+      "rva": 9125494,
+      "section": ".text",
+      "fo": 9122422,
+      "bytes": "41565657534883ec384489cf4c89c349",
+      "kindness": "function-prologue (4156)"
+    },
+    {
+      "name": "gobjects_table*",
+      "src": "generated.h",
+      "kind": "global",
+      "rva": 476966440,
+      "section": ".data",
+      "fo": 476963368,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "gobjects_count*",
+      "src": "generated.h",
+      "kind": "global",
+      "rva": 476966460,
+      "section": ".data",
+      "fo": 476963388,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "gnames_pool*",
+      "src": "generated.h",
+      "kind": "global",
+      "rva": 476068608,
+      "section": ".data",
+      "fo": 476065536,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "gengine*",
+      "src": "generated.h",
+      "kind": "global",
+      "rva": 477451016,
+      "section": ".data",
+      "fo": 477447944,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "guworld*",
+      "src": "generated.h",
+      "kind": "global",
+      "rva": 477444128,
+      "section": ".data",
+      "fo": 477441056,
+      "bytes": "00000000000000000000000000000000",
+      "kindness": "zeroed (uninit global)"
+    },
+    {
+      "name": "bp_vm_dispatcher*",
+      "src": "generated.h",
+      "kind": "function",
+      "rva": 583036,
+      "section": ".text",
+      "fo": 579964,
+      "bytes": "4156565755534883ec304c89c64889d7",
+      "kindness": "function-prologue (4156)"
+    }
+  ],
+  "trailing": {
+    "va": 505176064,
+    "vs": 532480,
+    "rp": 505172992,
+    "rs": 532480,
+    "path": "C:\\Users\\Vblak\\Downloads\\dfn\\dec 17\\verified\\trailing_rx_section.bin",
+    "first32": "8dd99242415d415549bd6022ed120000000049b8d23840f5ffffffff83f8004d"
+  }
+}

@@ -1,0 +1,414 @@
+{
+  "44.10.exe": {
+    "path": "C:/Users/Vblak/Downloads/dfn/dec 17/44.10.exe",
+    "size": 505705472,
+    "machine": "x86_64 (AMD64)",
+    "n_sections": 13,
+    "timestamp_raw": 419193034,
+    "characteristics": 34,
+    "characteristics_decoded": "EXECUTABLE_IMAGE, LARGE_ADDRESS_AWARE",
+    "pe_plus": true,
+    "image_base": 5368709120,
+    "entry_point_rva": 191627132,
+    "code_base_rva": 4096,
+    "size_of_code": 329351168,
+    "size_of_init_data": 176353280,
+    "size_of_uninit_data": 0,
+    "section_alignment": 4096,
+    "file_alignment": 512,
+    "size_of_image": 505708544,
+    "size_of_headers": 1024,
+    "subsystem": "WINDOWS_GUI",
+    "dll_characteristics": 33120,
+    "data_dirs": [
+      [
+        "Export",
+        395133193,
+        34780
+      ],
+      [
+        "Import",
+        395167976,
+        1080
+      ],
+      [
+        "Resource",
+        491630592,
+        45856
+      ],
+      [
+        "Exception",
+        481861632,
+        9612036
+      ],
+      [
+        "Security",
+        0,
+        0
+      ],
+      [
+        "BaseReloc",
+        491679744,
+        13495616
+      ],
+      [
+        "Debug",
+        395027272,
+        56
+      ],
+      [
+        "Architecture",
+        0,
+        0
+      ],
+      [
+        "GlobalPtr",
+        0,
+        0
+      ],
+      [
+        "TLS",
+        373933936,
+        40
+      ],
+      [
+        "LoadConfig",
+        0,
+        0
+      ],
+      [
+        "BoundImport",
+        0,
+        0
+      ],
+      [
+        "IAT",
+        395180176,
+        11120
+      ],
+      [
+        "DelayImport",
+        395090808,
+        768
+      ],
+      [
+        "CLR",
+        0,
+        0
+      ],
+      [
+        "Reserved",
+        0,
+        0
+      ]
+    ],
+    "pdb_path": "FortniteClient-Win64-Shipping.pdb",
+    "sha256_first4k": "90a751fcfec146d13af15cec37857b6ae2a143e0c6f0285b668799395d593fae",
+    "sha256_first64MB": "bbeccb00cc6654c31bd17b5b1f1afbaa8dd6e5d89dff82b9b15694e07df9a821",
+    "hashed_bytes_first": 1024,
+    "sections_table": [
+      {
+        "name": ".text",
+        "vaddr": 4096,
+        "vsize": 328818688,
+        "rptr": 1024,
+        "rsize": 328818688,
+        "char": 1610612768
+      },
+      {
+        "name": ".rdata",
+        "vaddr": 328822784,
+        "vsize": 68509696,
+        "rptr": 328819712,
+        "rsize": 68509696,
+        "char": 1073741888
+      },
+      {
+        "name": ".data",
+        "vaddr": 397332480,
+        "vsize": 84529152,
+        "rptr": 397329408,
+        "rsize": 84529152,
+        "char": 3221225536
+      },
+      {
+        "name": ".pdata",
+        "vaddr": 481861632,
+        "vsize": 9617408,
+        "rptr": 481858560,
+        "rsize": 9617408,
+        "char": 1073741888
+      },
+      {
+        "name": ".msvcjmc",
+        "vaddr": 491479040,
+        "vsize": 4096,
+        "rptr": 491475968,
+        "rsize": 4096,
+        "char": 3221225536
+      },
+      {
+        "name": ".rodata",
+        "vaddr": 491483136,
+        "vsize": 4096,
+        "rptr": 491480064,
+        "rsize": 4096,
+        "char": 1073741888
+      },
+      {
+        "name": ".tls",
+        "vaddr": 491487232,
+        "vsize": 12288,
+        "rptr": 491484160,
+        "rsize": 12288,
+        "char": 3221225536
+      },
+      {
+        "name": "_RDATA",
+        "vaddr": 491499520,
+        "vsize": 4096,
+        "rptr": 491496448,
+        "rsize": 4096,
+        "char": 1073741888
+      },
+      {
+        "name": "la_upb_A",
+        "vaddr": 491503616,
+        "vsize": 4096,
+        "rptr": 491500544,
+        "rsize": 4096,
+        "char": 3221225536
+      },
+      {
+        "name": "protodes",
+        "vaddr": 491507712,
+        "vsize": 122880,
+        "rptr": 491504640,
+        "rsize": 122880,
+        "char": 1073741888
+      },
+      {
+        "name": ".rsrc",
+        "vaddr": 491630592,
+        "vsize": 49152,
+        "rptr": 491627520,
+        "rsize": 49152,
+        "char": 1073741888
+      },
+      {
+        "name": ".reloc",
+        "vaddr": 491679744,
+        "vsize": 13496320,
+        "rptr": 491676672,
+        "rsize": 13496320,
+        "char": 1107296320
+      },
+      {
+        "name": "",
+        "vaddr": 505176064,
+        "vsize": 532480,
+        "rptr": 505172992,
+        "rsize": 532480,
+        "char": 1744830496
+      }
+    ]
+  },
+  "FortniteClient-Win64-Shipping.dmp": {
+    "path": "C:/Users/Vblak/Downloads/dfn/dec 17/FortniteClient-Win64-Shipping.dmp",
+    "size": 506843368,
+    "machine": "x86_64 (AMD64)",
+    "n_sections": 11,
+    "timestamp_raw": 419193034,
+    "characteristics": 34,
+    "characteristics_decoded": "EXECUTABLE_IMAGE, LARGE_ADDRESS_AWARE",
+    "pe_plus": true,
+    "image_base": 140697064112128,
+    "entry_point_rva": 0,
+    "code_base_rva": 4096,
+    "size_of_code": 329349632,
+    "size_of_init_data": 169702400,
+    "size_of_uninit_data": 0,
+    "section_alignment": 4096,
+    "file_alignment": 512,
+    "size_of_image": 506843368,
+    "size_of_headers": 1024,
+    "subsystem": "WINDOWS_GUI",
+    "dll_characteristics": 33120,
+    "data_dirs": [
+      [
+        "Export",
+        0,
+        0
+      ],
+      [
+        "Import",
+        0,
+        0
+      ],
+      [
+        "Resource",
+        491630592,
+        45856
+      ],
+      [
+        "Exception",
+        481861632,
+        9612036
+      ],
+      [
+        "Security",
+        0,
+        0
+      ],
+      [
+        "BaseReloc",
+        0,
+        0
+      ],
+      [
+        "Debug",
+        395027272,
+        56
+      ],
+      [
+        "Architecture",
+        0,
+        0
+      ],
+      [
+        "GlobalPtr",
+        0,
+        0
+      ],
+      [
+        "TLS",
+        373933936,
+        40
+      ],
+      [
+        "LoadConfig",
+        0,
+        0
+      ],
+      [
+        "BoundImport",
+        0,
+        0
+      ],
+      [
+        "IAT",
+        0,
+        0
+      ],
+      [
+        "DelayImport",
+        0,
+        0
+      ],
+      [
+        "CLR",
+        0,
+        0
+      ],
+      [
+        "Reserved",
+        0,
+        0
+      ]
+    ],
+    "pdb_path": null,
+    "sha256_first4k": "82d495495cbc36009c30d64904d3e5f1a5f19ef70c738495a0a968148fe2980b",
+    "sha256_first64MB": "2c0de87876445cb34d6b023720bc5a4b4fa8d329f26fedf4f7601655c5d20c7c",
+    "hashed_bytes_first": 1024,
+    "sections_table": [
+      {
+        "name": ".text",
+        "vaddr": 4096,
+        "vsize": 328818688,
+        "rptr": 1024,
+        "rsize": 328818688,
+        "char": 1610612768
+      },
+      {
+        "name": ".rdata",
+        "vaddr": 328822784,
+        "vsize": 68509696,
+        "rptr": 328818176,
+        "rsize": 68509696,
+        "char": 1073741888
+      },
+      {
+        "name": ".data",
+        "vaddr": 397332480,
+        "vsize": 84529152,
+        "rptr": 397325312,
+        "rsize": 84529152,
+        "char": 3221225536
+      },
+      {
+        "name": ".msvcjmc",
+        "vaddr": 491479040,
+        "vsize": 4096,
+        "rptr": 484310528,
+        "rsize": 4096,
+        "char": 3221225536
+      },
+      {
+        "name": ".rodata",
+        "vaddr": 491483136,
+        "vsize": 4096,
+        "rptr": 484311040,
+        "rsize": 4096,
+        "char": 1073741888
+      },
+      {
+        "name": ".tls",
+        "vaddr": 491487232,
+        "vsize": 12288,
+        "rptr": 484313600,
+        "rsize": 12288,
+        "char": 3221225536
+      },
+      {
+        "name": "_RDATA",
+        "vaddr": 491499520,
+        "vsize": 4096,
+        "rptr": 484323840,
+        "rsize": 4096,
+        "char": 1073741888
+      },
+      {
+        "name": "la_upb_A",
+        "vaddr": 491503616,
+        "vsize": 4096,
+        "rptr": 484324864,
+        "rsize": 4096,
+        "char": 3221225536
+      },
+      {
+        "name": "protodes",
+        "vaddr": 491507712,
+        "vsize": 122880,
+        "rptr": 484325376,
+        "rsize": 122880,
+        "char": 1073741888
+      },
+      {
+        "name": ".rsrc",
+        "vaddr": 491630592,
+        "vsize": 49152,
+        "rptr": 484446208,
+        "rsize": 49152,
+        "char": 1073741888
+      },
+      {
+        "name": "",
+        "vaddr": 505176064,
+        "vsize": 532480,
+        "rptr": 497988096,
+        "rsize": 532480,
+        "char": 1744830496
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "gap": "G1",
+  "description": "Whole-file cryptographic hashes for Fortnite 44.10 binaries",
+  "files": [
+    {
+      "file": "44.10.exe",
+      "size": 505705472,
+      "sha256": "74563ff63041fd1cd13cb4f5fd9dc143190ac52879a11ed0580ddabe35a697d8",
+      "sha1": "58c928fb629e20c116c8295e378a7b140a0efbe7",
+      "md5": "19a863719ff15d92e3a4261b6ad2683b"
+    },
+    {
+      "file": "FortniteClient-Win64-Shipping.dmp",
+      "size": 506843368,
+      "sha256": "33d6595556503537e1bdb0ef78f5d51fc8d8fb28b4d6b9f98ec868a03f3b8da5",
+      "sha1": "04d442d5e1b6588b7af933c4f142e8caceadf540",
+      "md5": "f0b4d3db97189eeb49c9cfba52487619"
+    }
+  ]
+}

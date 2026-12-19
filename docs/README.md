@@ -39,6 +39,7 @@ artifacts (binaries + source where public).
 | `43` – `49` | Historical surface: BattlEye coexistence, user-mode bypass surface, references + BYOVD CVE map, UC thread catalog, EOSSDK export walk, launcher strings + `error_*` keys, VMP/Themida coverage map |
 | `50` – `55` | Nov 2026 additions: module CDN + on-wire format, EAC-EOS binary internals fresh reversal, Linux EAC v2 port surface, external research index, Fortnite backend client surface, backend fork sprawl + endpoint drift |
 | `56` – `63` | Protocol / rebuild / history: pipe protocol end-to-end, rules.bin + pbrules.bin format, cleaner ban-trace catalog, cheat architectures + detection surface, EAC emulation reality, reversal workflow + checklist, protocol-recreation dossier, build timeline + history |
+| `64` – `65` | Dec 2026 update delta (EAC binaries); Fortnite 44.10 client-side surface from the Dec 17 dump (trailing-RX glue census, EOS delay-load block, reflected AC classes + negatives) |
 
 Every numbered doc follows the same five-section contract (Overview,
 Internals, Detection Vectors, Known Bypass Surface (historical /

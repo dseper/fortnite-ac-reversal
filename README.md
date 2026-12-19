@@ -97,6 +97,7 @@ integrity catalogue (`base.bin` + `base.cer`, plus `runtime.conf`).
 | Ban taxonomy | [`docs/41_ban_taxonomy.md`](docs/41_ban_taxonomy.md) |
 | Backend verdict pipeline | [`docs/40_backend_verdict_pipeline.md`](docs/40_backend_verdict_pipeline.md) |
 | EOS SDK v1.20.1.2 vendor baseline | [`research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md`](research/EOS_SDK_1_20_1_2_VENDOR_BASELINE.md) |
+| Fortnite 44.10 client surface (in-process glue, EOS delay-load, reflected AC classes) | [`docs/65_fortnite_44_10_client_surface.md`](docs/65_fortnite_44_10_client_surface.md) |
 
 ## PoCs
 
