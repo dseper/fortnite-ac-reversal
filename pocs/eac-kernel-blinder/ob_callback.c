@@ -22,7 +22,18 @@
 
 /* Rights EAC's callback is known to strip. We restore exactly these,
  * no more — so we don't accidentally hand out rights the OS itself
- * refused upstream. */
+ * refused upstream.
+ *
+ * NOTE: the km/ headers compiled with /kernel do not expose the
+ * PROCESS_* constants (they live in the user-mode winnt.h section),
+ * so the stable numeric values are defined here instead. */
+#ifndef PROCESS_VM_OPERATION
+#define PROCESS_VM_OPERATION      0x0008
+#define PROCESS_VM_READ           0x0010
+#define PROCESS_VM_WRITE          0x0020
+#define PROCESS_QUERY_INFORMATION 0x0400
+#endif
+
 #define EAC_STRIPPED_PROCESS_RIGHTS  ( PROCESS_VM_READ          \
                                      | PROCESS_VM_WRITE         \
                                      | PROCESS_VM_OPERATION     \

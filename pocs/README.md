@@ -31,13 +31,13 @@ the per-row evidence tier and `docs/64` for the full byte-level delta.
 
 | Dir | What | Build toolchain |
 |-|-|-|
-| [`eac-emu-stub/`](eac-emu-stub/) | Drop-in `EasyAntiCheat_x64.dll` stub, 5-ordinal shape at byte-verified RVAs | MSVC 14.51.36231 |
+| [`eac-emu-stub/`](eac-emu-stub/) | Drop-in `EasyAntiCheat_x64.dll` stub: 10 named EOS anti-cheat exports + NONAME ordinals 20–26 (classic EAC 5-ordinal shape in `b_dll_ordinals.c`) | MSVC 14.51.36231 |
 | [`eac-service-emu/`](eac-service-emu/) | Service emulator — pipe server, 3 named events, 64 KB shared memory, `ErrRpt_*` seed, TPM stubs, setup CLI | MSVC 14.51.36231 |
 | [`eac-launcher-wrapper/`](eac-launcher-wrapper/) | Launcher wrapper `a.dll` replacement — 5 named exports `a,b,c,d,e` at byte-verified RVAs | MSVC 14.51.36231 |
 | [`eac-kernel-blinder/`](eac-kernel-blinder/) | Kernel driver that neuters the EAC driver's callback surface | MSVC 14.51.36231 + WDK 10.0.26100.0 |
 | [`eac-blinder-integrated/`](eac-blinder-integrated/) | Loader-integrated blinder v0.3 with `response_faker` (local ban suppression) | MSVC 14.51.36231 + WDK 10.0.26100.0 |
 | [`adll_namedobj/`](adll_namedobj/) | Static decrypt harness for the launcher's four named-object probes at `adll @ 0x18009bd6d..0x18009bea2` | Python 3.11 |
-| [`hash_dispatch/`](hash_dispatch/) | Call-site CSVs for the 1,176 driver murmur-fmix64 M1 sites + 1,973 b.dll splitmix64-M2 sites | Python 3.11 |
+| [`hash_dispatch/`](hash_dispatch/) | Call-site inventories for the driver/a.dll/b.dll hash-dispatch surfaces — Dec pin: 1,200 driver sites (`0xE56C1A3F52D83A47`), 561 a.dll, 2,002 b.dll occurrences; Nov-pin CSVs (1,176 driver, 1,973 b.dll splitmix64-M2) retained in the JSONs | Python 3.11 |
 | [`tls_pin/`](tls_pin/) | TLS pin static-xref harness + setup-wrapper caller walker | Python 3.11 |
 
 ## Composition modes
@@ -62,7 +62,7 @@ EAC ban side-effects locally:
 | Telemetry POST to `api.epicgames.dev` | `NtDeviceIoControlFile` hook drops AFD sends matching `/sdkevents`, `/eteventstream`, `AppID=EOSSDK.AntiCheatExt.*`, `AppID=easyanticheat` |
 | `OnClientIntegrityViolated` → game disconnect | Pattern-scan agent dispatch, inline-hook short-circuit when violation flag set |
 | `EOS_AntiCheatClient_PollStatus` returning ban | Deferred user-mode patch (via `PsCreateProcess` notify) → always returns `EOS_NOT_FOUND` |
-| `ErrRpt_*` registry writes recording violation | `NtSetValueKey` hook rewrites to clean (`QuoteKeyStatus=1`, `ErrRpt_GameState=0`, `GameCrash=0`) |
+| `ErrRpt_*` registry writes recording violation | `NtSetValueKey` hook rewrites to clean (`QuoteKeyStatus=2`, `ErrRpt_GameState=0`, `GameCrash=0`) |
 | TPM quote request | Stub ready to extend (documented, not plugged) |
 
 The active bitmask bit 6 (`0x40`) reports the response faker as installed.

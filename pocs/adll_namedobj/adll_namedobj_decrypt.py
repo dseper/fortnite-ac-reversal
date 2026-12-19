@@ -120,9 +120,14 @@ def read_wstring(uc: Uc, addr: int, max_chars: int = 256) -> str:
 
 
 def main() -> int:
-    if not BINARY.exists():
-        print(f"[FATAL] binary not found: {BINARY}")
+    # Optional path argument: python adll_namedobj_decrypt.py [path-to-EasyAntiCheat_EOS.dll]
+    binary = Path(sys.argv[1]) if len(sys.argv) > 1 else BINARY
+    if not binary.exists():
+        print(f"[FATAL] binary not found: {binary}")
+        print("        copy the pinned a.dll (EasyAntiCheat_EOS.dll) next to this script,")
+        print("        or pass its path: python adll_namedobj_decrypt.py <path>")
         return 2
+    globals()["BINARY"] = binary
     print(f"[+] loading {BINARY}")
     pe = pefile.PE(str(BINARY), fast_load=False)
     data = BINARY.read_bytes()

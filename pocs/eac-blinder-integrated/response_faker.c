@@ -138,7 +138,7 @@ static const WCHAR* const k_telemetry_needles_w[] = {
  * writes when recording violation / crash state. Any NtSetValueKey
  * touching one of these is rewritten in-place to a known-clean form. */
 static const WCHAR* const k_reg_clean_names[] = {
-    L"QuoteKeyStatus",      /* non-1 => failure; force to 1 */
+    L"QuoteKeyStatus",      /* clean = 2 = AIK provisioned (docs/10,30,37,58,62); force 2 */
     L"ErrRpt_GameState",    /* non-0 => session dirty; force 0 */
     L"ErrRpt_GameCrash",    /* zero out */
     L"ErrRpt_GameCrashReason",
@@ -1082,7 +1082,7 @@ static void sanitize_reg_write(PUNICODE_STRING name, ULONG type,
                                PVOID data, ULONG size)
 {
     ULONG zero = 0;
-    ULONG one  = 1;
+    ULONG two  = 2;   /* QuoteKeyStatus clean value: 2 = TPM AIK provisioned */
 
     UNREFERENCED_PARAMETER(type);
     if (!name || !data || size == 0) return;
@@ -1092,7 +1092,7 @@ static void sanitize_reg_write(PUNICODE_STRING name, ULONG type,
             _wcsicmp(name->Buffer, L"QuoteKeyStatus") == 0 &&
             size >= sizeof(ULONG))
         {
-            RtlCopyMemory(data, &one, sizeof(one));
+            RtlCopyMemory(data, &two, sizeof(two));
         } else {
             /* Everything else in the cleanlist resolves to "zero it". */
             RtlZeroMemory(data, size);

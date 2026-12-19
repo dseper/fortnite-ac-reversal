@@ -8,15 +8,19 @@
  * The real b.dll has:
  *   - 5 unnamed exports (ordinals 1-5 only — classic manual-map tell)
  *   - 0 static imports in its PE import directory
- *   - Hash-dispatch runtime resolution via MurmurHash3 finalizer
- *     0xFF51AFD7ED558CCD
+ *   - Hash-dispatch runtime resolution via the custom fmix64 variant
+ *     finalizer 0xE56C1A3F52D83A47 (Dec 2026 pin; Nov pin was
+ *     0xFF51AFD7ED558CCD — see docs/64_dec_2026_update_delta.md §3)
  *
  * Export RVA map (byte-verified):
- *   ord 1  RVA 0x4FEA3    — suspected: init / unpack trampoline
- *   ord 2  RVA 0x22DE30   — suspected: begin_session
- *   ord 3  RVA 0x30A0E0   — suspected: poll
- *   ord 4  RVA 0x4FCE2    — suspected: end_session
- *   ord 5  RVA 0x2F2760   — suspected: register_callback
+ *   Dec-7 2026 pin (current): ord 1 0x13AB2E, ord 2 0x2483C0,
+ *                             ord 3 0x325060, ord 4 0x13A97C,
+ *                             ord 5 0x308510
+ *   Nov-17 2026 pin (superseded): ord 1 0x4FEA3, ord 2 0x22DE30,
+ *                             ord 3 0x30A0E0, ord 4 0x4FCE2,
+ *                             ord 5 0x2F2760
+ * Roles (unchanged): suspected init / begin_session / poll /
+ * end_session / register_callback.
  *
  * This stub exposes 5 ordinals with the same roles. If the real loader
  * invokes a specific ordinal first (currently believed to be ord 1 for

@@ -11,7 +11,7 @@ if errorlevel 1 (
     echo.
     echo [!] cl.exe not found on PATH.
     echo [!] Run this from a "Developer Command Prompt for VS"
-    echo [!] (installed with Visual Studio or Build Tools).
+    echo [!] (installed with Visual Studio or Build Tools^).
     exit /b 1
 )
 
