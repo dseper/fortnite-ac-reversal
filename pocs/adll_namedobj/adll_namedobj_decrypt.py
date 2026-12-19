@@ -209,7 +209,15 @@ def main() -> int:
 
     def hook_mem_err(uc, access, addr, size, value, user):
         # Lazy-map any touched page outside what we've prepared.
+        # Refuse absurd addresses (wild computed pointers the
+        # obfuscated code derives from a wrong seed): mapping them
+        # either fails in uc_mem_map or poisons the run. Stop cleanly
+        # and let the caller see the faulting RIP.
         page = addr & ~0xFFF
+        if addr >= 0x7FFFFFFFFFFF:
+            print(f"    [fault] access={access} addr=0x{addr:x} size={size} "
+                  f"rip=0x{uc.reg_read(UC_X86_REG_RIP):x} (wild pointer - seed/state wrong)")
+            return False
         try:
             uc.mem_map(page, 0x1000)
             uc.mem_write(page, b"\x00" * 0x1000)
@@ -242,7 +250,7 @@ def main() -> int:
             uc.emu_start(fn_entry, fn_entry + 0x800,
                          timeout=10_000_000, count=MAX_INSNS)
         except UcError as e:
-            print(f"    emu stopped: {e}")
+            print(f"    emu stopped: {e} (rip=0x{uc.reg_read(UC_X86_REG_RIP):x})")
 
         # After emulation, sweep the stack for UTF-16LE strings that
         # look like named objects.

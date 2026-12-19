@@ -303,7 +303,18 @@ def classify_caller(text_sec, call_va, sections, pin_fn_va, wrapper_entry):
 # ---- main ----------------------------------------------------------------
 
 def main():
-    pe, image_base, sections = load_pe(BIN)
+    import os
+    import sys
+    # Optional path argument (or FORTNITE_SETUP_EXE env var). The
+    # default BIN above is a path from the original author's capture
+    # tree and will not exist on other machines.
+    bin_path = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("FORTNITE_SETUP_EXE", BIN)
+    if not os.path.exists(bin_path):
+        print(f"[FATAL] binary not found: {bin_path}")
+        print("        pass the path: python setup_wrapper_callers.py <path-to-EasyAntiCheat_EOS_Setup.exe>")
+        print("        or set FORTNITE_SETUP_EXE.")
+        return 2
+    pe, image_base, sections = load_pe(bin_path)
     text = get_text(sections)
     assert text is not None, ".text not found"
 
@@ -487,4 +498,6 @@ def main():
     return result
 
 if __name__ == "__main__":
-    main()
+    import sys
+    rc = main()
+    sys.exit(rc if isinstance(rc, int) else 0)
