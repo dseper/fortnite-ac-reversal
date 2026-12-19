@@ -162,4 +162,4 @@ Old-pin anchor confirmation (Nov 17 pin SHA-256s match the STATUS.md row A.1–A
 4. **`b.dll` syscall-stub re-census** with the corpus's actual stub-prologue pattern (not the naive `B8 imm32; 0F 05; C3` regex). Old pin: 106 stubs.
 5. **Linux telemetry keys** — trace `LinuxLaunchCompatInfo` / `LinuxPlatformRequirement` send paths in svc 1.6.0 (xref the strings at `.rdata` through the serializer into the HTTPS transport) to map the new event schema.
 6. **`.pdata` −86 driver vs +299 b.dll** — strong signal of code migration from kernel to agent. A function-level diff once symbols / handlers are re-resolved is worth a dedicated analysis.
-7. **Hash-dispatch catalog re-emission** — new 1,200-site + 561-site + 2,002-site inventory with VAs and salts. The Nov pin's `EAC_HASH_DISPATCH_CATALOG.md` is stale.
+7. **Hash-dispatch catalog re-emission** — **RESOLVED**: re-emitted at `pocs/hash_dispatch/dec_2026_m1_catalog.json` + `dec_2026_m1_sites.json` (driver 1,200, a.dll 561, b.dll 2,002, service 0; all with VAs + salts), regenerable with `pocs/hash_dispatch/reemit_dec2026.py`. The Nov pin's `EAC_HASH_DISPATCH_CATALOG.md` remains stale for the old pin only.
