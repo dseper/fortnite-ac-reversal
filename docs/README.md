@@ -40,6 +40,7 @@ artifacts (binaries + source where public).
 | `50` – `55` | Nov 2026 additions: module CDN + on-wire format, EAC-EOS binary internals fresh reversal, Linux EAC v2 port surface, external research index, Fortnite backend client surface, backend fork sprawl + endpoint drift |
 | `56` – `63` | Protocol / rebuild / history: pipe protocol end-to-end, rules.bin + pbrules.bin format, cleaner ban-trace catalog, cheat architectures + detection surface, EAC emulation reality, reversal workflow + checklist, protocol-recreation dossier, build timeline + history |
 | `64` – `65` | Dec 2026 update delta (EAC binaries); Fortnite 44.10 client-side surface from the Dec 17 dump (trailing-RX glue census, EOS delay-load block, reflected AC classes + negatives) |
+| `66` – `67` | 44.10 in-process observations (page-protection watch, VEH audit, call-stack / RPC surface); shipping-EXE on-disk seal, TLS exit gate and live image |
 
 Every numbered doc follows the same five-section contract (Overview,
 Internals, Detection Vectors, Known Bypass Surface (historical /

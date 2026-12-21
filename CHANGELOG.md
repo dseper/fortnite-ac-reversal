@@ -1,5 +1,41 @@
 # CHANGELOG
 
+## 2026-12-21 - Shipping-EXE on-disk seal (doc 67) + issue-#4 telemetry section
+
+New findings measured on the installed 44.10 client, 2026-12-21:
+
+- `docs/67_shipping_exe_ondisk_seal.md` (new): the installed
+  `FortniteClient-Win64-Shipping.exe` (506,854,048 B, `8cea92f1...`,
+  build `6.0.0-61568780+++Fortnite+Release-44.10`) is a sealed 4-section
+  container — 506 MB RW ciphertext blob (8 MiB entropy 8.000, chi² 233.2,
+  0 duplicate 16-byte blocks, no repeating-XOR period), an 84,529,152 B
+  plaintext `.data`-shaped island (`0x17aed000..0x1cb8a000`), a `0xb400`
+  resource section and a `0x28e8` RX section at `0x1e35a800`; `EntryPoint
+  0x0`; no import or exception directory.
+- The only executable bytes in the file are a 2,280 B TLS callback at RVA
+  `0x1E35C800` that stack-builds `LoadLibraryA` / `MessageBoxA` /
+  `ZwTerminateProcess` + the "Please launch the game through the Epic
+  Games launcher." text and exits unconditionally (direct launch observed:
+  exit < 1 s, code 0).
+- Live image after an Epic-launcher launch: committed `MEM_IMAGE` RX
+  326.45 MB, R 223.53 MB, WC 39.43 MB, RW 6.98 MB; `OpenProcess(VM_READ | QUERY)`
+  OK; `ReadProcessMemory` on the 10 largest `MEM_IMAGE` regions →
+  `ERROR_ACCESS_DENIED (5)`.
+- Decryptor / key holder unresolved: exe, bootstrapper and service
+  negative (no AES, no decrypt code, no key); the VMP'd driver
+  (`3a2527b3...`, doc-64 pin) is the remaining candidate.
+- `pocs/shipping_exe_seal/` (new): `seal_probe.py` reproduces the static
+  checks and the live probe (`--live <pid>`); `pocs/README.md` row added.
+- `docs/39_telemetry_channel.md`: issue-#4 section (HWID → TLV `0x0080`,
+  module hashes → TLV `0x0020`, detections → 24 `AntiCheat.*` events,
+  body/header format, kernel-side HWID sources). Corrected the certificate
+  pinning claim: the libcurl pin check is dead code
+  (`research/TLS_PIN_HARNESS.md`).
+- `STATUS.md`: new rows §A (installed 44.10 pin), §G (telemetry body,
+  issue-#4 answer, dead pin), §H (seal, TLS gate, live image, decryptor
+  open); §L items 16–17.
+- `README.md`, `docs/README.md`: doc 67 links and map row.
+
 ## 2026-12-14 - Documentation cleanup pass
 
 Editorial pass over the full documentation set (root files, `docs/`,

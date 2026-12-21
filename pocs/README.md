@@ -42,6 +42,7 @@ the per-row evidence tier and `docs/64` for the full byte-level delta.
 | [`fn4410_keystones/`](fn4410_keystones/) | Verifier for the 14 Fortnite 44.10 AOB keystone signatures (exactly-once-at-recorded-RVA check against a real client image) | Python 3.11 |
 | [`stackspoof_pool/`](stackspoof_pool/) | Re-derives the doc-66 §3 stack-spoof frame pool from `.pdata` + Capstone (136,834 eligible functions, 286,290 return sites, 6 G0 `jmp rbx` candidates on 44.10) | Python 3.11 + capstone |
 | [`glue_xref/`](glue_xref/) | Xref census of the 44.10 glue section: 3,692 outgoing refs, `ProcessEvent` zero — byte-checks doc 65 §2 | Python 3.11 + capstone |
+| [`shipping_exe_seal/`](shipping_exe_seal/) | Static + live probe for the 44.10 on-disk shipping-EXE seal: section table, ciphertext stats, TLS exit-gate stub, live MEM_IMAGE protections (`seal_probe.py`) | Python 3.11 + pefile + capstone |
 
 ## Composition modes
 

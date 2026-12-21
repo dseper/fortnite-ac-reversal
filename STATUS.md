@@ -13,7 +13,7 @@ Statuses used across the repo:
 | `SUPERSEDED` | Corrected or rotated by a newer build/pass. |
 | `WAITING` | Blocked on an artifact not present in the corpus. |
 
-**Last pin:** 2026-12-14 (EOS SDK v1.20.1.2 vendor baseline added; Dec-7 EAC pin unchanged).
+**Last pin:** 2026-12-21 (doc 67 added: installed 44.10 shipping-EXE on-disk seal + live image; doc 39 issue-#4 telemetry section; Dec-7 EAC pin unchanged).
 **Dec-7 drop (two-stage):** driver TDS `0x6B16DF11` (2026-12-07 07:05:53 UTC),
 `a.dll` TDS `0x6B16EC65` (2026-12-07 08:05:57 UTC), `b.dll` TDS `0x6B16EC05`
 (2026-12-07 08:04:21 UTC), service EXE TDS `0x6B03D856` (2026-11-23
@@ -38,6 +38,8 @@ Statuses used across the repo:
 | `b.dll` 5 NONAME ordinals Dec pin: `0x13AB2E`, `0x2483C0`, `0x325060`, `0x13A97C`, `0x308510` | PARTIAL | Export table verified; semantics not. |
 | `b.dll` 5 NONAME ordinals Nov pin: `0x4FEA3`, `0x22DE30`, `0x30A0E0`, `0x4FCE2`, `0x2F2760` | SUPERSEDED | Rotated in Dec drop. |
 | Fortnite Release 44.00 (CL 61084164) | VERIFIED | Current client pin. |
+| Fortnite 44.10 installed `FortniteClient-Win64-Shipping.exe` on-disk sealed copy: 506,854,048 B, SHA-256 `8cea92f1...`, build string `6.0.0-61568780+++Fortnite+Release-44.10`, `SizeOfImage 0x1e35d0e8` | VERIFIED | `docs/67` §1; hash on the install. Differs from the unpacked 44.10 corpus pin (505,705,472 B `74563ff6...`, doc 65). |
+| Installed 44.10 EAC pair on the same box: service `8f4a4434...` (v1.6.0), driver `3a2527b3...` | VERIFIED | Equal to doc-64 pins. |
 
 ## B. Driver internals
 
@@ -107,11 +109,14 @@ Statuses used across the repo:
 
 | Claim | Status | Anchor |
 |-|-|-|
-| Telemetry host `api.epicgames.dev` | VERIFIED (surface) | String match + TLS pin walk; HTTP path semantics not anchored. |
+| Telemetry host `api.epicgames.dev` | VERIFIED (surface) | String match + libcurl/Schannel scan; HTTP path semantics not anchored. |
 | HTTPS over Schannel, TLS 1.2 RSA-only cipher allowlist | VERIFIED | libcurl + Schannel scan. |
 | Event-name semantics / ban-cause attribution | COMMUNITY | Presence of a telemetry string does not prove backend use. |
 | New Linux/Proton keys in service 1.6.0: `AntiCheat.Info.LinuxLaunchCompatInfo`, `AntiCheat.Info.LinuxPlatformRequirement` | VERIFIED (presence) / COMMUNITY (semantics) | Strings in Dec service `.rdata`; send path unverified. |
 | 25 byte-confirmed + 5 inferred `ErrRpt_*` registry values = 30 | PARTIAL | Info02..06 inferred. |
+| libcurl pin check (`CURLOPT_PINNEDPUBLICKEY` / `Curl_pin_peer_pubkey`) is dead code in both x86 binaries that embed it (service EXE, Setup EXE): `pinnedpubkey` NULL on every reachable call, no `sha256//` strings in `.rdata` | VERIFIED (static, 2 binaries) | `research/TLS_PIN_HARNESS.md` (2026-12-07); supersedes the "pinning architecturally sound" note from `SVC_LIBCURL_PIN_ANALYSIS.md`. |
+| Telemetry body: 12-byte header (u16 version, u16 flags, u32 bodyLen, u8 msgType, u8 severity, u16 reserved) + zstd (baked ~8 KB dict, agent `0x233B87`) + u16-tag TLV fields (tag map `0x0001`..`0x00A0`) | PARTIAL | `docs/30` Part 7.6, Part 10, Part 12; `docs/39` §Issue #4. zstd magic byte-verified; tag-to-field map reconstructed. |
+| Issue #4 answer: HWID fingerprint -> TLV `0x0080` (SMBIOS, disk hash, MAC hashes, GPU LUID, machine GUID, TPM EK hash, Windows product id); module hashes -> TLV `0x0020`; detections -> 24 `AntiCheat.*` events | VERIFIED (tag presence) / PARTIAL (end-to-end causal join) | `docs/39` §Issue #4; `docs/30` Part 12; `docs/42`; `docs/51`. |
 
 ## H. Fortnite-side integrity surface
 
@@ -125,6 +130,10 @@ Statuses used across the repo:
 | Doc 59 Part 2.5 call-stack spoof satisfiable on 44.10: 80-frame synthetic chain (in-exe return sites, simple-unwind `.pdata` pool, deltas `{0x28,0x38,0x48,0x58}`), `RtlVirtualUnwind`-validated | PARTIAL (pool independently reproduced by `pocs/stackspoof_pool/`: 136,834 eligible functions, 286,290 return sites, 6 G0 `jmp rbx` candidates; runtime walk still single-source) | `docs/66` §3; `pocs/stackspoof_pool/`. |
 | Glue-section xref claims (doc 65 §2): `ProcessEvent` zero glue refs, `FName::ToString` sole active keystone | VERIFIED (independent census, 3,692 refs vs 3,529) | `pocs/glue_xref/`. |
 | `FortPlayerPawn.ServerSetAimbotDetection(bool)` client RPC — sent once/session with `0` by observed internal; server semantics unknown | VERIFIED (presence+call) / UNRESOLVED (server handling) | `docs/66` §4. |
+| Installed 44.10 shipping EXE on disk is a sealed 4-section container: unnamed sections; 506 MB RW ciphertext blob (8 MiB entropy 8.000, chi² 233.2, 0 dup 16-byte blocks); 84,529,152 B plaintext island (`0x17aed000..0x1cb8a000`, `.data`-shaped); `0xb400` resource; `0x28e8` RX section at `0x1e35a800`; `EntryPoint 0x0`; no import/exception directories | VERIFIED | `docs/67` §1–§3; `pocs/shipping_exe_seal/seal_probe.py`. |
+| Only executable bytes in the sealed EXE: 2,280 B TLS callback at RVA `0x1E35C800` (TLS dir `0x1e35a800`, callbacks `0x15e35a830` → `0x15e35c800`); stack-builds `LoadLibraryA` / `MessageBoxA` / `ZwTerminateProcess` + "Please launch the game through the Epic Games launcher."; unconditional exit | VERIFIED (static) / VERIFIED (direct launch exits <1 s, code 0, no window) | `docs/67` §4. |
+| Live image of the running game: committed `MEM_IMAGE` RX 326.45 MB, R 223.53 MB, WC 39.43 MB, RW 6.98 MB, RWX 0; `OpenProcess(VM_READ\|QUERY)` OK; `ReadProcessMemory` on the 10 largest `MEM_IMAGE` regions → `ERROR_ACCESS_DENIED (5)` | VERIFIED (observed, single session) | `docs/67` §6; `pocs/shipping_exe_seal/seal_probe.py --live <pid>`. |
+| Decryptor / key holder for the on-disk seal | UNRESOLVED | Exe, bootstrapper, service negative (no AES, no decrypt code, no key). Driver candidate: `EasyAntiCheat_EOS.sys` flat entropy 6.67, 64 `sha256rnds2`, 0 target strings — `docs/67` §7. |
 
 ## I. Kernel surface
 
@@ -175,3 +184,5 @@ Long-standing opens:
 13. 13 of 15 IOCTL handler shapes.
 14. CA10 certificate-chain entry.
 15. Private `pbrules.bin` / `game.bin` rules artifacts (integrity `base.bin` is solved; rules blob still absent).
+16. Shipping-EXE on-disk seal (`docs/67`): cipher/mode identity, where the key is held (driver candidate), and how the launch chain produces the decrypted in-memory image (loader-time rewrite vs in-memory rebuild). Needs kernel-level observation at launch; a usermode read of the live image is denied.
+17. Relation of the installed sealed 44.10 copy (506,854,048 B `8cea92f1...`) to the unpacked doc-65 sample (505,705,472 B `74563ff6...`): seal applied at install, or doc-65 copy produced by an unpacker.

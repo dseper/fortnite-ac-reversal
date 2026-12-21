@@ -132,6 +132,7 @@ These are the exact files the findings were measured on
 | UE5 anti-tamper integration | [`docs/38_ue5_antitamper_integration.md`](docs/38_ue5_antitamper_integration.md) |
 | Fortnite 44.10 client surface (Dec 17 dump) | [`docs/65_fortnite_44_10_client_surface.md`](docs/65_fortnite_44_10_client_surface.md) |
 | In-process internal observations — what detectors actually trip on (44.10) | [`docs/66_internal_observations_44_10.md`](docs/66_internal_observations_44_10.md) |
+| Shipping EXE on-disk seal, TLS exit gate, live image (44.10) | [`docs/67_shipping_exe_ondisk_seal.md`](docs/67_shipping_exe_ondisk_seal.md) |
 | BattlEye coexistence | [`docs/43_battleye_coexistence.md`](docs/43_battleye_coexistence.md) |
 
 ### Bans, HWID & the backend
@@ -175,6 +176,7 @@ C/C++17 (Python for the helpers).
 | [`pocs/fn4410_keystones/`](pocs/fn4410_keystones/) | Verifies the 14 Fortnite 44.10 keystone AOB signatures against a real client image (Python) |
 | [`pocs/stackspoof_pool/`](pocs/stackspoof_pool/) | Re-derives the doc-66 stack-spoof frame pool (136,834 eligible functions, 6 G0 sites) from `.pdata` (Python) |
 | [`pocs/glue_xref/`](pocs/glue_xref/) | Census of the glue section's outgoing xrefs; byte-checks doc 65 (ProcessEvent zero refs) (Python) |
+| [`pocs/shipping_exe_seal/`](pocs/shipping_exe_seal/) | Static + live probe for the 44.10 on-disk shipping-EXE seal: section table, ciphertext stats, TLS exit-gate stub, live MEM_IMAGE protections (Python) |
 
 > **Honest limit:** none of these PoCs bypass Epic's server-side
 > session signing. `base.bin` / `base.cer` are signed by Epic's
